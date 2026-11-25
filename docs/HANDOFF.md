@@ -223,15 +223,31 @@ GDLTDD = 文档先行 + 计划 + `////`/`///` 与 todo 骨架 + RED 测试 + GRE
   `src/glibe/live_feed.gleam:129-180`、`src/glibe.gleam:63-125`
 
 定案要点（写入 PLAN，不在对话里拍脑袋）：
-- `runtime.app(publisher, binding)` 在接线时捕获**带类型的输入绑定**
-  （`BrokerId` / `Symbol` / `Interval` / stream tag），不把它塞进每根 `SourceBar` 的 payload（R58）。
-- `init()` 返 `command.stream(live_feed.stream(binding), tag)`；`on_event` 变成闭包，
-  只把 `Stream(StreamEvent(tag: tag, value:))` 解成 `MsgSourceBarArrived`，其余仍 `MsgEye`。
+- **（2026-11-26 修正）身份留在 payload 里。** 生产者
+  `live_feed.stream(binding)` 绑定一个（`BrokerId` / `Symbol` / `Interval`），它 emit 的每根
+  `SourceBarArrived` 都带着这份**纯数据**身份；`runtime.app(publisher, work)` **不捕获身份**，
+  只捕获发布通道与输入流的 work 函数。
+  原来的写法（App 在接线时捕获 binding、payload 不带身份）与 R58 冲突：R58 要求
+  `SourceBarArrived` 就是 `broker_id` / `symbol` / `interval` / `sourcebar` 的**纯数据**
+  （`docs/RULINGS.md:6419-6421`）；而且 App 捕获身份会把
+  `Desk ▸ Broker ▸ Instrument ▸ Timeframe` 压成单条链，与 R20/R59 冲突。
+  stream tag 只标识**流**、不标识身份，所以 R59 的多身份今天也不需要第二个 tag。
+  理由、证据与被否方案见 `.planning/phases/07-native-stream/07-01-PLAN.md` 决策 D-A。
+- `init(work)` 返 `command.stream(work, wire.sourcebar_stream_tag)`；`on_event` 仍是
+  `message.from_event`（**不是闭包**——tag 是 `app/wire.gleam` 拥有的常量，decoder 不必捕获状态），
+  只把 `Stream(StreamEvent(tag: wire.sourcebar_stream_tag, value:))` 解成 `MsgSourceBarArrived`，
+  其余仍 `MsgEye`。tag 比对不是装饰：`Dynamic` 边界是**无检查**的 identity cast，
+  tag 是外来流的 payload 与 record reader 之间唯一的闸门。
   不要新增无真实消费方的 Msg 变体；如果需要状态文本，先证明 view 有读者。
 - `live_feed.stream(binding)` 返回 `fn(fn(Dynamic) -> Nil) -> Dynamic`；沿用
   `rest.fetch_klines` + `newer_than` + `advance_boundary`；每根真实 `SourceBar` emit 一次。
   `command.stream` 一次 send 一根到达的 `SourceBar`（R38 的直接 emit），poll 间隔是取数频率。
 - `main` 不再启动输入轮询进程；publisher 进程仍需 `Instance` 来派发 `chart_push` 事件。
+  **（2026-11-26 增补）publisher 必须在 `plushie.start` 之前 spawn 并 register**：
+  `process.send` 给未注册的具名 subject 会**崩**（`gleam_erlang/process.gleam:194-205`），
+  而 D2 之后这次发送发生在 `update` 里，崩了会打断 update。
+  `Instance` 只能 `plushie.start` 之后才有（R58 的实测），所以它经**另一条具名通道**交给
+  publisher：两条通道类型不同，push 不可能被当成 `Instance`。
 - `feed_sourcebar` 若除 `dev/export_tree_svg.gleam` 外无消费者，随本阶段删除或改为
   测试专用的注入边界；不留半死 API。诊断工具必须去掉手工 60 根注入，改为等待
   `command.stream` 自己灌满。
@@ -239,14 +255,33 @@ GDLTDD = 文档先行 + 计划 + `////`/`///` 与 todo 骨架 + RED 测试 + GRE
 ### 5.4 07-02 RED → GREEN
 
 RED 测试至少钉住：
-1. `runtime.init()` 的 command 是 `command.Stream`，tag 与 binding 一致，不再是 `None`。
+1. `runtime.init(work)` 的 command 是 `command.Stream`，tag 是 `app/wire.gleam` 拥有的
+   那个常量，不再是 `None`。
 2. 用 `plushie/testing/command_processor.gleam` 的 `process_commands` 喂入一个测试用
    `Dynamic` 值，断言 `databar_list` 长度增加 1、恰好产生 1 个 `ChartPushRequest`；
-   tag 不等于绑定 tag 的 `StreamEvent` 不进入 `Msg`。
+   tag 不等于那个常量的 `StreamEvent` 不进入 `Msg`。
 3. `message.from_event` 对 `StreamEvent` 与 `CustomWidget` 两条入口都闭合，不用兜底分支
    漏掉应进入 `MsgEye` 的事件。
 4. `live_feed` 的水位线/去重纯函数仍保持「取数窗口 ≠ emit 数据」。
 5. 真 `binance/rest.gleam` 的解码测试不动；网络不可用时只重试，不合成。
+
+**（2026-11-26 增补）评审实测出的两个缺陷也进 RED 清单**（原来的清单会让这两个缺陷一起上线；
+证据、测量与定案见 `.planning/phases/07-native-stream/07-01-PLAN.md`）：
+
+6. **D1 未收盘的 bar 进模型。** `rest.gleam` 的解码器只读 wire 0–5，`close_time`（index 6）
+   从未解码（模块文档 `:21-30` 却写着读了），于是边界**无法知道一根 kline 是否已收盘**；
+   成形 bar 被接受，水位线越过它，等它真的收盘、Binance 返回结算值时又被
+   `newer_than` 拒掉——**图上永远是一根半截 bar**（实测同一根 bar 的 close/volume 在 26 秒后改变）。
+   RED：`decode_klines(payload, interval, exchange_now_ms)` 对真实抓到的响应只返回已收盘的 bar；
+   `decode_server_time` 纯函数解出 `{"serverTime":…}`；交易所自己的时钟**先读**、klines 后取
+   （否则快照可能比时钟新，把半截值当成结算值）。
+7. **D2 发布跳丢失 bar 顺序。** `publish.request` 走 `command.task`，plushie 为每个 task
+   spawn 一个进程（`runtime.gleam:2334-2360`），于是每根 bar 的请求来自**不同的发送者**，
+   而 BEAM 只保证「同一发送者→同一接收者」的顺序——实测 60 根连发时 **59 对相邻里有 38 对乱序**。
+   `bar_stream_chart.push_generating` 写 `count: bar.idx + 1`、连线用上一根**已推送**的 bar，
+   乱序会同时写错计数和画错连线。RED：六十个请求从**一个进程**发出，publisher 收到的 idx
+   必须是 `0..59`；GREEN：请求由 **runtime 进程自己** `process.send`（`runtime.gleam:2123-2140`
+   在 runtime 进程里调 `update_fn`），全程一个发送者。
 
 实现转绿后：`gleam test` 必须 **>149 passed**，warnings-as-errors（WAE）为 0。
 
@@ -256,7 +291,8 @@ RED 测试至少钉住：
   `plushie/testing` 的树逐层统计（设 `N` = 注入的 `SourceBar` 数量）：`axes>0`、
   `candles≥2*N`、`overlays>0`、`volume>0`、`kdj>0`；派发带作用域的 `Move` 事件后
   `crosshair>0`。**故意保留一个 R82 回归断言**：`EventTarget.id` 去掉 `dashboard#` 时必须转红。
-- 真跑：`gleam run` 看 `LIVE seed 60 real bars...`；`gleam run -m export_tree_svg`
+- 真跑：`gleam run` 看 live feed 自己打的行（启动窗口实际收下的 bar 数 = **已收盘的根数**，
+  比请求窗口少一根，因为成形的那根被 provider 拒了——见 D1）；`gleam run -m export_tree_svg`
   导出 `artifacts/glibe_runtime_tree.svg` 并打印 crosshair before/after。
   与 §1.2 基线对比；若出现 renderer 重启，如实记录，不掩盖。
 - 更新 ROADMAP / SUMMARY / 本文件 §1 数字；**不写长篇散文式文档，不膨胀 STATE/RULINGS**。

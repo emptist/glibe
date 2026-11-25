@@ -73,6 +73,16 @@ Plans:
 - [x] 06-02 (DONE 2026-11-25, 06-02-SUMMARY): delete the synthetic `demo_feed`; only the real live feed remains. Audit B3.
 - [x] 06-03 (DONE 2026-11-25, 06-03-SUMMARY): repeatable runtime-tree diag, remove the hand-made SVG, align ROADMAP. Audit B2/B4/B5.
 
+### Phase 07: Native stream
+**Goal**: adopt the official `init → command.stream → Event.Stream → on_event → Msg → update` input boundary, and fix the two defects the 2026-11-26 review measured (a forming bar entering the model and the settled version being dropped; the publish hop losing bar order).
+**Depends on**: Phase 05 (real data), Phase 06 (routing + interactions), R58/R75.
+**Plans**: 3 plans.
+
+Plans:
+- [ ] 07-01 (IN PROGRESS 2026-11-26): read the plushie/glib/try_plushie sources with line numbers, settle the wiring, and CORRECT the handoff where it contradicted R58 (the identity stays in the payload; the App captures no identity).
+- [ ] 07-02: RED → GREEN — the provider refuses a kline the exchange has not closed; the publish request leaves from the runtime process (one sender ⇒ bar order); the official stream input boundary; the retired pump / hand-injected sourcebar.
+- [ ] 07-03: the standing end-to-end assertion over the real tree (with the R82 regression assertion), the real run's evidence, and the books closed.
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
@@ -83,5 +93,6 @@ Plans:
 | 4. Full gate green | 1/1 | Done | 04-01 done 2026-11-24: six gates exit 0 (132 tests, WAE 0), all plan links resolve |
 | 5. Live feed | 1/1 | Done | 05-01 done 2026-11-25: real Binance REST klines drive the app; 147 tests, WAE 0 |
 | 6. App interaction + self-review | 3/3 | Done | 06-01/02/03 done 2026-11-25: zoom/pan/crosshair restored, demo_feed removed, honest runtime evidence; 149 tests, WAE 0 |
+| 7. Native stream | 0/3 | In progress | 07-01 plan + handoff correction on disk 2026-11-26 (identity stays in the payload; D1 forming-bar and D2 publish-order defects measured) |
 
 All six phases complete (12/12 plans have a SUMMARY). R74–R82 (three-level birth, threading comparison, no-repeat-analysis, live REST, empty-window root cause, structure ownership) are recorded in `docs/RULINGS.md` / `docs/STATE.md`; the 2026-11-25 systematic review is `docs/AUDIT-2026-11-25.md`.
