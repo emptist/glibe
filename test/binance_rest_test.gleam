@@ -21,7 +21,8 @@ const real_payload =
 
 /// A real three-bar response decodes to exactly three standard bars.
 pub fn decode_real_payload_yields_three_bars_test() {
-  let assert Ok(bars) = rest.decode_klines(real_payload, IntervalOneMinute)
+  let assert Ok(bars) =
+    rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
   assert list.length(bars) == 3
   Nil
 }
@@ -29,7 +30,8 @@ pub fn decode_real_payload_yields_three_bars_test() {
 /// The first real bar's six fields survive exactly, and its epoch-ms opens
 /// became the same absolute Timestamp. Volume is truncated to Int.
 pub fn decode_real_bar_preserves_ohlcv_and_timestamp_test() {
-  let assert Ok(bars) = rest.decode_klines(real_payload, IntervalOneMinute)
+  let assert Ok(bars) =
+    rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
   let assert [first, ..] = bars
   assert first
     == SourceBarOneMinute(
@@ -45,7 +47,8 @@ pub fn decode_real_bar_preserves_ohlcv_and_timestamp_test() {
 
 /// Every decoded bar is of the interval the caller asked for (R23/R37).
 pub fn decode_real_bars_carry_the_requested_interval_test() {
-  let assert Ok(bars) = rest.decode_klines(real_payload, IntervalOneMinute)
+  let assert Ok(bars) =
+    rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
   assert list.all(bars, is_one_minute)
   Nil
 }
@@ -53,7 +56,7 @@ pub fn decode_real_bars_carry_the_requested_interval_test() {
 /// A body that is not a kline array is refused with a typed error, not a
 /// crash and not an empty list silently taken as "no data".
 pub fn decode_garbage_returns_error_test() {
-  case rest.decode_klines("not-json", IntervalOneMinute) {
+  case rest.decode_klines("not-json", IntervalOneMinute, exchange_now_later_ms) {
     Error(_) -> Nil
     Ok(_) -> panic as "garbage payload must be refused"
   }
@@ -63,6 +66,63 @@ pub fn decode_garbage_returns_error_test() {
 pub fn interval_wire_spellings_test() {
   assert rest.interval_to_binance_string(IntervalOneMinute) == "1m"
   Nil
+}
+
+/// A REAL response captured from
+/// `data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=3`
+/// on 2026-11-26 at 21:55:01 GMT — copied verbatim. Its LAST kline was still
+/// FORMING at that moment: the exchange's own clock read 1795643702285, while
+/// that kline's `close_time` (wire index 6) was 1795643759999 — the period had
+/// not ended, so its close and volume were still moving. A kline's values are
+/// final only after its period ends.
+const forming_payload =
+  "[[1795643580000,\"60302.89000000\",\"60302.89000000\",\"60267.00000000\",\"60267.00000000\",\"5.25354000\",1795643639999,\"316724.14505490\",1434,\"1.62868000\",\"98186.23985810\",\"0\"],[1795643640000,\"60266.99000000\",\"60297.36000000\",\"60266.99000000\",\"60278.91000000\",\"3.99766000\",1795643699999,\"240995.29060320\",1207,\"1.98339000\",\"119561.60573930\",\"0\"],[1795643700000,\"60278.90000000\",\"60278.90000000\",\"60274.09000000\",\"60274.09000000\",\"0.04689000\",1795643759999,\"2826.34038180\",73,\"0.00300000\",\"180.82806000\",\"0\"]]"
+
+/// The exchange's own clock at the moment of that capture — Binance's
+/// `/api/v3/time` answered `{"serverTime":1795643702285}`.
+const exchange_now_ms = 1_795_643_702_285
+
+/// The clock a minute later: by then the third kline's period HAS ended
+/// (its `close_time` 1795643759999 is in the past), so the exchange's own
+/// values for it are final.
+const exchange_now_later_ms = 1_795_643_760_000
+
+/// D1: the kline the exchange had NOT closed is REFUSED — two bars come back,
+/// not three. Before the fix the boundary could not know a kline's `close_time`
+/// at all (the decoder read wire fields 0-5 only), so the forming bar was
+/// admitted, the watermark moved past it, and the settled bar the exchange
+/// returned afterwards was rejected as "already seen" — the chart kept a
+/// partial bar for good.
+pub fn decode_refuses_a_kline_the_exchange_has_not_closed_test() {
+  let assert Ok(bars) =
+    rest.decode_klines(forming_payload, IntervalOneMinute, exchange_now_ms)
+  assert list.length(bars) == 2
+  Nil
+}
+
+/// The SAME response, read a minute later: the third kline's period has ended
+/// by then, so the exchange's values for it are final and all three bars are
+/// admitted. The refusal above is about the CLOCK, not about the payload.
+pub fn decode_admits_the_same_kline_once_its_period_has_ended_test() {
+  let assert Ok(bars) =
+    rest.decode_klines(forming_payload, IntervalOneMinute, exchange_now_later_ms)
+  assert list.length(bars) == 3
+  Nil
+}
+
+/// The exchange's own clock is read from Binance's `serverTime` field.
+pub fn decode_server_time_reads_the_exchange_clock_test() {
+  assert rest.decode_server_time("{\"serverTime\":1795643702285}")
+    == Ok(1_795_643_702_285)
+  Nil
+}
+
+/// A clock body that is not the exchange's shape is refused, never guessed.
+pub fn decode_server_time_refuses_a_bad_body_test() {
+  case rest.decode_server_time("not-json") {
+    Error(_) -> Nil
+    Ok(_) -> panic as "a bad clock body must be refused"
+  }
 }
 
 fn is_one_minute(bar: SourceBar) -> Bool {

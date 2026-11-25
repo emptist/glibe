@@ -23,10 +23,26 @@
 //// 5 = Volume, 6 = Close time, 7 = Quote asset volume, 8 = Number of trades,
 //// 9 = Taker buy base, 10 = Taker buy quote, 11 = Ignore. On the Erlang
 //// target `decode.field` indexes only the first EIGHT list elements, so
-//// this module reads 0–7 — exactly the six a standard bar needs (0 + 1..5)
-//// plus close_time. Fields 8–11 are not needed to birth a `SourceBar` and
+//// this module reads 0–6 — the six a standard bar needs (0 + 1..5) plus
+//// `close_time` (6). Fields 7–11 are not needed to birth a `SourceBar` and
 //// are deliberately NOT invented: they belong to the WS record in
 //// `binance/kline.gleam` when a consumer needs them (R26).
+////
+//// THE CLOSED-BAR LAW — the exchange's own words: a kline's values are final
+//// only AFTER its period ends. Binance returns the still-forming candle as the
+//// LAST element of the response, and that candle's `close_time` (wire index 6)
+//// is the end of its period while its close and volume are still moving. So
+//// this module keeps a kline only when `close_time <= exchange_now`, where
+//// `exchange_now` is the EXCHANGE's clock (`/api/v3/time` → `serverTime`), not
+//// the local one: "has the exchange closed this bar" is a fact about the
+//// exchange, and a local clock would answer it with our own drift.
+//// The clock is read BEFORE the klines are fetched, so the comparison is
+//// conservative — a bar that closed in between is refused and arrives on the
+//// next poll, rather than arriving with values that were still moving.
+//// THE MODEL ASKS NO CLOCK (R33): `timeframe.sourcebar_gate` stays pure, and
+//// a `SourceBar` that has not closed never reaches it (R39) — the provider is
+//// where that question is answered (frozen glib: *"the provider drops every
+//// kline the exchange has not closed"*, `glib/trading/live.gleam:30`).
 ////
 //// R27: the wire's epoch milliseconds become ONE absolute `Timestamp` HERE,
 //// at the boundary, and nowhere else. R23/R37: the interval is the caller's
@@ -75,10 +91,15 @@ pub type RestError {
   /// A numeric wire field (price, volume, epoch) failed to parse. Carries
   /// the field's wire index so the caller can locate it.
   FetchBadNumber(field_index: Int)
+  /// The exchange's CLOCK body was not `{"serverTime": …}` — the clock is what
+  /// says whether a kline has closed, so a missing clock is its own failure.
+  FetchBadServerTimeBody
 }
 
-/// One kline's six usable wire fields, decoded from the array. Held only
+/// One kline's seven usable wire fields, decoded from the array. Held only
 /// inside this module: it is the REST wire's own shape, not an internal bar.
+/// `close_time_ms` is the end of the kline's period — the exchange's own word
+/// for "this bar is over".
 type KlineWire {
   KlineWire(
     open_time_ms: Int,
@@ -87,6 +108,7 @@ type KlineWire {
     low: String,
     close: String,
     volume: String,
+    close_time_ms: Int,
   )
 }
 
@@ -112,25 +134,43 @@ pub fn interval_to_binance_string(interval: Interval) -> String {
 
 /// The wire body in, standard bars out — PURE, so a real captured payload can
 /// pin it without a network. Decodes `decode_klines`'s array-of-arrays into
-/// `KlineWire`, folds each epoch-ms to an absolute `Timestamp` (R27), and
-/// births the standard `SourceBar` variant named by `interval` (R23/R37).
+/// `KlineWire`, keeps only the klines the exchange has CLOSED (their
+/// `close_time` is not after `exchange_now_ms` — the exchange's own clock),
+/// folds each epoch-ms to an absolute `Timestamp` (R27), and births the
+/// standard `SourceBar` variant named by `interval` (R23/R37).
 /// Names every variant, so a tenth is a compile error (R13). A malformed
 /// numeric field becomes `FetchBadNumber` — refusal, never a panic.
 pub fn decode_klines(
   payload: String,
   interval: Interval,
+  exchange_now_ms: Int,
 ) -> Result(List(SourceBar), RestError) {
   case json.parse(payload, decode.list(of: kline_decoder())) {
     Error(_) -> Error(FetchDecodeFailed)
-    Ok(wires) -> list.try_map(wires, fn(wire) { to_sourcebar(wire, interval) })
+    Ok(wires) ->
+      wires
+      |> list.filter(fn(wire) { wire.close_time_ms <= exchange_now_ms })
+      |> list.try_map(fn(wire) { to_sourcebar(wire, interval) })
   }
 }
 
-/// The decoder for ONE kline array. Reads only fields 0–5 — the six a
-/// standard bar needs — with the prices/volume arriving as numeric STRINGS
-/// (Binance's own wire spelling) and the open time as epoch milliseconds.
-/// The parse to Float/Int is deferred to `to_sourcebar` so a bad number becomes
-/// a typed `FetchBadNumber` rather than a decoder failure with no field index.
+/// The exchange's own clock, in epoch milliseconds — PURE, so a captured body
+/// pins it without a network. Binance's `/api/v3/time` answers
+/// `{"serverTime": <epoch ms>}`; the milliseconds are the exchange's, not ours,
+/// so the closed-bar comparison carries no clock drift of our own.
+pub fn decode_server_time(payload: String) -> Result(Int, RestError) {
+  case json.parse(payload, decode.field("serverTime", decode.int, decode.success)) {
+    Error(_) -> Error(FetchBadServerTimeBody)
+    Ok(exchange_now_ms) -> Ok(exchange_now_ms)
+  }
+}
+
+/// The decoder for ONE kline array. Reads fields 0–6 — the six a standard bar
+/// needs (0 + 1..5) and `close_time` (6), the end of the bar's period — with
+/// the prices/volume arriving as numeric STRINGS (Binance's own wire
+/// spelling) and the epoch times as milliseconds. The parse to Float/Int is
+/// deferred to `to_sourcebar` so a bad number becomes a typed
+/// `FetchBadNumber` rather than a decoder failure with no field index.
 fn kline_decoder() -> decode.Decoder(KlineWire) {
   use open_time_ms <- decode.field(0, decode.int)
   use open <- decode.field(1, decode.string)
@@ -138,6 +178,7 @@ fn kline_decoder() -> decode.Decoder(KlineWire) {
   use low <- decode.field(3, decode.string)
   use close <- decode.field(4, decode.string)
   use volume <- decode.field(5, decode.string)
+  use close_time_ms <- decode.field(6, decode.int)
   decode.success(KlineWire(
     open_time_ms: open_time_ms,
     open: open,
@@ -145,6 +186,7 @@ fn kline_decoder() -> decode.Decoder(KlineWire) {
     low: low,
     close: close,
     volume: volume,
+    close_time_ms: close_time_ms,
   ))
 }
 
@@ -203,15 +245,42 @@ fn parse_number(value: String, field_index: Int) -> Result(Float, RestError) {
   }
 }
 
+/// The exchange's clock endpoint. Binance's own spelling of the one question
+/// the boundary must ask: "has the exchange closed this bar?"
+const server_time_url = "https://data-api.binance.vision/api/v3/time"
+
+/// The impure half of the clock: ask the exchange what time it is. One small
+/// request, and the answer is the exchange's own — never our local wall clock.
+pub fn server_time() -> Result(Int, RestError) {
+  use request <- result.try(
+    request.to(server_time_url) |> result.map_error(fn(_) { FetchBadUrl }),
+  )
+  use response <- result.try(
+    httpc.send(request) |> result.map_error(fn(_) { FetchHttpFailed }),
+  )
+  case response.status {
+    200 -> decode_server_time(response.body)
+    status -> Error(FetchBadStatus(status))
+  }
+}
+
 /// The impure boundary: build `GET /api/v3/klines?symbol=…&interval=…&limit=…`,
 /// send it with `httpc`, require status 200, and hand the body to
-/// `decode_klines`. Never falls back to synthetic bars: any failure is
-/// returned so the caller can log and retry (R33, no fake data).
+/// `decode_klines` together with the EXCHANGE's clock. Never falls back to
+/// synthetic bars: any failure is returned so the caller can log and retry
+/// (R33, no fake data).
+///
+/// THE CLOCK IS READ FIRST, and the order matters: the clock says a bar was
+/// already closed when the clock was read, so the klines snapshot taken AFTER
+/// it holds that bar's final values. Read the other way round, a bar could
+/// close between the snapshot and the clock, and its still-moving values would
+/// be admitted as if they were final.
 pub fn fetch_klines(
   symbol: String,
   interval: Interval,
   limit: Int,
 ) -> Result(List(SourceBar), RestError) {
+  use exchange_now_ms <- result.try(server_time())
   let url =
     host
     <> "?symbol="
@@ -227,7 +296,7 @@ pub fn fetch_klines(
     httpc.send(request) |> result.map_error(fn(_) { FetchHttpFailed }),
   )
   case response.status {
-    200 -> decode_klines(response.body, interval)
+    200 -> decode_klines(response.body, interval, exchange_now_ms)
     status -> Error(FetchBadStatus(status))
   }
 }
@@ -236,12 +305,12 @@ pub fn fetch_klines(
 /// variant, so a new failure is a compile error here (R13).
 pub fn describe_error(error: RestError) -> String {
   case error {
-    FetchBadUrl -> "could not build the Binance kline URL"
-    FetchHttpFailed -> "Binance kline HTTP request failed"
-    FetchBadStatus(status) ->
-      "Binance kline returned status " <> int.to_string(status)
-    FetchDecodeFailed -> "Binance kline body was not decodable"
+    FetchBadUrl -> "could not build the Binance request URL"
+    FetchHttpFailed -> "the Binance HTTP request failed at the transport layer"
+    FetchBadStatus(status) -> "Binance answered with status " <> int.to_string(status)
+    FetchDecodeFailed -> "the Binance kline body was not decodable"
     FetchBadNumber(field_index) ->
       "Binance kline bad numeric field at index " <> int.to_string(field_index)
+    FetchBadServerTimeBody -> "the Binance serverTime body was not decodable"
   }
 }
