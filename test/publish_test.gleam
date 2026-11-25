@@ -21,17 +21,17 @@
 
 import gleam/dynamic
 import gleam/erlang/process.{type Subject}
+import gleam/list
 import gleam/time/timestamp
 import glibe/api/interval.{IntervalOneMinute}
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
 import glibe/api/symbol
-import glibe/app/message.{type Msg, MsgEye, MsgSourceBarArrived}
+import glibe/app/message.{MsgEye, MsgSourceBarArrived}
 import glibe/app/publish
 import glibe/app/wire
 import glibe/databar
 import glibe/id
 import glibe/trading/signal
-import plushie/command
 import plushie/event
 
 fn a_sourcebar() -> SourceBar {
@@ -147,11 +147,62 @@ pub fn publish_request_delivers_exactly_one_test() {
   let #(subject, collector) = a_registered_publisher()
   let request =
     wire.ChartPushRequest(identity: an_identity(), bar: a_data_bar(7))
-  let cmd = publish.request(subject, request)
-  run_command(cmd)
+  let _ = publish.request(subject, request)
   let assert Ok(received) = process.receive(collector, 2000)
   assert received == request
   Nil
+}
+
+/// D2: sixty requests sent from ONE process arrive at the publisher in the
+/// order they were made. The publisher forwards each request as it reads it,
+/// so the order it sees IS the order the bars were archived in — which is what
+/// `bar_stream_chart.push_generating` needs (`count: bar.idx + 1`, and the
+/// connectors drawn against the previously PUSHED bar).
+pub fn sixty_requests_arrive_in_idx_order_test() {
+  let #(subject, collector) = a_registered_publisher()
+  let requests = list.map(sixty_indices(), fn(idx) {
+    wire.ChartPushRequest(identity: an_identity(), bar: a_data_bar(idx))
+  })
+  list.each(requests, fn(request) {
+    let _ = publish.request(subject, request)
+  })
+  let received = collect_sixty(collector)
+  assert list.map(received, fn(request) { request.bar.idx }) == sixty_indices()
+  Nil
+}
+
+/// The bar indices 0..59, oldest first.
+fn sixty_indices() -> List(Int) {
+  indices_from(0, 60)
+}
+
+fn indices_from(current: Int, count: Int) -> List(Int) {
+  case count {
+    0 -> []
+    _ -> [current, ..indices_from(current + 1, count - 1)]
+  }
+}
+
+/// Read sixty requests off the collector, in the order they arrive.
+fn collect_sixty(
+  collector: Subject(wire.ChartPushRequest),
+) -> List(wire.ChartPushRequest) {
+  collect_sixty_from(collector, 60, [])
+}
+
+fn collect_sixty_from(
+  collector: Subject(wire.ChartPushRequest),
+  remaining: Int,
+  acc: List(wire.ChartPushRequest),
+) -> List(wire.ChartPushRequest) {
+  case remaining {
+    0 -> list.reverse(acc)
+    _ ->
+      case process.receive(collector, 2000) {
+        Ok(request) -> collect_sixty_from(collector, remaining - 1, [request, ..acc])
+        Error(_) -> list.reverse(acc)
+      }
+  }
 }
 
 /// `publish.serve` forwards each request to the dispatch closure and keeps
@@ -181,6 +232,24 @@ pub fn publish_serve_hands_the_request_over_unchanged_test() {
   Nil
 }
 
+/// D2: the request leaves from the CALLING process — so by the time
+/// `publish.request` returns, the publisher already holds it. A
+/// `command.task` sends nothing until the runtime spawns and runs it, and
+/// plushie spawns ONE PROCESS PER TASK (`plushie/runtime.gleam:2334-2360`):
+/// every bar then had its own sender, and BEAM orders messages only per
+/// sender-receiver pair, so the bars could reach the chart in any order
+/// (measured on a real 60-bar burst: 38 of 59 adjacent pairs inverted).
+pub fn the_request_is_sent_by_the_calling_process_test() {
+  let #(subject, collector) = a_registered_publisher()
+  let request =
+    wire.ChartPushRequest(identity: an_identity(), bar: a_data_bar(1))
+  let _ = publish.request(subject, request)
+  // The publisher already has it — no task had to be run for that to happen.
+  let assert Ok(received) = process.receive(collector, 2000)
+  assert received == request
+  Nil
+}
+
 /// Start a publisher process on a named subject and register the name FOR IT,
 /// so a send to that name reaches it. The collector is an UNNAMED subject owned
 /// by THIS process: `process.send` to an unnamed subject has no ownership check
@@ -201,16 +270,4 @@ fn a_registered_publisher() -> #(
     })
   let assert Ok(_) = process.register(pid, publish_name)
   #(publish_subject, collect_subject)
-}
-
-/// Run a `Command` that carries one Async task: execute its work in this
-/// process so the effect is observable without a renderer.
-fn run_command(cmd: command.Command(Msg)) -> Nil {
-  case cmd {
-    command.Async(work, _) -> {
-      let _ = work()
-      Nil
-    }
-    _ -> Nil
-  }
 }

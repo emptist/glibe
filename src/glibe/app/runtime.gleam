@@ -29,13 +29,13 @@
 //// driver: it calls the existing level-by-level read / write pairs (R50 —
 //// desk → broker → instrument → timeframe, each level calls its OWN pair) and
 //// the pure domain functions already in `timeframe`. No actor, clock, poll or
-//// timer lives here. The returned `Command` is only a typed message send to
-//// main's publisher (03-01); domain recompute itself is not an effect.
+//// timer lives here. Domain recompute itself is not an effect; the ONE effect
+//// is the publish, and it leaves from this process (D2) — see `update`.
 ////
 //// R47 (readers/writers): `step` reads the inbound payload, runs the chain,
 //// writes a new `Desk` and one `ChartPushRequest`; `publish.request` writes that
 //// request to the publisher's Subject; the publisher reads it and hands it to
-//// main's dispatch closure.
+//// the composition root's dispatch closure.
 ////
 //// WHERE THE PUBLISH CHANNEL COMES FROM (R58): the `Subject` is created ONCE
 //// in main and **captured by this module's update closure** — it is NOT carried
@@ -48,11 +48,12 @@
 //// (`glib/src/glib/trading/ingest.gleam:57-71`), where the owner bakes the
 //// publish closure at the composition root instead of threading it per bar.
 ////
-//// R19 status (2026-11-23): bodies filled — `app` captures the publisher,
-//// `step` routes Desk -> Broker -> Instrument -> Timeframe and returns the one
-//// publish request, `publish_request` exposes that point, `update` turns the
-//// request into the publish command. RED -> GREEN via `test/publish_test.gleam`
-//// and `test/runtime_publish_test.gleam`.
+//// R19 status (2026-11-26, Phase 07): bodies filled — `app` captures the
+//// publisher, `step` routes Desk -> Broker -> Instrument -> Timeframe and
+//// returns the one publish request, `publish_request` exposes that point,
+//// `update` hands the request to the publisher FROM THIS PROCESS so the bars
+//// keep their order (D2). RED -> GREEN via `test/publish_test.gleam` and
+//// `test/runtime_publish_test.gleam`.
 
 import gleam/dict
 import gleam/erlang/process.{type Subject}
@@ -187,13 +188,21 @@ fn route(
 }
 
 /// The presentation event loop. For a data-arrival Msg: call `step`; if it
-/// published, return the typed request command. Eye / voice Msgs follow their
+/// published, hand the request to the publisher. Eye / voice Msgs follow their
 /// own boundaries and do NOT push a bar. The returned Desk and the request come
 /// from the SAME `step`.
 ///
 /// The publisher arrives as this function's PARAMETER, not inside the inbound
 /// payload (R58): the channel is an app-level capability captured at wiring
 /// time, exactly like `settings` is a pipe-call argument (R40-A).
+///
+/// The request leaves from THIS process — plushie's runtime process
+/// (`plushie/runtime.gleam:2123-2140`) — so every archived bar of one App has
+/// ONE sender and BEAM's ordering holds on the way to the chart (D2). The
+/// returned `Command` carries no effect: no plushie Command has an ordered,
+/// in-process form (`Async` spawns a process per task, `Done`/`SendAfter`
+/// re-enter `update` asynchronously, `Renderer` goes to the native wire and
+/// cannot reach widget state), so the publish leaves from the caller instead.
 pub fn update(
   desk_value: desk.Desk,
   msg: Msg,
@@ -201,7 +210,10 @@ pub fn update(
 ) -> #(desk.Desk, Command(Msg)) {
   let #(new_desk, published) = step(desk_value, msg)
   case published {
-    Some(request) -> #(new_desk, publish.request(publisher, request))
+    Some(request) -> {
+      publish.request(publisher, request)
+      #(new_desk, command.none())
+    }
     None -> #(new_desk, command.none())
   }
 }
