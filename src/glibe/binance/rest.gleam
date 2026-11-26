@@ -159,7 +159,9 @@ pub fn decode_klines(
 /// `{"serverTime": <epoch ms>}`; the milliseconds are the exchange's, not ours,
 /// so the closed-bar comparison carries no clock drift of our own.
 pub fn decode_server_time(payload: String) -> Result(Int, RestError) {
-  case json.parse(payload, decode.field("serverTime", decode.int, decode.success)) {
+  case
+    json.parse(payload, decode.field("serverTime", decode.int, decode.success))
+  {
     Error(_) -> Error(FetchBadServerTimeBody)
     Ok(exchange_now_ms) -> Ok(exchange_now_ms)
   }
@@ -307,7 +309,8 @@ pub fn describe_error(error: RestError) -> String {
   case error {
     FetchBadUrl -> "could not build the Binance request URL"
     FetchHttpFailed -> "the Binance HTTP request failed at the transport layer"
-    FetchBadStatus(status) -> "Binance answered with status " <> int.to_string(status)
+    FetchBadStatus(status) ->
+      "Binance answered with status " <> int.to_string(status)
     FetchDecodeFailed -> "the Binance kline body was not decodable"
     FetchBadNumber(field_index) ->
       "Binance kline bad numeric field at index " <> int.to_string(field_index)

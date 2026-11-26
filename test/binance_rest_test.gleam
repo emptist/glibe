@@ -56,7 +56,9 @@ pub fn decode_real_bars_carry_the_requested_interval_test() {
 /// A body that is not a kline array is refused with a typed error, not a
 /// crash and not an empty list silently taken as "no data".
 pub fn decode_garbage_returns_error_test() {
-  case rest.decode_klines("not-json", IntervalOneMinute, exchange_now_later_ms) {
+  case
+    rest.decode_klines("not-json", IntervalOneMinute, exchange_now_later_ms)
+  {
     Error(_) -> Nil
     Ok(_) -> panic as "garbage payload must be refused"
   }
@@ -105,7 +107,11 @@ pub fn decode_refuses_a_kline_the_exchange_has_not_closed_test() {
 /// admitted. The refusal above is about the CLOCK, not about the payload.
 pub fn decode_admits_the_same_kline_once_its_period_has_ended_test() {
   let assert Ok(bars) =
-    rest.decode_klines(forming_payload, IntervalOneMinute, exchange_now_later_ms)
+    rest.decode_klines(
+      forming_payload,
+      IntervalOneMinute,
+      exchange_now_later_ms,
+    )
   assert list.length(bars) == 3
   Nil
 }

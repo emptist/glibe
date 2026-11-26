@@ -160,9 +160,10 @@ pub fn publish_request_delivers_exactly_one_test() {
 /// connectors drawn against the previously PUSHED bar).
 pub fn sixty_requests_arrive_in_idx_order_test() {
   let #(subject, collector) = a_registered_publisher()
-  let requests = list.map(sixty_indices(), fn(idx) {
-    wire.ChartPushRequest(identity: an_identity(), bar: a_data_bar(idx))
-  })
+  let requests =
+    list.map(sixty_indices(), fn(idx) {
+      wire.ChartPushRequest(identity: an_identity(), bar: a_data_bar(idx))
+    })
   list.each(requests, fn(request) {
     let _ = publish.request(subject, request)
   })
@@ -199,7 +200,8 @@ fn collect_sixty_from(
     0 -> list.reverse(acc)
     _ ->
       case process.receive(collector, 2000) {
-        Ok(request) -> collect_sixty_from(collector, remaining - 1, [request, ..acc])
+        Ok(request) ->
+          collect_sixty_from(collector, remaining - 1, [request, ..acc])
         Error(_) -> list.reverse(acc)
       }
   }
