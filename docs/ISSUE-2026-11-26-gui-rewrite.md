@@ -24,11 +24,18 @@
    官方一手：一个 App 的 `view` 返回 `List(Node)` of top-level windows，多窗口共享
    同一 model / update / view。它用三次 `plushie.start` 起三个独立 runtime + 三个
    renderer 进程，还造了一个跨 App 窗口切换进程——官方明说不需要这套。
-2. **glibe 的可取之处有，而且 R60 早已逐条列好**（本 review 逐条对照源码确认仍成立）：
-   单 App 多窗口、push 时只翻译这一根、view O(1) 组装、carried count、main 建一次
-   具名邮箱、`Dashboard` 命名、领域层 `Desk ▸ Broker ▸ Instrument ▸ Timeframe` 与
-   纯 `Desk → Desk`。这些保留。**要重写的是 app 机制层**（runtime / message / wire /
-   publish / dashboard widget state），不是领域层。
+2. **glibe 的 GUI 实现层零原创价值，完全丢弃**（owner 2026-11-26 追加裁决："如果 glibe
+   的 gui 实现没有任何有价值的创意，就完全丢弃它"）。本 review 逐条重审 R60 列的
+   8 项"可取之处"，**没有一项是 glibe GUI 的原创**：单 App 多窗口来自官方
+   composition-patterns；push 时翻译这一根 / view O(1) / carried count / main 建一次
+   具名邮箱来自 try_plushie（R60 逐字标"本条采用"）；`Dashboard` 命名与领域层来自
+   owner + 冻结 glib；provider 收口来自 owner。即：glibe 做对的都是抄来的，它
+   **自己造的**（closed Msg / wire 身份编码 / publish 中间进程 / CustomWidget scoped
+   路由 / widget state 回送）恰是要删的全部。
+   ⇒ **重写不从 glibe 的 GUI 代码"保留"任何东西**，而是直接从源头（官方 + try_plushie
+   + owner + glib）按原生 MVU 重做；`app/runtime,message,wire,publish,dashboard` 整层删除。
+   **领域层不是 GUI**（`Desk ▸ Broker ▸ Instrument ▸ Timeframe`、纯 `Desk → Desk`、
+   provider converter、D1 收盘过滤），它来自 glib+owner、不在丢弃范围，保持不动。
 3. **try_plushie 其他问题另有一条**：REST 路径不过滤未收盘 kline（WS 路径过滤），
    poll 周期 5000ms 对 1m K 线是 12× 取数；三 App = 三 renderer = 三倍 GPU/内存。
    它自己的 README 已声明"交易/分析部分不可借鉴"。
@@ -179,29 +186,38 @@ glibe `docs/RULINGS.md:5300-5303` 也记过"try_plushie §30.1 旧措辞不在�
 
 ---
 
-## 3. glibe 的可取之处（问题 2：保留清单）
+## 3. 问题 2 的答案：glibe 的 GUI 实现零原创 → 完全丢弃
 
-判据：`docs/RULINGS.md` R60（2026-11-23 owner 逐字："and check how try_plushie did,
-it might be wrong in some area (use separate apps for windows) but it has many correct
-approaches too."）已逐条核对；本轮对照源码确认这些结论仍成立。
+owner 2026-11-26 追加裁决："如果 glibe 的 gui 实现没有任何有价值的创意，就完全丢弃它。"
 
-| # | 可取之处 | 源码/出处 | 保留方式 |
+R60（2026-11-23 owner 逐字："and check how try_plushie did, it might be wrong in some
+area (use separate apps for windows) but it has many correct approaches too."）曾逐条列过
+8 项"glibe 采用的正确做法"。**本轮逐条重审它们的出处——没有一项属于 glibe GUI 的原创**：
+
+| # | 做法 | 真正的出处（不是 glibe） | 判定 |
 |---|---|---|---|
-| 1 | **单 App 多窗口**，多图是同一 App 里的稳定 ID widget | `docs/RULINGS.md:5413-5414` 引官方 composition-patterns；`src/glibe.gleam` 一次 `plushie.start` | 保留，作为重写骨架 |
-| 2 | **`push` 时只翻译这一根 bar 的 shapes，不遍历累积 list** | R60 §1 表引 `try_plushie/src/fusion_view.gleam:139-157`；glibe `app/dashboard.gleam` `push_one` | 保留（这也是 try_plushie 的正确做法） |
-| 3 | **`view` 只做 O(1) 组装**，四个数据层各包一个 affine group | R60 §1 表引 `fusion_view.gleam:159-172`；glibe `chart_node` | 保留 |
-| 4 | **计数用 carried count，不用 `list.length`** | R60 §1 表 | 保留 |
-| 5 | **具名邮箱在 main 建一次，传给相关进程** | R60 §1 表引 `window_switch.gleam:44-48`；glibe `publish.name/channel` | 保留（但删掉不必要的中间进程，见改正计划） |
-| 6 | **`Dashboard` 命名**（view 层名，对应 model 的 `Desk`） | R20；owner 2026-11-19 08:30 逐字 "view层…glib和glibe本来都是Dashboard…不要跟随try去try用Desk" | 保留 |
-| 7 | **领域层 `Desk ▸ Broker ▸ Instrument ▸ Timeframe` + 纯 `Desk → Desk`** | R20/R33/R50；`src/glibe/desk.gleam` 等 | 保留，完全不动 |
-| 8 | **provider 收口**：每家 provider 保留自己的原生形状与 converter | BRIEF 引 owner `HANDOFF-2026-11-03.md:92-94`；`src/glibe/binance/rest.gleam` | 保留；D1 的收盘判定回归 provider 边界，用它的 `close_time`（本轮已实现） |
+| 1 | 单 App 多窗口 | 官方 composition-patterns（一手 §1.4） | 抄对；重写直接从官方取 |
+| 2 | `push` 时只翻译这一根、不遍历累积 list | try_plushie `fusion_view.gleam:139-157`（R60 标"本条采用"） | 抄对；从 try_plushie 取 |
+| 3 | `view` O(1) 组装 | try_plushie `fusion_view.gleam:159-172` | 抄对；从 try_plushie 取 |
+| 4 | carried count 不用 `list.length` | R60 §1 表（try_plushie） | 抄对；从源头取 |
+| 5 | 具名邮箱 main 建一次 | try_plushie `window_switch.gleam:44-48` | 抄对；从源头取 |
+| 6 | `Dashboard` 命名 | owner 2026-11-19 08:30 + glib | owner 措辞，非 GUI 创意；遵守 |
+| 7 | 领域层四类型 + 纯 `Desk → Desk` | R20/R33/R50 + 冻结 glib | **领域层，不是 GUI**；保持不动 |
+| 8 | provider 收口 | owner `HANDOFF-2026-11-03.md:92-94` | **领域边界，不是 GUI**；保持不动 |
 
-**要重写的是 app 机制层的其余部分**：`app/runtime.gleam` / `app/message.gleam` /
-`app/wire.gleam` / `app/publish.gleam` / `app/dashboard.gleam` 的 widget-state +
-`CustomWidget` + 自造 Subject 路由链。owner 的话——"glibe 并不理解 plushie GUI 如何实现"——
-指的就是这套：plushie 的 MVU 是 model 持状态、update 直接改、view 直接读
-（官方 app-lifecycle §1.3 + Elm §1.1），glibe 却把 chart 状态锁进 widget，
-再造一条通道把它送回去。
+**结论**：glibe GUI 做对的都是从别处抄的，它自己造的部分——`app/runtime.gleam` /
+`app/message.gleam` / `app/wire.gleam` / `app/publish.gleam` / `app/dashboard.gleam` 的
+closed Msg + wire 身份编码 + publish 中间进程 + `CustomWidget` scoped 路由 + widget
+state 回送——正是全部要删的东西。owner 的"glibe 并不理解 plushie GUI 如何实现"指的就是这套。
+
+⇒ **整层丢弃，不从 glibe GUI 代码移植任何实现**。重写只从四类源头取做法：官方一手
+（MVU / 多窗口 / stream）、try_plushie 的 plushie 机制（push 时翻译 / O(1) view /
+carried count）、owner 措辞（Dashboard 命名）、冻结 glib（领域层，非 GUI）。
+plushie 的 MVU 是 model 持状态、update 直接改、view 直接读（官方 app-lifecycle §1.3 +
+Elm §1.1）；新 GUI 按这个形状从零写，不经过 glibe 那条自造通道。
+
+**不在丢弃范围**：领域层 `Desk ▸ Broker ▸ Instrument ▸ Timeframe`、纯 `Desk → Desk`、
+provider converter、D1 收盘过滤——它们是领域/边界，来自 glib+owner，保持不动。
 
 ---
 
@@ -222,9 +238,10 @@ approaches too."）已逐条核对；本轮对照源码确认这些结论仍成�
 
 | 项 | 裁决 |
 |---|---|
-| glibe 多窗口 | 保持**单 App**，`view -> List(ui.window(...))`（官方 §1.3/§1.4）。已有的单 App 骨架保留 |
-| glibe app 机制层 | **重写**：chart 状态进 App model；bar 到达走 `command.stream` → `Event.Stream` → update 直接 `fusion_view.push` 风格；view 直接读 model。删除 self-made 的 wire 身份编码 / publish 中间进程 / `CustomWidget` scoped 路由 / widget-state 回送链 |
-| glibe 领域层 | 不动。`Desk ▸ Broker ▸ Instrument ▸ Timeframe`、纯 `Desk → Desk`、O(1) 流、provider converter、D1 收盘判定全部保留 |
+| glibe GUI 实现层（runtime/message/wire/publish/dashboard） | **整层完全丢弃，零移植**。它无原创价值（§3）：做对的抄自别处，自己造的全要删。新的单 App 多窗口按官方 §1.3/§1.4 从零写，不保留 glibe 的骨架或代码 |
+| 新 GUI 的来源 | 只从四类源头取做法：官方一手（MVU / 多窗口 / stream）、try_plushie 的 plushie 机制（push 时翻译 / O(1) view / carried count）、owner 措辞（Dashboard 命名）、冻结 glib（**领域层，非 GUI**） |
+| 新 GUI 形状 | chart 状态进 App model；bar 走 `command.stream` → `Event.Stream` → update 就地改 model；view 多 `ui.window` 共享 model。不从 glibe GUI 代码"改进" |
+| glibe 领域层（非 GUI） | 不动。`Desk ▸ Broker ▸ Instrument ▸ Timeframe`、纯 `Desk → Desk`、O(1) 流、provider converter、D1 收盘判定全部保持 |
 | try_plushie 的 GUI 正确做法 | 采纳 §3 表第 2/3/4/5 项（R60 已裁）；不采纳一窗口一 App、window_switch、伪造引证 |
 | 验证 | 六门禁（format / check / test / docs / export / WAE）；真跑 `get_tree` 各层 shape 计数 + scoped Move crosshair；R82 回归断言 |
 

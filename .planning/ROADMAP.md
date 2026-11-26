@@ -87,8 +87,8 @@ See Phase 08 for the live path.
 **Goal**: 单 App 多窗口；model 直接持 `Desk` + 各图 ChartState；bar 走官方
 `init → command.stream → Event.Stream → update` 就地改 model；view 多窗口 O(1) 组装；
 删除自造的 closed Msg / wire 身份编码 / publish 中间进程 / CustomWidget scoped 路由 /
-widget state 回送。保留 `docs/ISSUE-2026-11-26-gui-rewrite.md` §3 的 8 项可取之处与
-整个领域层零改动。
+widget state 回送。**glibe GUI 层零原创 → 整层丢弃、零代码移植**（owner 2026-11-26）；
+新 GUI 从官方 + try_plushie 源头重写。整个领域层（非 GUI）零改动。
 
 **Depends on**: Phase 05/06（real data + interactions），一手官方 Elm / iced / plushie
 （ISSUE §1），owner R60/R20 逐字。
