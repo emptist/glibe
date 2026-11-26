@@ -21,6 +21,7 @@
 //// R19 status (2026-11-25): skeleton — `////` → types → `///` + signature →
 //// `todo` → RED test → one body at a time to GREEN.
 
+import gleam/dynamic.{type Dynamic}
 import gleam/erlang/process
 import gleam/int
 import gleam/io
@@ -32,11 +33,80 @@ import gleam/time/timestamp.{type Timestamp}
 import glibe/api/interval.{type Interval}
 import glibe/api/sourcebar.{type SourceBar}
 import glibe/api/symbol.{type Symbol, to_string as symbol_to_string}
+import glibe/app/model.{type ChartKey, BarArrived}
 import glibe/app/wire
 import glibe/binance/rest
 import glibe/desk.{type Desk}
 import glibe/id.{type BrokerId}
 import plushie
+
+/// On the BEAM a `Dynamic` IS the term — the stdlib's private `cast` is the
+/// erlang identity BIF. The payload is a typed `BarArrived`; no codec, no
+/// parser, no string (core §0). This is the output side of the one boundary.
+@external(erlang, "gleam_stdlib", "identity")
+fn to_dynamic(value: anything) -> Dynamic
+
+/// The stream work bound by `engine.init` into `command.stream`. It keeps the
+/// SAME pure water-mark functions (`newer_than` / `advance_boundary`) and fetch
+/// cadence as the pump below; only the emit shape changed — a typed
+/// `BarArrived` goes straight to `update`, no `plushie.dispatch_event`, no
+/// CustomWidget, no publisher. `engine.update` reads it by `stream_tag`.
+pub fn stream(key: ChartKey) -> fn(fn(Dynamic) -> Nil) -> Dynamic {
+  fn(emit) {
+    let boundary = case
+      rest.fetch_klines(
+        symbol_to_string(key.symbol),
+        key.interval,
+        startup_window,
+      )
+    {
+      Error(error) -> {
+        io.println_error(
+          "live feed startup fetch failed: " <> rest.describe_error(error),
+        )
+        None
+      }
+      Ok(window) -> {
+        list.each(window, fn(bar) {
+          emit(to_dynamic(BarArrived(key: key, sourcebar: bar)))
+        })
+        io.println("LIVE seed " <> describe_live(list.length(window), None))
+        advance_boundary(window, None)
+      }
+    }
+    stream_from(emit, key, boundary)
+  }
+}
+
+/// Poll loop: emit only water-mark-fresh bars.
+/// The water-mark is a recursion argument; a failed fetch is logged and retried
+/// with the boundary unchanged — never a synthetic fallback (R33).
+fn stream_from(
+  emit: fn(Dynamic) -> Nil,
+  key: ChartKey,
+  boundary: Option(Timestamp),
+) -> Dynamic {
+  process.sleep(poll_interval_ms)
+  case
+    rest.fetch_klines(symbol_to_string(key.symbol), key.interval, poll_window)
+  {
+    Error(error) -> {
+      io.println_error("live feed fetch failed: " <> rest.describe_error(error))
+      stream_from(emit, key, boundary)
+    }
+    Ok(batch) -> {
+      let fresh = newer_than(batch, boundary)
+      list.each(fresh, fn(bar) {
+        emit(to_dynamic(BarArrived(key: key, sourcebar: bar)))
+      })
+      case fresh {
+        [] -> Nil
+        _ -> io.println("LIVE " <> describe_live(list.length(fresh), boundary))
+      }
+      stream_from(emit, key, advance_boundary(fresh, boundary))
+    }
+  }
+}
 
 /// Milliseconds between polls. Binance's one-minute kline closes each minute;
 /// polling faster only re-reads the still-open bar. Ten seconds gives a new
