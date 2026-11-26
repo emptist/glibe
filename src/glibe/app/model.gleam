@@ -41,7 +41,7 @@ pub type ChartKey {
 /// prepended (carried, never re-mapped in `view`). `viewport`/`mouse`/
 /// `dragging`/`drag_last_x` are interaction state.
 /// WRITTEN by `engine.update` (Stream + interaction branches); READ by
-/// `engine.view`. No field is `Dynamic`.
+/// `engine.view`. Every layer is a typed list of renderer properties.
 pub type ChartState {
   ChartState(
     spec: Chart,
