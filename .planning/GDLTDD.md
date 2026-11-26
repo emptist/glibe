@@ -10,6 +10,14 @@ PDCA 的 **P（Plan）= `.planning/phases/08-gui-rewrite/*-PLAN.md`**（本轮�
 它治理**模块内的工作顺序**（R81），不治理"body 属于哪个模块"——后者由 R50/R80 的
 ownership 决定，在 P 阶段就定好。
 
+## 开工前先核对隔离物
+
+`git stash list` 里 `stash@{0}` / `f2340cf0af55cf7f1a9dba69de77816f1c4b8746`
+是 Phase 07 乱改遗留，已随 glibe GUI 层一起被 owner 裁定丢弃。Phase 08 的每一步
+都以代码基线 `d29afd9` 上的干净工作树为起点：禁止 `stash pop` / `apply` /
+`branch`、禁止 cherry-pick、禁止从它取代码或设计。它只可作负面证据（错在哪里），
+完整隔离记录见 `docs/ISSUE-2026-11-26-gui-rewrite.md` §6。
+
 ---
 
 ## 每个 task 的六步（缺一步就不叫 GDLTDD）

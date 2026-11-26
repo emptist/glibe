@@ -62,6 +62,18 @@
 | `DEVELOPER_GUIDE.md` / `README.md` | 导航与旧总览，不是规格；冲突时以代码 + RULINGS 为准 |
 | `docs/gleam-thinking-core-to-memory.md` / `.workbuddy/memory/YYYY-MM-DD.md` / `.workbuddy/memory/MEMORY.md` | 核心卡镜像（本轮 `cmp` exit 0）/ 日志（append-only）/ 项目索引 |
 
+### 0.2 已隔离的废弃 stash（先读，禁止采用）
+
+`git stash list` 当前只有一条：`stash@{0}`，不可变提交
+`f2340cf0af55cf7f1a9dba69de77816f1c4b8746`，标题
+`Phase 07 discarded GUI mechanism (superseded by Phase 08 rewrite)`。它保存的是
+Phase 07 在没有正确方向时的未提交草稿，已在 owner 2026-11-26 的裁定里随 glibe
+GUI 层整体丢弃。**禁止 `stash pop` / `apply` / `branch`、禁止 cherry-pick，
+禁止把它当备份、设计源或"原有实现"继承。** 它只可作负面证据（错在哪里）。
+当前有效方向是 `.planning/ROADMAP.md` 的 Phase 08 与
+`docs/ISSUE-2026-11-26-gui-rewrite.md`（尤其 §6 的完整隔离记录）；
+代码基线是 `d29afd9` 上的干净工作树。
+
 ---
 
 ## 1. 当前真状态（2026-11-26 实测，不是估计）
@@ -193,7 +205,12 @@ gleam format --check；本地六门禁是 R48 固定关。
 
 ---
 
-## 5. 下一步：Phase 07 `native-stream`（新会话必须按 GDLTDD 做）
+## 5. 【已被 Phase 08 取代，仅作历史记录】原 Phase 07 `native-stream` 计划
+
+> **2026-11-26 更正**：owner 裁定 GUI 层重写后，本节不再是下一步，不要执行。
+> D1（provider 拒绝未收盘 kline）已落盘保留；其余机制被 Phase 08 取代。
+> 见 `.planning/ROADMAP.md` Phase 07/08、`docs/ISSUE-2026-11-26-gui-rewrite.md`
+> 与 §0.2 的 stash 隔离记录。以下原文只保留当时的推演过程。
 
 ### 5.1 目标
 

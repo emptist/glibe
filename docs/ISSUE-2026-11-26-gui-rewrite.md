@@ -246,3 +246,30 @@ provider converter、D1 收盘过滤——它们是领域/边界，来自 glib+o
 | 验证 | 六门禁（format / check / test / docs / export / WAE）；真跑 `get_tree` 各层 shape 计数 + scoped Move crosshair；R82 回归断言 |
 
 **下一步**：见 `.planning/phases/08-gui-rewrite/` 的改正计划；执行方式（PDCA 的 DCA = GDLTDD）写在各 PLAN 的 task 里与 `.planning/GDLTDD.md`。
+
+---
+
+## 6. 隔离的 stash：Phase 07 乱改遗留，**禁止采用**
+
+- **标识**：`stash@{0}`；不可变提交 `f2340cf0af55cf7f1a9dba69de77816f1c4b8746`；
+  2026-11-26 09:07:42 +0800，分支 `doc-tdd`；标题
+  `Phase 07 discarded GUI mechanism (superseded by Phase 08 rewrite)`。
+  父提交 `75052fe0776cb5e8e95e6a9cdd8cda1b8f268006`，早于格式修复 `d29afd9`。
+- **实测内容**（`git stash show --name-status stash@{0}`，12 个 modified）：
+  `artifacts/glibe_runtime_tree.svg`、`dev/export_tree_svg.gleam`、`src/glibe.gleam`、
+  `src/glibe/app/message.gleam`、`src/glibe/app/runtime.gleam`、
+  `src/glibe/app/wire.gleam`、`src/glibe/binance/rest.gleam`、
+  `src/glibe/live_feed.gleam`、`test/app_shape_test.gleam`、
+  `test/binance_rest_test.gleam`、`test/publish_test.gleam`、`test/wire_test.gleam`。
+  其中 `rest.gleam` / `binance_rest_test.gleam` 的差异只是父提交之后的格式重排，
+  已由 `d29afd9` 正式落盘；其余是 owner 裁定丢弃的 closed `Msg`、wire 身份编码、
+  `runtime`/`live_feed` 接线与 composition root 草稿。
+- **定性**：**不是成果、不是备份、不是设计源、不是待合并补丁**。它是在 owner
+  裁定"GUI 层完全丢弃"之前，我在没有正确方向时留下的未提交草稿。Phase 08 的
+  代码基线是 `d29afd9` 上的干净工作树；重写只按 §1 的一手官方源、try_plushie
+  的正确机制、owner 措辞与冻结 glib 领域层，不从这个 stash 取任何代码或概念。
+- **禁止动作**：不得 `git stash pop` / `apply` / `branch`，不得 cherry-pick 其中任何
+  hunk，不得把它当成"glibe 原有实现"来对照继承。唯一合法用途是**负面证据**：
+  需要复盘错误时读它，然后继续按 §5 的裁决走。
+- **正确动作**：以后看到 `f2340cf` 或该 stash 标题，保持隔离。Phase 08 完成前
+  不恢复、不清理；收口后是否清除由 owner 决定，不自行 drop。

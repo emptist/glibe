@@ -80,6 +80,11 @@ plus the publish-process ordering patch) is superseded: the 2026-11-26 owner rev
 the whole app-mechanism layer was built without understanding plushie's native MVU, and
 ordered a GUI rewrite (`docs/ISSUE-2026-11-26-gui-rewrite.md`). The uncommitted Phase 07
 working-tree edits are the discarded mechanism, NOT a deliverable.
+**Isolated stash**: `stash@{0}` / `f2340cf0af55cf7f1a9dba69de77816f1c4b8746`
+(2026-11-26 09:07:42, "Phase 07 discarded GUI mechanism...") holds those edits.
+Do NOT pop/apply/branch/cherry-pick it and do NOT treat it as a design source; its
+format-only differences were already landed in `d29afd9`. See ISSUE §6.
+Phase 08 starts from the clean code baseline `d29afd9`.
 **Plans**: 07-01/02/03 plan files remain as the historical record; do not execute them.
 See Phase 08 for the live path.
 
