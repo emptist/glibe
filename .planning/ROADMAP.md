@@ -73,15 +73,32 @@ Plans:
 - [x] 06-02 (DONE 2026-11-25, 06-02-SUMMARY): delete the synthetic `demo_feed`; only the real live feed remains. Audit B3.
 - [x] 06-03 (DONE 2026-11-25, 06-03-SUMMARY): repeatable runtime-tree diag, remove the hand-made SVG, align ROADMAP. Audit B2/B4/B5.
 
-### Phase 07: Native stream
-**Goal**: adopt the official `init → command.stream → Event.Stream → on_event → Msg → update` input boundary, and fix the two defects the 2026-11-26 review measured (a forming bar entering the model and the settled version being dropped; the publish hop losing bar order).
-**Depends on**: Phase 05 (real data), Phase 06 (routing + interactions), R58/R75.
-**Plans**: 3 plans.
+### Phase 07: Native stream — SUPERSEDED by Phase 08 (2026-11-26)
+**Status**: D1 (the provider refuses a kline the exchange has not closed) landed and is KEPT
+in the Phase 08 rewrite. The rest of this phase (the `on_event → Msg → update` token stream
+plus the publish-process ordering patch) is superseded: the 2026-11-26 owner review found
+the whole app-mechanism layer was built without understanding plushie's native MVU, and
+ordered a GUI rewrite (`docs/ISSUE-2026-11-26-gui-rewrite.md`). The uncommitted Phase 07
+working-tree edits are the discarded mechanism, NOT a deliverable.
+**Plans**: 07-01/02/03 plan files remain as the historical record; do not execute them.
+See Phase 08 for the live path.
+
+### Phase 08: GUI rewrite — official native MVU（owner 2026-11-26 裁决）
+**Goal**: 单 App 多窗口；model 直接持 `Desk` + 各图 ChartState；bar 走官方
+`init → command.stream → Event.Stream → update` 就地改 model；view 多窗口 O(1) 组装；
+删除自造的 closed Msg / wire 身份编码 / publish 中间进程 / CustomWidget scoped 路由 /
+widget state 回送。保留 `docs/ISSUE-2026-11-26-gui-rewrite.md` §3 的 8 项可取之处与
+整个领域层零改动。
+
+**Depends on**: Phase 05/06（real data + interactions），一手官方 Elm / iced / plushie
+（ISSUE §1），owner R60/R20 逐字。
+**Plans**: 4 plans.
 
 Plans:
-- [ ] 07-01 (IN PROGRESS 2026-11-26): read the plushie/glib/try_plushie sources with line numbers, settle the wiring, and CORRECT the handoff where it contradicted R58 (the identity stays in the payload; the App captures no identity).
-- [ ] 07-02: RED → GREEN — the provider refuses a kline the exchange has not closed; the publish request leaves from the runtime process (one sender ⇒ bar order); the official stream input boundary; the retired pump / hand-injected sourcebar.
-- [ ] 07-03: the standing end-to-end assertion over the real tree (with the R82 regression assertion), the real run's evidence, and the books closed.
+- [ ] 08-01: doc/type + 空架子 + 形状测试 RED（新 `app/model.gleam` / `app/engine.gleam`；model 持 chart；单 App 多窗口签名）
+- [ ] 08-02: RED→GREEN 输入边界（`init` 返 `command.stream`；`Event.Stream` → `update` 就地改 Desk + ChartState；旧 publish 链断开）
+- [ ] 08-03: RED→GREEN view 与交互（多 `ui.window` 共享 model；zoom/pan/crosshair 只改 model.charts；R82 新分域断言）
+- [ ] 08-04: 组合根换引擎 + 删旧机制 + 真跑端到端证据 + 六门禁 + 文档同步（books closed）
 
 ## Progress
 
@@ -93,6 +110,10 @@ Plans:
 | 4. Full gate green | 1/1 | Done | 04-01 done 2026-11-24: six gates exit 0 (132 tests, WAE 0), all plan links resolve |
 | 5. Live feed | 1/1 | Done | 05-01 done 2026-11-25: real Binance REST klines drive the app; 147 tests, WAE 0 |
 | 6. App interaction + self-review | 3/3 | Done | 06-01/02/03 done 2026-11-25: zoom/pan/crosshair restored, demo_feed removed, honest runtime evidence; 149 tests, WAE 0 |
-| 7. Native stream | 0/3 | In progress | 07-01 plan + handoff correction on disk 2026-11-26 (identity stays in the payload; D1 forming-bar and D2 publish-order defects measured) |
+| 7. Native stream | superseded | Superseded by 08 | D1 (closed-bar filter) kept; D2 + stream-token plans abandoned 2026-11-26 after the owner review found the app-mechanism layer was self-invented |
+| 8. GUI rewrite | 0/4 | Planned (2026-11-26) | issue `docs/ISSUE-2026-11-26-gui-rewrite.md` + GDLTDD playbook `.planning/GDLTDD.md` + 4 plans on disk; official Elm/iced/plushie sources read first-hand |
 
-All six phases complete (12/12 plans have a SUMMARY). R74–R82 (three-level birth, threading comparison, no-repeat-analysis, live REST, empty-window root cause, structure ownership) are recorded in `docs/RULINGS.md` / `docs/STATE.md`; the 2026-11-25 systematic review is `docs/AUDIT-2026-11-25.md`.
+Phases 01–06 complete. R74–R83 recorded in `docs/RULINGS.md` / `docs/STATE.md`; reviews:
+`docs/AUDIT-2026-11-25.md`, `docs/AUDIT-2026-11-26.md`, `docs/ISSUE-2026-11-26-gui-rewrite.md`.
+Execution order for Phase 08 is GDLTDD (`.planning/GDLTDD.md`): doc → types → skeleton →
+RED (measured) → GREEN body-by-body → six gates → real-run evidence → SUMMARY.
