@@ -24,7 +24,7 @@ import glibe/desk
 import glibe/id
 import glibe/instrument
 import glibe/timeframe
-import plushie/command.{type Command, Stream}
+import plushie/command.{Stream}
 import plushie/event.{
   type Event, Stream as EventStream, StreamEvent, Timer, TimerEvent,
 }
