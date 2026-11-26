@@ -20,10 +20,25 @@ import bar_stream_chart.{type Chart, type Viewport}
 import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import glibe/api/interval.{type Interval}
+import glibe/api/sourcebar.{type SourceBar}
 import glibe/api/symbol.{type Symbol}
 import glibe/desk.{type Desk}
 import glibe/id.{type BrokerId}
 import plushie/node.{type PropValue}
+
+/// The tag of the one `command.stream` input. A wire label, not a model value
+/// (R21); held here so producer (`live_feed`) and consumer (`engine.update`)
+/// share one spelling. A `StreamEvent` with any other tag is ignored.
+pub const stream_tag: String = "bars"
+
+/// One arriving bar on the input stream: the chart key it belongs to plus the
+/// qualified `SourceBar` itself. Pure data only — no subject, no capability
+/// (R58). On the BEAM the payload travels as the term itself, so no codec or
+/// parser is needed (core §0); `ChartKey` carries the identity the Desk routes
+/// by (R23/R37). WRITTEN by `live_feed`; READ by `engine.update`.
+pub type BarArrived {
+  BarArrived(key: ChartKey, sourcebar: SourceBar)
+}
 
 /// The identity of one chart: which broker spells which symbol at which
 /// interval. A named record, not a string composite key (R23: the interval is
