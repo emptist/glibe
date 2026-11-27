@@ -355,9 +355,7 @@ pub fn desk_brokers_dict_test() {
 }
 
 /// The whole chain `Desk ▸ Broker ▸ Instrument ▸ Timeframe` composed by
-/// identity keys, verified end to end. This is the lab's
-/// `desk_model_represented_test` shape (`try_plushie`, 2 brokers / 5
-/// instruments / 14 timeframes) reduced to glibe's ONE top-level Value:
+/// identity keys, verified end to end, reduced to glibe's ONE top-level Value:
 /// write a timeframe down through the three write pairs, read it back up
 /// through the three read pairs, and confirm each key selects exactly one
 /// branch. R33: no second `tf` is held beside the `Desk` — the Desk IS the
