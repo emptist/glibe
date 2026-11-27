@@ -329,5 +329,7 @@ sourcebar 同构」。
   - 这些不是「需要你决定」项：owner 的原则是字段与值随真实消费方一个一个加
     （R26/R32），不预造、现在不臆造实现。**domain 层 R.5 todo 已于 2026-11-23 全部清零**
     （原 branch 3 + timeframe 3 = 6 已填/删除；leaf helper 0；indicator、4 个
-    leaf/branch helper 见上）。WAE 实测 21 Todo 现全部在 app 层（dashboard/wire/
-    publish/runtime/message），domain 层 0。Phase 02 完成，下一步才 Phase 03。
+    leaf/branch helper 见上）。  WAE 实测 21 Todo 现全部在 app 层（dashboard/wire/
+  publish/runtime/message），domain 层 0。Phase 02 完成，下一步才 Phase 03。
+  **2026-11-27 更正**：上述 app 层与其 21 个 Todo 已随 VU 清理整层删除；当前 domain 层
+  Todo 也是 0，六门禁全绿（109 passed）。这是 2026-11-17 的历史记录，不是当前状态。

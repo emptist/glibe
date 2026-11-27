@@ -1,7 +1,7 @@
 # glibe
 
-Gleam on the BEAM (`target = "erlang"`). This branch is `doc-tdd`: a **framework
-rebuild in types**, not a working system yet.
+Gleam on the BEAM (`target = "erlang"`). The current branch is `clean-up-vu`:
+the pure domain model is complete and all VU code has been removed (2026-11-27).
 
 **Starting a new session? Read `docs/HANDOFF.md` first.**
 **Before filling any `todo`, read `DEVELOPER_GUIDE.md`.**
@@ -88,14 +88,13 @@ owner 2026-11-21 追加指认（逐字）：*"你提到PHP，对，我指的是�
 The specification lives in the code's own `////` module docs and `///` item
 docs — `gleam docs build` renders them into `package-interface.json`, so the
 compiler checks them. `DEVELOPER_GUIDE.md` is a navigation aid for reading
-those docs, not a second specification. Most function bodies are still
-`todo as "..."`; the `Todo found` warnings are the remaining work.
+those docs, not a second specification. All domain bodies are filled: the
+compiler reports zero `Todo` warnings (six gates green, 109 tests).
 
 ## The engine is Erlang-target, and no hand-written target source
 
-`gleam.toml` declares `target = "erlang"`; `src/` is 19 `.gleam` files and
-currently has no `@external` — **that is a fact about the skeleton, not a
-goal**. `@external` is a normal, necessary Gleam design; it is not FFI and
+`gleam.toml` declares `target = "erlang"`; `src/` has no `@external` — **that
+is a fact about the current tree, not a goal**. `@external` is a normal, necessary Gleam design; it is not FFI and
 does not rest on hand-written Erlang/Elixir. Owner, 2026-11-15: *"exteranl
 is not equal to FFI, and is not based on handwritten erlang or elixir,
 while handwritten erlang and elixir by you are prohibited, external 是必须的
@@ -133,7 +132,8 @@ not to this source tree.
 **No web front, no `webclient/`.** The old R16–R18 rulings allowed a separate
 JavaScript-target package, but owner ordered *"webclient删除，继续做"* on
 2026-11-19 and it was removed in commit `525a670` (history retained in
-`docs/RULINGS.md`「2026-11-19 08:30」). The view is the plushie **Dashboard**;
+`docs/RULINGS.md`「2026-11-19 08:30」). The 2026-11-27 cleanup also removed the
+GUI layer; glibe is now a pure domain model with no front end of any kind —
 no JS target, no hand-written `.mjs`.
 
 ## The lists are newest-first on purpose
@@ -153,13 +153,11 @@ walk.
 Do not guess from a name: `bars_listed` does not count, `last_bar` reads the
 head, and `exited_branch` does not search.
 
-The chart is **not** drawn backwards. In glibe the only publish point is
-`timeframe.working_databar_archived`; the just-archived bar is read from
-`databar_list` head and pushed **one bar at a time** through
-`dashboard.push_one` → `bar_stream_chart.push`. Chronological order is a
-projection, never a second stored copy — see `DEVELOPER_GUIDE.md` §6 and
-`src/glibe/app/runtime.gleam` `////` (the `update` body that will do this is
-still a `todo`).
+The model is **not** stored backwards twice. A qualified `SourceBar` enters
+through `desk_ingest.ingest`, is archived as one `DataBar` at the head of
+`databar_list` (O(1), newest first), and the earlier bar is read by
+`list.drop(xs, 1)`. Chronological order is a projection, never a second stored
+copy — see `DEVELOPER_GUIDE.md` §6 and `src/glibe/desk_ingest.gleam` `////`.
 
 An exported file does **not** have to be in time order. Owner, 2026-11-15:
 *"倒序资料肯定不影响消费呀 …… 旧数据放前面？那不是prepend是什么"* —
@@ -179,9 +177,9 @@ place somebody asked for the entire history instead of that one bar.
 them do run per bar / per poll. The first test for any chart implementation
 is therefore whether it can update **one** bar. Owner (08:13): *"AI声称可以
 单bar更新，确实最初版本是做到的，如果你发现目前不是，那是他后来搞错了，
-不是不可以改正"*. In glibe this is settled by our own `bar_stream_chart`
-(1.2.1, local path dep until re-publish): `push(bar) -> chart` is the one-bar
-update, and `dashboard.push_one` pins that shape in a passing test — see
+不是不可以改正"*. In the model this is settled by the O(1) stream recurrence: `desk_ingest.ingest`
+archives exactly one `DataBar` per qualified `SourceBar`, and the domain tests
+in `test/desk_ingest_test.gleam` pin that one-bar shape — see
 `DEVELOPER_GUIDE.md` §6.5.
 
 The guide also has the full list inventory, the exceptions and boundary

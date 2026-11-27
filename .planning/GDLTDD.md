@@ -5,18 +5,16 @@
 > owner 原话（R56，`:6342`）："违反 gdltdd，结果正确是侥幸，迟早会出现重大且广泛的错误，
 > 然后被迫丢弃重来。"
 
-PDCA 的 **P（Plan）= `.planning/phases/08-gui-rewrite/*-PLAN.md`**（本轮已落盘）。
+PDCA 的 **P（Plan）** = 当前 `.planning/phases/` 下未归档的 PLAN（现为 `09-clean-up-vu/`）。已废弃的 Phase 07/08 GUI 计划归档在 `deprecated/2026-11-27-vu-cleanup/planning/phases/`，不得执行。
 **D（Do）→ C（Check）→ A（Act）** 不是三个抽象词，是下面这条每个 task 都必须走完的顺序。
 它治理**模块内的工作顺序**（R81），不治理"body 属于哪个模块"——后者由 R50/R80 的
 ownership 决定，在 P 阶段就定好。
 
-## 开工前先核对隔离物
+## 开工前先核对工作树
 
-`git stash list` 里 `stash@{0}` / `f2340cf0af55cf7f1a9dba69de77816f1c4b8746`
-是 Phase 07 乱改遗留，已随 glibe GUI 层一起被 owner 裁定丢弃。Phase 08 的每一步
-都以代码基线 `d29afd9` 上的干净工作树为起点：禁止 `stash pop` / `apply` /
-`branch`、禁止 cherry-pick、禁止从它取代码或设计。它只可作负面证据（错在哪里），
-完整隔离记录见 `docs/ISSUE-2026-11-26-gui-rewrite.md` §6。
+`git status --short` 必须干净，`git stash list` 必须为空。Phase 07 的废弃草稿曾隔离在 stash
+`f2340cf…`，已于 2026-11-27 从 stash 中删除（ISSUE §6 保留其历史记录）；任何阶段都不得
+从它取代码或设计。当前起点是 VU 清理后的纯领域树（23 模块、109 passed）。
 
 ---
 
@@ -48,15 +46,13 @@ exact-string replace / `ed` / `awk`（owner 2026-11-23）。`sed -i '' '…'` �
 toybox，静默不生效；不用 Python 做文件操作。每次结果与预期不符，先
 `rm -rf build/dev` 排除增量缓存，再怀疑代码。
 
-## 本阶段（08）专属的真跑验收（R82 教训：单测绿 ≠ 窗口有图）
+## 历史验收（Phase 08，已废弃 2026-11-27）
 
-1. `gleam run` 真跑：日志出现 `LIVE seed … real bars`（D1 后 root）。
-2. `gleam run -m export_tree_svg`：导出 `artifacts/glibe_runtime_tree.svg`，打印各层
-   shape 计数：`axes>0` · `candles>=2*N` · `overlays>0` · `volume>0` · `kdj>0`。
-3. 在真实树上 dispatch scoped `Move`，crosshair 计数从 0 变 >0。
-4. R82 回归：bare id（无 `dashboard#` scope）的事件不进入 chart——断言写法要让
-   "scope 哪天不再起作用"时测试转红，而不是断言一个恒真的字符串比较。
-5. 真跑中若出现 renderer 重启 / 丢帧，如实记录，不掩盖；不用删断言换绿。
+以下验收只针对已删除的 VU 层，保留作 R82 的教训记录，**不是当前验收项**：`gleam run`
+的 `LIVE seed` 日志、`gleam run -m export_tree_svg` 的 shape 计数、scoped `Move` 的
+crosshair 0→3、`dashboard#` scope 路由回归。当前 glibe 无 app/view/renderer；六门禁
+（上一节）与领域测试是唯一的验收。R82 的通用教训——"单测绿 ≠ 端到端有结果，断言要能
+在机制失效时转红"——仍适用于领域测试。
 
 ## 提交纪律（GDLTDD 的 Act）
 

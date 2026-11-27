@@ -245,11 +245,18 @@ provider converter、D1 收盘过滤——它们是领域/边界，来自 glib+o
 | try_plushie 的 GUI 正确做法 | 采纳 §3 表第 2/3/4/5 项（R60 已裁）；不采纳一窗口一 App、window_switch、伪造引证 |
 | 验证 | 六门禁（format / check / test / docs / export / WAE）；真跑 `get_tree` 各层 shape 计数 + scoped Move crosshair；R82 回归断言 |
 
-**下一步**：见 `.planning/phases/08-gui-rewrite/` 的改正计划；执行方式（PDCA 的 DCA = GDLTDD）写在各 PLAN 的 task 里与 `.planning/GDLTDD.md`。
+**后续（2026-11-27 更正）**：owner 随后裁定 GUI 层零原创价值 → 整层删除、零代码移植，
+而非重写。Phase 08 的四个 GUI 改正计划未执行完毕即作废，归档在
+`deprecated/2026-11-27-vu-cleanup/planning/phases/08-gui-rewrite/`。实际执行的是
+Phase 09（VU 清理）：glibe 现为纯领域 model。GDLTDD 执行方式仍在 `.planning/GDLTDD.md`。
 
 ---
 
 ## 6. 隔离的 stash：Phase 07 乱改遗留，**禁止采用**
+
+> **2026-11-27 状态更新**：该 stash 已从 git stash 删除，`git stash list` 为空；
+> 下文 `stash@{0}` 的引用是当时的历史标识，不再可用于 `pop` / `apply` / `branch` /
+> `cherry-pick`。保留全文只为负面证据（错在哪里），不得作为设计源或"原有实现"继承。
 
 - **标识**：`stash@{0}`；不可变提交 `f2340cf0af55cf7f1a9dba69de77816f1c4b8746`；
   2026-11-26 09:07:42 +0800，分支 `doc-tdd`；标题

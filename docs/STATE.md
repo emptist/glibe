@@ -4,7 +4,30 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2026-11-25（最新 — 系统自评 Phase 06：交互恢复 + 清假数据 + 诚信证据；GREEN）
+## 2026-11-27（最新 — VU 层整层清理，只剩纯领域 model）
+
+- **owner 指令**：GUI 层零原创价值 → 整层删除、零代码移植；先提交、建 `clean-up-vu` 分支，
+  再按六步清理（删 VU 测试 → 分析 glib/try_plushie 的 MVU 划分 → 删混入 model 的 VU 代码 →
+  写计划 → 实施 → 报告）。追加：无后续价值的历史文档移入 `deprecated/`。
+- **已删 VU 测试 4 个**：`engine_shape/stream/interaction_test`、`live_feed_test`；
+  剩余 11 个测试文件全是领域测试。
+- **已删 VU 源 8 个**：`src/glibe.gleam`、`app/{engine,input,view,chart_view,mutate,model}.gleam`、
+  `live_feed.gleam`；另删 `dev/export_tree_svg.gleam` + `artifacts/glibe_runtime_tree.svg`。
+- **归位领域代码**：VU `app/mutate.gleam:240-269` 中唯一的纯 `Desk → Desk` 逻辑 `ingest`
+  搬回 `src/glibe/desk_ingest.gleam`，配 2 个领域测试（RED→GREEN）。
+- **依赖清理**：`gleam.toml` 删除 `plushie_gleam` / `bar_stream_chart` / `plushie_rust_version`；
+  现仅 stdlib + `gleam_time`。
+- **历史归档**：28 个无价值 VU 文档（Phase 03/05-SUMMARY/06/07/08 计划、两份 AUDIT、
+  threading 对比、污染史）移入 `deprecated/2026-11-27-vu-cleanup/`；活 `////` 引用的
+  `05-01-PLAN.md` 保留原路径。
+- **stash**：Phase 07 废弃草稿 `f2340cf…` 已从 `git stash` 删除；`git stash list` 为空。
+- **六门禁**：format/check/test/docs/export/WAE 全 0，**109 passed**，23 个领域模块。
+- **文档**：`docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md`、`docs/MVU-CLEANUP-REPORT-2026-11-27.md`、
+  `docs/VU-DOC-REVIEW-2026-11-27.md` 逐条记录分析与落实。
+- **状态**：glibe 现在只有纯领域 model，没有 app/view/update/renderer/feed 代码；
+  下方带日期的历史节记录 VU 时期的测量，不再是当前状态。
+
+## 2026-11-25（历史 — 系统自评 Phase 06：交互恢复 + 清假数据 + 诚信证据；GREEN）
 
 - **系统自评**（owner 质问"为什么不自己评审、全靠别人指出"）：`docs/AUDIT-2026-11-25.md`，每条带 file:line 证据，不靠 owner 再指一个问题。
 - **AUDIT B1（交互全丢）**：`dashboard.widget_handle_event` 对滚轮/拖拽/指针一律原样返回 state，注释谎称 "viewport moves"；viewport/mouse 只在 init 写一次，真实运行 crosshair 层 0 形状；假绿测试 `a_pointer_event_moves_only_the_viewport_test` 从没断言 viewport。bar_stream_chart 的 `zoom_at/pan_by_pixels/zoom_step/pan_step` 一个没调。

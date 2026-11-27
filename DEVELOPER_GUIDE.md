@@ -275,9 +275,10 @@ series / JS 数组是它的输出侧投影，靠**尾部追加**增长——JS �
 绝对时刻在标准层只存一份，显示层是它的一个投影 … 不得为了显示把标准
 类型改回日期字符串」。**顺序是同一条原则的同构应用**：标准层倒序存
 一份，显示层顺序是它的投影；不得为了画图把存储改回顺序。
-- **R20** `dashboard = VIEW`、**R33**（一条流、纯值重算、无 actor /
+- **R20** `Desk ▸ Broker ▸ Instrument ▸ Timeframe`（`dashboard = VIEW` 是 VU 期的裁定表述，
+  该层已于 2026-11-27 整层删除）、**R33**（一条流、纯值重算、无 actor /
 scheduler / clock / poll）、**R38**（流没有倒带）——新 bar 天然按时间
-先后到达，输出端只管追加，不需要再排序。
+先后到达，领域层只管追加，不需要再排序。
 - 代码侧：`src/glibe/desk.gleam:32-35` 的 `////`（VIEW / projection /
 no clock / no poll）、`src/glibe/api/interval.gleam:30-31` 的 `////`
 （R30 是 OUTPUT-side projection，不改变内部 grid）。

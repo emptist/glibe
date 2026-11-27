@@ -1,6 +1,6 @@
 # Brief: glibe
 
-**One-liner**: glibe is the pure-BEAM successor to the frozen `glib` — one `Desk` value carried by one pure `Desk → Desk` stream, with a Dashboard view driven by `working_databar_archived`.
+**One-liner**: glibe is the pure-BEAM successor to the frozen `glib` — one `Desk` value carried by one pure `Desk → Desk` stream, driven by `working_databar_archived`.
 
 **Re-baselined 2026-11-20.** The previous tree is at `.planning-archived-2026-11-20/` (45 files, moved with `git mv` — history intact). It described an abandoned Elixir/Finch + JS-web architecture. This tree describes the current design only.
 
@@ -26,21 +26,21 @@ Items without a literal owner quote are labelled as AI synthesis, never promoted
 
 Current rulings and measured state: `docs/RULINGS.md`, `docs/STATE.md`. Open work register: `docs/PENDING_DECISIONS.md` (decision queue 0).
 
-## Current state (measured 2026-11-20)
+## Current state (measured 2026-11-27, after VU cleanup)
 
-- `target = "erlang"`. Dependencies: `plushie_gleam` 0.6.0; `bar_stream_chart` 1.2.1 via local path `../bar_stream_chart` (owner will re-publish, then `gleam add`). No JS target, no `webclient/`, no hand-written `.erl`/`.mjs`.
+- `target = "erlang"`. Dependencies: Gleam stdlib + `gleam_time` only — the GUI-layer dependencies (`plushie_gleam`, `bar_stream_chart`) were removed with the VU layer. No JS target, no `webclient/`, no hand-written `.erl`/`.mjs`.
 - Domain core: `Desk ▸ Broker ▸ Instrument ▸ Timeframe` typed ownership (R20/R37); identity in holder's Dict key; one pure `Desk → Desk` stream, no actor/scheduler/clock/poll (R33).
-- `config.gleam` landed: `Settings`/`IndicatorSettings`/`StructureSettings`/`IntervalSettings` + `default_settings`/`for_interval`/`validate`; parameters passed to indicators, never stuffed into `Timeframe` (R46 correction).
-- `DataBar` carries the eight chart measurement fields; `dashboard.data_bar_to_chart_bar` maps them; `bar_stream_chart.push` is the proven single-bar update mechanism.
-- App MVU skeleton: `app/message` (`from_event` filled), `app/runtime` (init filled; `update` todo), `app/dashboard` (`push_one` filled; view/widget bodies todo).
-- Gates at last measurement: format/check/test(64)/docs/export = 0; `--warnings-as-errors` = 1 with 19 `todo` + 40 unused-skeleton-argument warnings (fixed skeleton baseline, R48).
+- `config.gleam`: `Settings`/`IndicatorSettings`/`StructureSettings`/`IntervalSettings` + `default_settings`/`for_interval`/`validate`; parameters passed to indicators, never stuffed into `Timeframe` (R46 correction).
+- `DataBar` carries the eight measurement fields; `desk_ingest.ingest` archives one qualified `SourceBar` as one `DataBar` at the head of `databar_list` (O(1), newest first).
+- 23 `.gleam` domain modules; no view/update modules remain. The former app layer and its plan history are archived in `deprecated/2026-11-27-vu-cleanup/`.
+- Gates at last measurement: format/check/test(109)/docs/export/WAE = 0 (zero `Todo`, zero warnings).
 
 ## Success criteria
 
-- [ ] Every active code module's `////` names a plan file that exists in this tree (no dangling plan references after the archive).
-- [ ] `timeframe` four steps (`indicator`/`leaves`/`branches`/`strategy`) filled with O(1) stream bodies — no O(n²) batch variance.
-- [ ] App view publishes only on `working_databar_archived`; bars drawn from `databar_list` head; no second model, no shadow.
-- [ ] All gates green: `gleam format --check`, `gleam check`, `gleam test`, `gleam docs build`, `gleam build --warnings-as-errors` (warnings zero once skeleton bodies are filled).
+- [x] Every active code module's `////` names a plan file that exists in this tree (no dangling plan references after the archive).
+- [x] `timeframe` four steps (`indicator`/`leaves`/`branches`/`strategy`) filled with O(1) stream bodies — no O(n²) batch variance.
+- [x] One pure `Desk → Desk` stream; bars drawn from `databar_list` head; no second model, no shadow.
+- [x] All gates green: `gleam format --check`, `gleam check`, `gleam test`, `gleam docs build`, `gleam build --warnings-as-errors` (warnings zero).
 
 ## Constraints
 
