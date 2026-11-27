@@ -15,10 +15,6 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
 import glibe
-import glibe/api/interval.{IntervalOneMinute}
-import glibe/api/symbol
-import glibe/binance/rest
-import glibe/id
 import plushie
 import plushie/event
 import plushie/node.{
@@ -197,10 +193,10 @@ fn count_layer_shapes(node: Node, name: String) -> Int {
 fn chart_move_event() -> event.Event {
   event.Widget(event.Move(
     target: event.EventTarget(
-      window_id: "dashboard",
-      id: "dashboard#binance\u{001F}BTCUSDT\u{001F}1m",
+      window_id: "binance-BTCUSDT-1m",
+      id: "binance-BTCUSDT-1m-canvas",
       scope: [],
-      full: "dashboard#binance\u{001F}BTCUSDT\u{001F}1m",
+      full: "binance-BTCUSDT-1m-canvas",
     ),
     x: 400.0,
     y: 200.0,
@@ -237,15 +233,11 @@ fn export(tree: Node) -> Nil {
 fn write_file(path: String, content: String) -> Nil
 
 pub fn main() -> Nil {
+  // The new engine owns its input: `mutate.initial()` returns a
+  // `command.stream` that plushie runs, seeding real Binance bars itself. No
+  // manual fetch / feed_sourcebar — that was the discarded GUI mechanism.
   let assert Ok(instance) = glibe.start()
-  let broker = id.string_to_broker_id("binance")
-  let sym = symbol.string_to_symbol("BTCUSDT")
-  let assert Ok(bars) = rest.fetch_klines("BTCUSDT", IntervalOneMinute, 60)
-  io.println("fetched " <> int.to_string(list.length(bars)) <> " real bars")
-  list.each(bars, fn(bar) {
-    glibe.feed_sourcebar(instance, broker, sym, IntervalOneMinute, bar)
-  })
-  process.sleep(2000)
+  process.sleep(3000)
   case plushie.get_tree(instance) {
     Ok(Some(tree)) -> {
       export(tree)

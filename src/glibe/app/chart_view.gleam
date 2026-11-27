@@ -2,12 +2,11 @@
 //// renderer properties. Implements
 //// `.planning/phases/08-gui-rewrite/08-02-PLAN.md` Task 3 (translate).
 ////
-//// This is rewritten FROM SOURCE: `try_plushie/src/fusion_view.gleam`
-//// (the correct mechanism) and the `bar_stream_chart` public API. NOTHING is
-//// copied from glibe's discarded `app/dashboard.gleam` (ISSUE §3: zero original
-//// value). The chart logic (one bar in, that bar's shapes out, O(1) carried
-//// bounds) lives in `bar_stream_chart`; this module only translates its
-//// `SpecShape` IR into plushie `PropValue` at PUSH time, once per arriving bar.
+//// Rewritten from source: `try_plushie/src/fusion_view.gleam` and the
+//// `bar_stream_chart` public API (ISSUE §3). The chart logic (one bar in, that
+//// bar's shapes out, O(1) carried bounds) lives in `bar_stream_chart`; this
+//// module only translates its `SpecShape` IR into plushie `PropValue` at PUSH
+//// time, once per arriving bar.
 //// `view` then wraps those carried lists in one affine group per layer — O(1).
 ////
 //// READS: `bar_stream_chart.{Affine, SpecShape, SpecTransform, Stroke}`.

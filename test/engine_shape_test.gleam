@@ -2,9 +2,8 @@
 //// `.planning/phases/08-gui-rewrite/08-01-PLAN.md` Task 3.
 ////
 //// The type bindings pin the native MVU boundary: one App owns the model,
-//// `view` reads chart state straight from it (no widget-state argument, no
-//// CustomWidget round trip), and `Event` is the message itself (no closed Msg).
-//// A drift in any signature fails to COMPILE here.
+//// `view` reads chart state straight from it, and `Event` is the message
+//// itself. A drift in any signature fails to COMPILE here.
 ////
 //// `init_returns_stream_command_test` calls the todo body on purpose: it is RED
 //// until 08-02 fills `init`. That is the measured 08-01 RED (R56); the other

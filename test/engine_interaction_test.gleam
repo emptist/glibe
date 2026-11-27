@@ -4,8 +4,8 @@
 //// Interaction is native MVU: widget/key events are handled directly in
 //// `update`, which changes ONLY `model.charts` viewport/mouse/dragging. The
 //// Desk and the already-generated candle shapes never change. Windows are
-//// scoped by `EventTarget.window_id` (plain id, no discarded `dashboard#`
-//// composite). An event aimed at an unknown window changes no chart (R82).
+//// scoped by `EventTarget.window_id` (a plain chart id). An event aimed at an
+//// unknown window changes no chart (R82).
 
 import bar_stream_chart
 import gleam/dict

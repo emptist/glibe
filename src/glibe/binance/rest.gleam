@@ -47,9 +47,9 @@
 //// R27: the wire's epoch milliseconds become ONE absolute `Timestamp` HERE,
 //// at the boundary, and nowhere else. R23/R37: the interval is the caller's
 //// key and names the standard variant; it is not a field smuggled onto a bar.
-//// R33: history and live are ONE stream — `fetch_klines` feeds the same
-//// `feed_sourcebar` entry the archive once used. No second path, no fallback
-//// to synthetic data: a fetch failure is reported, never papered over.
+//// R33: history and live are ONE stream — `fetch_klines` feeds `mutate.apply`
+//// through the `command.stream` boundary. No fallback to synthetic data: a
+//// fetch failure is reported, never papered over.
 ////
 //// R19 status (2026-11-25): skeleton — `////` → types → `///` + signature →
 //// `todo` → RED test → one body at a time to GREEN.

@@ -2,8 +2,7 @@
 //// `.planning/phases/08-gui-rewrite/08-02-PLAN.md` Task 1.
 ////
 //// A bar travels the ONE official path: `command.stream` → `Event.Stream` →
-//// `update` writes the model. There is no publish channel, no CustomWidget and
-//// no widget-state round trip. The assertions read only `DashboardModel`:
+//// `mutate.apply` writes the model. The assertions read only `DashboardModel`:
 //// both `desk` and the chart's carried count change in the SAME update.
 
 import bar_stream_chart

@@ -15,7 +15,7 @@
 //// extremes and the YinLeaf / YangLeaf CMAs — not just the eight the chart
 //// happens to draw. A field the chart does not consume is still a measurement
 //// the model owns; "chart 不消费" is never a reason to omit one. The chart
-//// projection (`dashboard.data_bar_to_chart_bar`) is a downstream reader, not
+//// projection (`mutate.to_chart_bar`) is a downstream reader, not
 //// the reason a field exists.
 ////
 //// WHO WRITES: `sourcebar.to_databar` writes one whole bar from ONE
@@ -103,7 +103,7 @@ pub type DataBar {
     /// `bollinger.gleam:199-225`) and u2/u1/l1/l2 are the 0.618/0.382 blends.
     /// WRITER: `timeframe.indicator`. READER: `indicator.single_bar_test`
     /// enforces the strict l3≤l2≤l1≤m≤u1≤u2≤u3 order; the chart consumes the
-    /// two outer lines through `dashboard.data_bar_to_chart_bar`. Born 0.0.
+    /// two outer lines through `mutate.to_chart_bar`. Born 0.0.
     bb_m: Float,
     /// See `bb_m` — outer upper edge, the centre plus `bb_multiplier·σ`.
     bb_u3: Float,
@@ -132,7 +132,7 @@ pub type DataBar {
     /// KDJ oscillator — K, D, J and M of frozen glib `databar.gleam:60-63`.
     /// WRITER: `timeframe.indicator` (RSV from cached extremes, one alpha for
     /// K/D, J = 3K−2D, M the rolling mean of K — glib `kdj.gleam:15-72`).
-    /// K/D/J are READ by the chart through `dashboard.data_bar_to_chart_bar`;
+    /// K/D/J are READ by the chart through `mutate.to_chart_bar`;
     /// M is the carried mean of K, read off the head of `databar_list` on the
     /// next bar for the O(1) `sma_stream` recurrence. Born 0.0.
     k: Float,
@@ -157,7 +157,7 @@ pub type DataBar {
     /// four `inner_*` were retired there — Question 31 — and are not revived
     /// here). WRITER: `timeframe.leaves` via `leaf.leaf_cma` (R3: the mean of
     /// the selected `sma_tiny` series, not of price). READER: the chart through
-    /// `dashboard.data_bar_to_chart_bar`, and the next bar's `leaf_cma` as the
+    /// `mutate.to_chart_bar`, and the next bar's `leaf_cma` as the
     /// carried mean of the same YinLeaf / YangLeaf. Born 0.0.
     yin_leaf_cma: Float,
     yang_leaf_cma: Float,

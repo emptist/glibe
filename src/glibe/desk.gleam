@@ -35,7 +35,7 @@
 //// projection. No actor, scheduler, clock, poll or monitor belongs here.
 ////
 //// R65 §3 / R69 §3 (owner): production had NO birth point for the nested
-//// chain, so a Desk starting empty (`runtime.init`) could never process one
+//// chain, so a Desk starting empty (`mutate.initial`) could never process one
 //// bar. `broker_at` below is the birth point at THIS level: it reads the
 //// `brokers` Dict and, on a miss, writes the `Broker` constructor directly at
 //// the point of need (R64 — the constructor IS the birth, no `new`). The
