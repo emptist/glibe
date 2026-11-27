@@ -22,8 +22,9 @@ sections are kept as history, not as the current answer.
   `05-01-PLAN.md` 保留原路径。
 - **stash**：Phase 07 废弃草稿 `f2340cf…` 已从 `git stash` 删除；`git stash list` 为空。
 - **六门禁**：format/check/test/docs/export/WAE 全 0，**109 passed**，23 个领域模块。
-- **文档**：`docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md`、`docs/MVU-CLEANUP-REPORT-2026-11-27.md`、
-  `docs/VU-DOC-REVIEW-2026-11-27.md` 逐条记录分析与落实。
+- **文档**：`docs/MVU-CLEANUP-REPORT-2026-11-27.md` 逐条记录落实；分析/复查清单
+  `MVU-CLEANUP-ANALYSIS-2026-11-27.md`、`VU-DOC-REVIEW-2026-11-27.md` 已归档到
+  `deprecated/2026-11-27-doc-review/docs/`（结论已入 RULINGS / 落实报告）。
 - **状态**：glibe 现在只有纯领域 model，没有 app/view/update/renderer/feed 代码；
   下方带日期的历史节记录 VU 时期的测量，不再是当前状态。
 

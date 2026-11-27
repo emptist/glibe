@@ -54,8 +54,8 @@
 |---|---|
 | `docs/sourcebar_gate_placement_study.md` | owner 三问逐字已入 `RULINGS.md:7059`，落地更正已入 R74；文中行号全部漂移（如 `timeframe.gleam:181/192` 现为不同行）、含已删模块（`runtime.gleam`）；对后续 model 开发无行动价值 |
 | `docs/timeframe-layer-audit.md` | owner 审计逐字已入 `RULINGS.md:7188`；UC-60 缺口已记 `RULINGS.md:1665`；含已删 `app/*` 引用；结论是当时快照 |
-| `docs/VU-DOC-REVIEW-2026-11-27.md` | 一次性复查清单，21 条 A 类已逐条落实（见 CLEANUP-REPORT），后续不再查 |
-| `docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md` | 一次性对照分析，结论（glib/try_plushie 对错）已并入 ISSUE + VU-DOC-CLEANUP-REPORT；描述的是已删 VU |
+| `deprecated/2026-11-27-doc-review/docs/VU-DOC-REVIEW-2026-11-27.md` | 一次性复查清单，21 条 A 类已逐条落实（见 CLEANUP-REPORT），后续不再查 |
+| `deprecated/2026-11-27-doc-review/docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md` | 一次性对照分析，结论（glib/try_plushie 对错）已并入 ISSUE + VU-DOC-CLEANUP-REPORT；描述的是已删 VU |
 
 注意：`RULINGS.md` 对 sourcebar_gate_placement_study / timeframe-layer-audit 的路径引用（:7059 附近、:7188 附近）按 R83 保持逐字不动，归档后这两处是历史路径引用（同 VU 清理时 phase 路径的处理），在报告中记录。
 

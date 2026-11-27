@@ -1,7 +1,7 @@
 # 09-01 SUMMARY — 清理 V/U 层，仅保留干净 model
 
 **状态**：完成。分支 `clean-up-vu`。计划 `09-01-PLAN.md`。报告 `docs/MVU-CLEANUP-REPORT-2026-11-27.md`。
-分析 `docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md`。
+分析 `deprecated/2026-11-27-doc-review/docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md`。
 
 ## 落实
 - Task 1 归位 ingest：`src/glibe/desk_ingest.gleam` + `test/desk_ingest_test.gleam`（2 测试）。

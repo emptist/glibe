@@ -1,7 +1,7 @@
 # MVU 清理报告（2026-11-27）— 对比计划逐条落实
 
 分支 `clean-up-vu`。计划：`.planning/phases/09-clean-up-vu/09-01-PLAN.md`。
-分析：`docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md`。
+分析：`deprecated/2026-11-27-doc-review/docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md`。
 约束遵守：全程只在 `glibe` 写入；`glib`（FROZEN）与 `try_plushie` 只做只读对照，未修改。
 
 ## Owner 六步总览
@@ -10,7 +10,7 @@
 |----|------|------|------|
 | 0 | 提交现有变动 + `git checkout -b clean-up-vu` | ✅ 落实 | `89ac9ad`（提交），分支 `clean-up-vu`，工作区干净；stash `f2340cf...` 已按追加指令删除（`git stash list` 空） |
 | 1 | 删除所有 VU 相关测试，一个不剩 | ✅ 落实 | `99ed0e7` 删 4 个测试；复查 `test/` 无 VU 引用 |
-| 2 | 分析 glib/try_plushie 的 MVU 划分正确/不正确并记录 | ✅ 落实 | `docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md` §2（glib G1-G8）/§3（try_plushie T1-T9），每条带源码行号 |
+| 2 | 分析 glib/try_plushie 的 MVU 划分正确/不正确并记录 | ✅ 落实 | `deprecated/2026-11-27-doc-review/docs/MVU-CLEANUP-ANALYSIS-2026-11-27.md` §2（glib G1-G8）/§3（try_plushie T1-T9），每条带源码行号 |
 | 3 | 分析 glibe 混入 model 的 VU 代码，全部删除 | ✅ 落实 | 分析 §4 清单；实现 `a949b5f` 删除 8 个 VU 源文件 + dev 工具 + SVG；复查 src/test/dev 零 VU 引用 |
 | 4 | 写清理详细计划 | ✅ 落实 | `09-01-PLAN.md`（6 Task，各带 verify/done） |
 | 5 | 按计划实施清理 | ✅ 落实 | `a949b5f`；六门禁全 0，109 passed |

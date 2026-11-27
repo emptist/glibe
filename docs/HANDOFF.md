@@ -61,7 +61,7 @@
 | `docs/PENDING_DECISIONS.md` | **唯一**决策队列；当前 0 项，裁决后整条删除 |
 | `deprecated/2026-11-27-vu-cleanup/docs/AUDIT-2026-11-25.md` / `AUDIT-2026-11-26.md` | VU 期系统自评 / 大结构对比；历史只读，不能作为当前行动依据 |
 | `.planning/BRIEF.md` / `ROADMAP.md` / `phases/**/*PLAN.md` + `*SUMMARY.md` | 当前 GDLTDD 计划链（01/02/04/05-PLAN/09）；VU 期 phase 已归档到 `deprecated/2026-11-27-vu-cleanup/planning/phases/` |
-| `docs/sourcebar_gate_placement_study.md`、`docs/timeframe-layer-audit.md` | 领域专题论证；引用时带文件路径，不凭记忆转述 |
+| `deprecated/2026-11-27-doc-review/docs/sourcebar_gate_placement_study.md`、`timeframe-layer-audit.md` | 领域专题论证历史稿；结论已入 `docs/RULINGS.md`，引用时带文件路径，不凭记忆转述、不作当前行动依据 |
 | `deprecated/2026-11-27-vu-cleanup/docs/threading-model-comparison.md`、`how-hy4-flash-poluted-glibe.md` | VU 期并发/污染史专题；历史只读 |
 | `DEVELOPER_GUIDE.md` / `README.md` | 导航与旧总览，不是规格；冲突时以代码 + RULINGS 为准 |
 | `docs/gleam-thinking-core-to-memory.md` / `.workbuddy/memory/YYYY-MM-DD.md` / `.workbuddy/memory/MEMORY.md` | 核心卡镜像（本轮 `cmp` exit 0）/ 日志（append-only）/ 项目索引 |

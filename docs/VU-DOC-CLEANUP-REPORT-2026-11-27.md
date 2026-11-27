@@ -11,7 +11,7 @@
 | 5 | 全仓复查 + 六门禁 | ✅ | 六条复核口径见下；六门禁 format/check/docs/export/WAE 全 0，`test` **109 passed** |
 | 6 | 报告 + 提交 | ✅ | 本报告 + `09-02-SUMMARY.md`；分组提交见下 |
 
-## 对照 `docs/VU-DOC-REVIEW-2026-11-27.md` A 类逐条（21 条）
+## 对照 `deprecated/2026-11-27-doc-review/docs/VU-DOC-REVIEW-2026-11-27.md` A 类逐条（21 条）
 
 | 条目 | 处置 |
 |---|---|
