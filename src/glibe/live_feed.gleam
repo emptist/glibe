@@ -33,7 +33,8 @@ import gleam/time/timestamp.{type Timestamp}
 import glibe/api/interval.{type Interval}
 import glibe/api/sourcebar.{type SourceBar}
 import glibe/api/symbol.{type Symbol, to_string as symbol_to_string}
-import glibe/app/model.{type ChartKey, BarArrived}
+import glibe/app/input.{BarArrived}
+import glibe/app/model.{type ChartKey}
 import glibe/app/wire
 import glibe/binance/rest
 import glibe/desk.{type Desk}

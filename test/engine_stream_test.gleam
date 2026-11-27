@@ -15,9 +15,9 @@ import glibe/api/interval
 import glibe/api/sourcebar.{type SourceBar}
 import glibe/api/symbol
 import glibe/app/engine
+import glibe/app/input.{type BarArrived, BarArrived, stream_tag}
 import glibe/app/model.{
-  type BarArrived, type ChartKey, type DashboardModel, BarArrived, ChartKey,
-  ChartState, DashboardModel, stream_tag,
+  type ChartKey, type DashboardModel, ChartKey, ChartState, DashboardModel,
 }
 import glibe/broker
 import glibe/desk
