@@ -79,8 +79,22 @@
 做法：先写 RED 测试（断言函数输出），确认失败/编译通过后补任何缺失实现，
 再 GREEN。IO 边界不补（设计如此）。间接覆盖的函数不逐个补（避免测试膨胀）。
 
-## 4. 验收
+## 4. 实施结果（2026-11-27，Phase 09-04）
 
-- `gleam test` passed 数上升，六门禁全 0。
+- **新增 6 个真实行为测试**：`test/indicator_codec_test.gleam`（1：`bar_error_text` 输出格式）、
+  `test/bollinger_stream_test.gleam`（2：Welford add/remove 反演 + 朴素均值一致）、
+  `test/sma_stream_test.gleam`（3：`sma_stream` 空/未满/满窗三分支）。
+- **RED 过程如实**：`sigma_add_then_remove` 测试初版断言 "remove 后 mean 归零" 失败
+  （实测 mean=10.0）——核查确认是测试期望错（Gleam Float 除以 0 得 0，n=0 时 mean 不被消费），
+  代码正确；改为断言 n/m2 与"空态加新值重建均值"后 GREEN。这不是改代码掩盖，是改错期望。
+- **测试数**：109 → **115 passed**，六门禁 format/check/docs/export/WAE/test 全 0。
+- **零覆盖纯函数**：`bar_error_text` 从 0 覆盖变为有直接行为钉子。
+- **性能疑问 I1/I2**：补测中发现 `sma_stream` 的 `list.split`/`list.length` 与 O(1) 声称的可能矛盾，
+  已按 owner 指令立即登记 `docs/ISSUE-2026-11-27-perf-and-tests.md` I1/I2，核定留后续阶段。
+- 新增测试带 `////` 指向 `.planning/BRIEF.md`（R19）；只改 glibe，分支 `clean-up-model` 不变。
+
+## 5. 验收
+
+- `gleam test` 109 → 115 passed，六门禁全 0。
 - 新增测试带 `////` 指向 plan（R19）。
 - 只改 glibe，分支不变。
