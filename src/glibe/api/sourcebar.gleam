@@ -189,12 +189,9 @@ pub type SourceBarRejection {
   SourceBarRejectionUnqualified
 }
 
-/// <** human: better use labeled args, while avoiding a bar instead of sourcebar
-/// pub fn interval(of sourcbar: SourceBar) -> Interval {
-///   ...
-/// }
-/// **>
 /// Which interval a bar is — read FROM its variant, never from a field.
+/// The subject is a labelled `of sourcebar: SourceBar`, never a bare `bar`:
+/// the noun is the one Type this module owns (R45).
 /// `timeframe.sourcebar_gate` reads it to compare the interval of the bar a
 /// provider just wrote with the `Interval` key the caller holds for
 /// `Instrument.timeframes` (R23 / R37). This is a READ of the interval, not a

@@ -47,14 +47,15 @@ pub opaque type AccountId {
 }
 
 /// A boundary spelling becomes the key of `Desk.brokers`. The only way in,
-/// because `BrokerId` is opaque.
-/// <**human: this is in fact a string_to_broker_id, isn't it?**>
+/// because `BrokerId` is opaque. This is the `string_to_broker_id` half of the
+/// two-way conversion; `broker_id_to_string` below is the other (R21).
 pub fn string_to_broker_id(spelling: String) -> BrokerId {
   BrokerId(spelling)
 }
 
-/// A boundary spelling becomes the key of `Broker.accounts`.
-/// <**human: this is in fact a string_to_account_id, isn't it?**>
+/// A boundary spelling becomes the key of `Broker.accounts`. This is the
+/// `string_to_account_id` half of the two-way conversion; `account_id_to_string`
+/// below is the other (R21).
 pub fn string_to_account_id(spelling: String) -> AccountId {
   AccountId(spelling)
 }

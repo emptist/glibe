@@ -118,7 +118,9 @@ pub fn from_string(name: String) -> Result(Interval, Nil) {
   }
 }
 
-/// <**human: bar_close or bar_closes or bar_closed might be a better choice, but still need to check gleam official docs on naming convetions https://gleam.run/documentation/conventions-patterns-and-anti-patterns/**>
+/// The name is settled as `sourcebar_closed` (RULINGS.md:2829-2843): the noun
+/// comes from the `SourceBar` Type and `close` stays in the function name; the
+/// official conventions page has no rule for Bool/predicate verb tense.
 /// READS: the `Interval` key of `Instrument.timeframes` and one absolute
 /// `Timestamp`. WRITES: one `Bool` — whether a `SourceBar` of that
 /// interval has closed at that `Timestamp` on the UTC unix-second grid

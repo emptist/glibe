@@ -110,6 +110,13 @@ pub type SettingsError {
   UnknownInterval(Interval, String, List(Interval))
 }
 
+/// Top-level settings value: the indicator block and the structure block.
+/// It sits beside `SettingsError` and before every function that reads it
+/// (R19 doc-first: types → signatures → bodies; glib `config.gleam:192-215`).
+pub type Settings {
+  Settings(indicators: IndicatorSettings, structures: StructureSettings)
+}
+
 /// The whole settings, written once as values. Numbers mirror glib
 /// `config.gleam:216-294`: SMA 7/70/140/252/504, KDJ 7/3/2/10, bb 1.99;
 /// `sma_for_bbm` medium for sub-monthly, small for week, tiny for month;
@@ -275,9 +282,4 @@ pub fn describe_error(error: SettingsError) -> String {
       <> "\". Known: "
       <> string.join(list.map(known, interval.to_string), ", ")
   }
-}
-
-/// Top-level settings value: the indicator block and the structure block.
-pub type Settings {
-  Settings(indicators: IndicatorSettings, structures: StructureSettings)
 }
