@@ -1,10 +1,26 @@
 # glibe
 
-Gleam on the BEAM (`target = "erlang"`). The current branch is `clean-up-vu`:
-the pure domain model is complete and all VU code has been removed (2026-11-27).
+Gleam on the BEAM (`target = "erlang"`). The pure domain model is complete
+and green (109 tests, 2026-11-27).
 
 **Starting a new session? Read `docs/HANDOFF.md` first.**
 **Before filling any `todo`, read `DEVELOPER_GUIDE.md`.**
+
+## Source tree layout
+
+Three directories under `src/`, one per concern. This is the arrangement
+going forward (owner, 2026-11-27):
+
+| Path | Holds |
+|---|---|
+| `src/glibe/` | **model** — domain values, indicators, config and boundaries. The `Desk ▸ Broker ▸ Instrument ▸ Timeframe` chain, `DataBar`/`SourceBar`, the indicators (`sma`/`kdj`/`bollinger`/`leaf`/`branch`), `config`, `id`, and provider boundaries (`api/`, `binance/`, `ib/`) all live here. |
+| `src/plushie_view/` | **view** — the rendering side, owned by this directory. Empty for now; its `README.md` is a placeholder to be filled later. |
+| `src/plushie_update/` | **update** — the state-transition side, owned by this directory. Empty for now; its `README.md` is a placeholder to be filled later. |
+
+`src/glibe.gleam` is the app entry point: `main` goes there (owner added it
+2026-11-27). Model code belongs under `src/glibe/`; view code under
+`src/plushie_view/`; update code under `src/plushie_update/`. A module goes in
+the directory named after the concern it serves.
 
 ## Name and lineage (owner, 2026-11-21)
 

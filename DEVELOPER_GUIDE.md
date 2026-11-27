@@ -25,6 +25,20 @@
 表格里只有 `:N` 的行号，承该表标题所指的同一个文件。参照实现只读、
 不是规格、不是词库（R44 / R45）。
 
+**源码目录归属（owner 2026-11-27）**：`src/` 下三个目录，一个目录管一个
+关注点，模块按它服务的关注点进目录：
+
+| 目录 | 管什么 | 现状 |
+|---|---|---|
+| `src/glibe/` | **model** — `Desk ▸ Broker ▸ Instrument ▸ Timeframe`、`DataBar`/`SourceBar`、指标（`sma`/`kdj`/`bollinger`/`leaf`/`branch`）、`config`、`id`、provider 边界（`api/`、`binance/`、`ib/`） | 23 个模块，领域代码齐备 |
+| `src/plushie_view/` | **view** — 渲染侧，归这个目录所有 | 空，`README.md` 是待填的占位 |
+| `src/plushie_update/` | **update** — 状态推进侧，归这个目录所有 | 空，`README.md` 是待填的占位 |
+
+`src/glibe.gleam` 是应用入口：`main` 放这里（owner 2026-11-27 加入）。本文
+下文出现的 `glibe/foo.gleam:N` 路径仍指 `src/glibe/foo.gleam` —— model 代码
+就在 `src/glibe/`，这条约定不变。view / update 的代码将来分别写进
+`src/plushie_view/` / `src/plushie_update/`，不落在 `src/glibe/`。
+
 ---
 
 ## 1. 先看这一句：不能按名字猜
