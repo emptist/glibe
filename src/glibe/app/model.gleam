@@ -7,38 +7,31 @@
 //// CustomWidget route, no publish mailbox — those were the discarded glibe GUI
 //// layer (ISSUE §3: zero original value, rewritten from source).
 ////
+//// STRICT MVU LAYERING (owner 2026-11-27): this module holds ONLY state TYPES.
+//// There is not one `view` or `update` function here. All state transitions
+//// live in `mutate.gleam`; all projection lives in `view.gleam`; the input wire
+//// value lives in `input.gleam`. That separation is what lets the GUI layer be
+//// deleted or swapped without touching this model or the domain `Desk`.
+////
 //// R50/R80: one ownership relation here — the App model owns `(Desk, Charts)`.
 //// The Desk stays a pure `Desk → Desk` value (R33); this module does not reach
 //// into it. A dashboard is a VIEW of the Desk (R20), never a level inside it.
 ////
 //// READS: the domain identity types (`BrokerId`, `Symbol`, `Interval`) and
 //// `desk.Desk`; the `bar_stream_chart.Chart`/`Viewport` and `plushie` PropValue
-//// types. WRITES: `DashboardModel.desk` and `DashboardModel.charts`, only through
-//// `engine.update`. Each value's readers/writers are named on its `///` (R47).
+//// types. The four `*_pv` fields are CACHED view data (a `PropValue` list made
+//// once at push time, read by `view` in O(1)) — they are state, not view code.
+//// WRITES: `DashboardModel.desk` and `DashboardModel.charts`, only through
+//// `mutate.gleam`. Each value's readers/writers are named on its `///` (R47).
 
 import bar_stream_chart.{type Chart, type Viewport}
 import gleam/dict.{type Dict}
 import gleam/option.{type Option}
 import glibe/api/interval.{type Interval}
-import glibe/api/sourcebar.{type SourceBar}
 import glibe/api/symbol.{type Symbol}
 import glibe/desk.{type Desk}
 import glibe/id.{type BrokerId}
 import plushie/node.{type PropValue}
-
-/// The tag of the one `command.stream` input. A wire label, not a model value
-/// (R21); held here so producer (`live_feed`) and consumer (`engine.update`)
-/// share one spelling. A `StreamEvent` with any other tag is ignored.
-pub const stream_tag: String = "bars"
-
-/// One arriving bar on the input stream: the chart key it belongs to plus the
-/// qualified `SourceBar` itself. Pure data only — no subject, no capability
-/// (R58). On the BEAM the payload travels as the term itself, so no codec or
-/// parser is needed (core §0); `ChartKey` carries the identity the Desk routes
-/// by (R23/R37). WRITTEN by `live_feed`; READ by `engine.update`.
-pub type BarArrived {
-  BarArrived(key: ChartKey, sourcebar: SourceBar)
-}
 
 /// The identity of one chart: which broker spells which symbol at which
 /// interval. A named record, not a string composite key (R23: the interval is
