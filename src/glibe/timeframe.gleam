@@ -29,7 +29,7 @@
 //// databar，从头到尾所有运算处理决策都在这个databar working中完成，之后他
 //// 就被working databar archieved，这就是整个的系统，没有任何旁门左道。"*
 //// Four steps, one straight line, no side doors. `working_databar` has three
-//// states — `None` → `Some(bar)` → `None`; a `SourceBar` that has not closed
+//// states — `None` → `Some(working_databar)` → `None`; a `SourceBar` that has not closed
 //// is ignored and held NOWHERE. There is no `SourceBar` accumulator.
 ////
 //// BEFORE THIS FILE: what arrives at the system is a data source's OWN
@@ -74,7 +74,8 @@
 //// R19 status (2026-11-17): filled — `bars_listed` (owner 2026-11-15),
 //// `sourcebar_gate` (the ONE door: validate -> born whole into
 //// working_databar), `working_databar_archived` (prepend to list head, clear
-//// working), and `databar_processing` (the single pipe shape, R40/R41).
+//// `working_databar`), and `databar_processing` (the single pipe shape,
+//// R40/R41).
 //// Four remain: `indicator` / `leaves` / `branches` / `strategy` — every one
 //// needs a value the current skeleton holds back (a measurement series on
 //// DataBar, the leaf-death criterion, the branch_exit_leaf_size, the decision
@@ -190,9 +191,9 @@ pub fn sourcebar_gate(
   case sb.validate(sourcebar) {
     Error(rejection) -> Error(rejection)
     Ok(qualified) -> {
-      let new_bar =
+      let working_databar =
         sb.to_databar(qualified, bars_listed(timeframe.databar_list))
-      Ok(Timeframe(..timeframe, working_databar: Some(new_bar)))
+      Ok(Timeframe(..timeframe, working_databar: Some(working_databar)))
     }
   }
 }
@@ -234,8 +235,8 @@ pub fn databar_processing(
 pub fn bar_admitted(timeframe: Timeframe) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
-    Some(working) ->
-      case indicator.single_bar_test(working) {
+    Some(working_databar) ->
+      case indicator.single_bar_test(working_databar) {
         Ok(_) -> timeframe
         // A refused bar leaves nothing in flight — the state between two bars,
         // exactly glib's Error(bad) arm (timeframe.gleam:473-485). No leaf,
@@ -272,11 +273,11 @@ pub fn indicator(
 ) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
-    Some(working) ->
+    Some(working_databar) ->
       Timeframe(
         ..timeframe,
         working_databar: Some(indicator.compute_bar(
-          working,
+          working_databar,
           timeframe.databar_list,
           settings,
         )),
@@ -294,41 +295,52 @@ pub fn indicator(
 pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
-    Some(working) -> {
-      // Frozen glib timeframe.gleam:515-535: born on this bar when growing is
-      // None; otherwise next_*_leaf settles / reborns. last_bar is the HEAD of
-      // databar_list (the bar before this one, not yet archived) — a growing
-      // leaf implies a prior bar, so this head exists; match it explicitly
-      // (no library let assert, core §7) and carry the leaf unchanged if not.
-      let previous = list.first(timeframe.databar_list)
-      let #(yin_settled, yin_grow) = case timeframe.growing_yin_leaf {
-        None -> #(None, leaf.born_yin(working))
-        Some(growing) ->
-          case previous {
-            Ok(last) -> leaf.next_yin_leaf(working, growing, last)
-            Error(_) -> #(None, growing)
+    Some(working_databar) -> {
+      // Frozen glib timeframe.gleam:515-535: born on this bar when the growing
+      // twin is None; otherwise next_*_leaf settles / reborns. The previous
+      // databar is the HEAD of databar_list (the bar before this one, not yet
+      // archived) — a growing leaf implies a prior bar, so this head exists;
+      // match it explicitly (no library let assert, core §7) and carry the
+      // leaf unchanged if not.
+      let previous_databar = list.first(timeframe.databar_list)
+      let #(yin_leaf_settled, growing_yin_leaf) = case
+        timeframe.growing_yin_leaf
+      {
+        None -> #(None, leaf.born_yin(working_databar))
+        Some(growing_yin_leaf) ->
+          case previous_databar {
+            Ok(databar) ->
+              leaf.next_yin_leaf(working_databar, growing_yin_leaf, databar)
+            Error(_) -> #(None, growing_yin_leaf)
           }
       }
-      let #(yang_settled, yang_grow) = case timeframe.growing_yang_leaf {
-        None -> #(None, leaf.born_yang(working))
-        Some(growing) ->
-          case previous {
-            Ok(last) -> leaf.next_yang_leaf(working, growing, last)
-            Error(_) -> #(None, growing)
+      let #(yang_leaf_settled, growing_yang_leaf) = case
+        timeframe.growing_yang_leaf
+      {
+        None -> #(None, leaf.born_yang(working_databar))
+        Some(growing_yang_leaf) ->
+          case previous_databar {
+            Ok(databar) ->
+              leaf.next_yang_leaf(working_databar, growing_yang_leaf, databar)
+            Error(_) -> #(None, growing_yang_leaf)
           }
       }
       // Frozen glib timeframe.gleam:542-545: the CMA is written onto the bar
       // carried by the GROWING twin after this bar's growth (on a death bar,
       // the newborn). leaf_cma reads the previous twin's CMA off the head in
       // O(1); a bar born this bar returns its own sma_tiny.
-      let bar =
+      let computed_databar =
         databar.DataBar(
-          ..working,
-          yin_leaf_cma: leaf.leaf_cma(working, timeframe.databar_list, yin_grow),
-          yang_leaf_cma: leaf.leaf_cma(
-            working,
+          ..working_databar,
+          yin_leaf_cma: leaf.leaf_cma(
+            working_databar,
             timeframe.databar_list,
-            yang_grow,
+            growing_yin_leaf,
+          ),
+          yang_leaf_cma: leaf.leaf_cma(
+            working_databar,
+            timeframe.databar_list,
+            growing_yang_leaf,
           ),
         )
       // R68: record the settled leaves. The complete list takes a leaf of
@@ -338,34 +350,42 @@ pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
       // RECORDS — `branches` reads the settled FIELD above, never these lists
       // (glib timeframe.gleam:120-127 measured that reading a branch off a
       // list drops branches).
-      let exit_size = settings.branch_exit_leaf_size
+      let branch_exit_leaf_size = settings.branch_exit_leaf_size
       let yin_leaf_list =
-        cons_if_listed(yin_settled, bar, timeframe.yin_leaf_list)
+        cons_if_listed(
+          yin_leaf_settled,
+          computed_databar,
+          timeframe.yin_leaf_list,
+        )
       let yang_leaf_list =
-        cons_if_listed(yang_settled, bar, timeframe.yang_leaf_list)
+        cons_if_listed(
+          yang_leaf_settled,
+          computed_databar,
+          timeframe.yang_leaf_list,
+        )
       let signif_yin_leaf_list =
         cons_if_significant(
-          yin_settled,
-          bar,
-          exit_size,
+          yin_leaf_settled,
+          computed_databar,
+          branch_exit_leaf_size,
           timeframe.signif_yin_leaf_list,
         )
       let signif_yang_leaf_list =
         cons_if_significant(
-          yang_settled,
-          bar,
-          exit_size,
+          yang_leaf_settled,
+          computed_databar,
+          branch_exit_leaf_size,
           timeframe.signif_yang_leaf_list,
         )
       // R40/R42: settled leaves are FIELDS, not a tuple handed to branches;
       // every step takes and returns only Timeframe.
       Timeframe(
         ..timeframe,
-        working_databar: Some(bar),
-        growing_yin_leaf: Some(yin_grow),
-        growing_yang_leaf: Some(yang_grow),
-        yin_leaf_settled: yin_settled,
-        yang_leaf_settled: yang_settled,
+        working_databar: Some(computed_databar),
+        growing_yin_leaf: Some(growing_yin_leaf),
+        growing_yang_leaf: Some(growing_yang_leaf),
+        yin_leaf_settled: yin_leaf_settled,
+        yang_leaf_settled: yang_leaf_settled,
         yin_leaf_list: yin_leaf_list,
         yang_leaf_list: yang_leaf_list,
         signif_yin_leaf_list: signif_yin_leaf_list,
@@ -381,17 +401,17 @@ pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
 /// one-bar leaf settles and is not listed. No price is read — this is the
 /// same idx arithmetic as `leaf.leaf_size` (R6).
 fn cons_if_listed(
-  settled: Option(DataLeaf),
-  databar: DataBar,
-  listed: List(DataLeaf),
+  data_leaf_settled: Option(DataLeaf),
+  working_databar: DataBar,
+  data_leaf_list: List(DataLeaf),
 ) -> List(DataLeaf) {
-  case settled {
-    Some(gone) ->
-      case leaf.leaf_size(gone, databar) >= 2 {
-        True -> [gone, ..listed]
-        False -> listed
+  case data_leaf_settled {
+    Some(data_leaf) ->
+      case leaf.leaf_size(data_leaf, working_databar) >= 2 {
+        True -> [data_leaf, ..data_leaf_list]
+        False -> data_leaf_list
       }
-    None -> listed
+    None -> data_leaf_list
   }
 }
 
@@ -402,18 +422,18 @@ fn cons_if_listed(
 /// one is the list's own rule, the other a branch number (glib's own reason for
 /// keeping two functions).
 fn cons_if_significant(
-  settled: Option(DataLeaf),
-  databar: DataBar,
-  exit_size: Int,
-  listed: List(DataLeaf),
+  data_leaf_settled: Option(DataLeaf),
+  working_databar: DataBar,
+  branch_exit_leaf_size: Int,
+  data_leaf_list: List(DataLeaf),
 ) -> List(DataLeaf) {
-  case settled {
-    Some(gone) ->
-      case leaf.leaf_size(gone, databar) >= exit_size {
-        True -> [gone, ..listed]
-        False -> listed
+  case data_leaf_settled {
+    Some(data_leaf) ->
+      case leaf.leaf_size(data_leaf, working_databar) >= branch_exit_leaf_size {
+        True -> [data_leaf, ..data_leaf_list]
+        False -> data_leaf_list
       }
-    None -> listed
+    None -> data_leaf_list
   }
 }
 
@@ -425,67 +445,71 @@ fn cons_if_significant(
 pub fn branches(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
-    Some(working) -> {
+    Some(working_databar) -> {
       // Frozen glib timeframe.gleam:638-702. The exit count is THIS interval's
       // branch rule, read from settings (R40-A: a pipe-call argument, never a
       // Timeframe field, R46). The old no-arg branch.branch_exit_leaf_size()
       // was deleted — this settings value is its one real consumer.
-      let exit_size = settings.branch_exit_leaf_size
+      let branch_exit_leaf_size = settings.branch_exit_leaf_size
       // glib: yin leaves settle -> feed the YANG branch (the opposite polarity
       // rides them, R2); the settled leaf's corner becomes its start_bar (R4/R5).
-      let yin_prev = timeframe.yin_leaf_settled
-      let yang_prev = timeframe.yang_leaf_settled
+      let yin_leaf_settled = timeframe.yin_leaf_settled
+      let yang_leaf_settled = timeframe.yang_leaf_settled
       // A branch is recognised on the bar a leaf of the opposite class STARTS
       // (R4): the growing twin's start_bar.idx == this bar. A growing twin
       // implies `leaves` ran, so both are Some; match explicitly (core §7).
       let yang_recognised = case timeframe.growing_yin_leaf {
-        Some(riding) -> start_idx_of_leaf(riding) == working.idx
+        Some(growing_yin_leaf) ->
+          start_idx_of_leaf(growing_yin_leaf) == working_databar.idx
         None -> False
       }
       let yin_recognised = case timeframe.growing_yang_leaf {
-        Some(riding) -> start_idx_of_leaf(riding) == working.idx
+        Some(growing_yang_leaf) ->
+          start_idx_of_leaf(growing_yang_leaf) == working_databar.idx
         None -> False
       }
       // glib: next_yang_branch rides the growing yin leaf; next_yin_branch
       // rides the growing yang leaf. Both helpers are filled (02-02).
-      let #(yang_exited, yang_next) = case timeframe.growing_yin_leaf {
-        Some(riding) ->
+      let #(yang_exited, growing_yang_branch) = case
+        timeframe.growing_yin_leaf
+      {
+        Some(growing_yin_leaf) ->
           branch.next_yang_branch(
             timeframe.growing_yang_branch,
-            working,
-            yin_prev,
-            riding,
+            working_databar,
+            yin_leaf_settled,
+            growing_yin_leaf,
             yang_recognised,
-            exit_size,
+            branch_exit_leaf_size,
           )
         None -> #(None, timeframe.growing_yang_branch)
       }
-      let #(yin_exited, yin_next) = case timeframe.growing_yang_leaf {
-        Some(riding) ->
+      let #(yin_exited, growing_yin_branch) = case timeframe.growing_yang_leaf {
+        Some(growing_yang_leaf) ->
           branch.next_yin_branch(
             timeframe.growing_yin_branch,
-            working,
-            yang_prev,
-            riding,
+            working_databar,
+            yang_leaf_settled,
+            growing_yang_leaf,
             yin_recognised,
-            exit_size,
+            branch_exit_leaf_size,
           )
         None -> #(None, timeframe.growing_yin_branch)
       }
       // An exited branch is prepended newest-first, O(1) (R39); none leaves
       // the list unchanged. Growing branches are carried, never rebuilt.
       let yang_branch_list = case yang_exited {
-        Some(closed) -> [closed, ..timeframe.yang_branch_list]
+        Some(exited_branch) -> [exited_branch, ..timeframe.yang_branch_list]
         None -> timeframe.yang_branch_list
       }
       let yin_branch_list = case yin_exited {
-        Some(closed) -> [closed, ..timeframe.yin_branch_list]
+        Some(exited_branch) -> [exited_branch, ..timeframe.yin_branch_list]
         None -> timeframe.yin_branch_list
       }
       Timeframe(
         ..timeframe,
-        growing_yang_branch: yang_next,
-        growing_yin_branch: yin_next,
+        growing_yang_branch: growing_yang_branch,
+        growing_yin_branch: growing_yin_branch,
         yang_branch_list: yang_branch_list,
         yin_branch_list: yin_branch_list,
       )
@@ -495,16 +519,16 @@ pub fn branches(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
 
 /// The idx of a leaf's `start_bar` — R4's one recognition comparison. Reads
 /// one field off the bar the leaf already holds; no list walk (R39).
-fn start_idx_of_leaf(riding: DataLeaf) -> Int {
-  leaf.start_bar(riding).idx
+fn start_idx_of_leaf(data_leaf: DataLeaf) -> Int {
+  leaf.start_bar(data_leaf).idx
 }
 
-/// Step: the strategy decision, written as a `Signal` ON the working bar
+/// Step: the strategy decision, written as a `Signal` ON the `working_databar`
 /// (R39). No `manual_enter` / `manual_exit` provisional fields.
 pub fn strategy(timeframe: Timeframe) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
-    Some(working) -> {
+    Some(working_databar) -> {
       // Frozen glib timeframe.gleam:738-754 + manual_signal (UC-62). The
       // manual strategy trades ONLY the YangBranch: a yin branch's death is a
       // branch-observer fact, not an action (a second strategy would be short
@@ -512,27 +536,33 @@ pub fn strategy(timeframe: Timeframe) -> Timeframe {
       // bar; exit = the newest ended yang branch (list head) was found dead on
       // this bar. Both readers are head/O(1), never a list search (R39).
       let recognised_yang =
-        branch.recognised_this_bar(timeframe.growing_yang_branch, working.idx)
+        branch.recognised_this_bar(
+          timeframe.growing_yang_branch,
+          working_databar.idx,
+        )
       let exited_yang =
         option.is_some(branch.exited_branch(
           timeframe.yang_branch_list,
-          working.idx,
+          working_databar.idx,
         ))
-      let mark = manual_signal(recognised_yang, exited_yang)
-      // R39/R41: the signal is written onto the working bar — a bar is what
-      // gets archived and published; a signal left on Timeframe no chart can
-      // draw. No provisional manual_enter / manual_exit fields (owner 10-31).
+      let signal = manual_signal(recognised_yang, exited_yang)
+      // R39/R41: the signal is written onto the `working_databar` — a databar
+      // is what gets archived and published; a signal left on Timeframe no
+      // chart can draw. No provisional manual_enter / manual_exit fields
+      // (owner 10-31).
       Timeframe(
         ..timeframe,
-        working_databar: Some(databar.DataBar(..working, signal: mark)),
+        working_databar: Some(
+          databar.DataBar(..working_databar, signal: signal),
+        ),
       )
     }
   }
 }
 
 /// The manual strategy's one output (UC-62, frozen glib `manual_signal`):
-/// recognised yang -> buy, exited yang -> sell, else no signal. A bar carries
-/// one mark; recognition and exit cannot collide (recognising a yang death
+/// recognised yang -> buy, exited yang -> sell, else no signal. A `databar`
+/// carries one signal; recognition and exit cannot collide (recognising a yang death
 /// births the opposite branch, never another yang).
 fn manual_signal(recognised_yang: Bool, exited_yang: Bool) -> signal.Signal {
   case recognised_yang, exited_yang {
@@ -545,14 +575,15 @@ fn manual_signal(recognised_yang: Bool, exited_yang: Bool) -> signal.Signal {
 /// Archive the working databar into `databar_list`. Takes NO bar argument:
 /// the bar archived is the one in the field (R39 / R41).
 pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
-  // R39 / R41: take the ONE bar in the field (no argument), prepend it to the
-  // HEAD of databar_list (O(1), newest stays first — bars_listed reads that
-  // head), and clear working_databar back to None. No bar is copied or walked.
+  // R39 / R41: take the ONE databar in the field (no argument), prepend it to
+  // the HEAD of databar_list (O(1), newest stays first — bars_listed reads that
+  // head), and clear working_databar back to None. No databar is copied or
+  // walked.
   case timeframe.working_databar {
     None -> timeframe
-    Some(bar) ->
+    Some(working_databar) ->
       Timeframe(..timeframe, working_databar: None, databar_list: [
-        bar,
+        working_databar,
         ..timeframe.databar_list
       ])
   }
@@ -568,6 +599,6 @@ pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
 pub fn bars_listed(databar_list: List(DataBar)) -> Int {
   case databar_list {
     [] -> 0
-    [newest, ..] -> newest.idx + 1
+    [databar, ..] -> databar.idx + 1
   }
 }

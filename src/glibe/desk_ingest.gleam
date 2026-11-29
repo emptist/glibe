@@ -26,38 +26,38 @@ import glibe/timeframe
 /// Feed ONE qualified SourceBar into the Desk at the identity
 /// `(broker_id, symbol, interval)`. Runs the single domain door and processing
 /// line, writes the recomputed Timeframe back up through Instrument → Broker →
-/// Desk, and returns the archived bar at the head.
-/// READS: `desk_value` and its three owner Dicts; WRITES: a new `Desk`.
+/// Desk, and returns the archived databar at the head.
+/// READS: `desk` and its three owner Dicts; WRITES: a new `Desk`.
 /// `Error(Nil)` on a rejected bar, missing settings, or an empty processed list.
 pub fn feed(
-  desk_value: Desk,
+  desk: Desk,
   broker_id: BrokerId,
   symbol: Symbol,
   interval: Interval,
   sourcebar: SourceBar,
 ) -> Result(#(Desk, DataBar), Nil) {
-  let broker_value = desk.broker_at(desk_value, broker_id)
-  let instrument_value = broker.instrument_at(broker_value, symbol)
-  let timeframe_value = instrument.timeframe_at(instrument_value, interval)
+  let broker = desk.broker_at(desk, broker_id)
+  let instrument = broker.instrument_at(broker, symbol)
+  let timeframe = instrument.timeframe_at(instrument, interval)
   use settings <- result.try(
     result.map_error(config.for_interval_default(interval), fn(_) { Nil }),
   )
-  use gated <- result.try(
-    result.map_error(
-      timeframe.sourcebar_gate(timeframe_value, sourcebar),
-      fn(_) { Nil },
-    ),
+  use gated_timeframe <- result.try(
+    result.map_error(timeframe.sourcebar_gate(timeframe, sourcebar), fn(_) {
+      Nil
+    }),
   )
-  let processed = timeframe.databar_processing(gated, settings)
-  case list.first(processed.databar_list) {
+  let processed_timeframe =
+    timeframe.databar_processing(gated_timeframe, settings)
+  case list.first(processed_timeframe.databar_list) {
     Error(_) -> Error(Nil)
-    Ok(bar) -> {
-      let new_instrument =
-        instrument.put_timeframe(instrument_value, interval, processed)
-      let new_broker =
-        broker.put_instrument(broker_value, symbol, new_instrument)
-      let new_desk = desk.put_broker(desk_value, broker_id, new_broker)
-      Ok(#(new_desk, bar))
+    Ok(databar) -> {
+      let updated_instrument =
+        instrument.put_timeframe(instrument, interval, processed_timeframe)
+      let updated_broker =
+        broker.put_instrument(broker, symbol, updated_instrument)
+      let updated_desk = desk.put_broker(desk, broker_id, updated_broker)
+      Ok(#(updated_desk, databar))
     }
   }
 }

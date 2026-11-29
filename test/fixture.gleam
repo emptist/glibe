@@ -40,19 +40,20 @@ import glibe/instrument
 import glibe/timeframe
 
 /// A Timeframe carrying the bar being worked and the history already archived.
-/// `working` is `None` for a record that has never been worked, and `settled`
-/// is the archived history — `timeframe_with(None, [])` is the empty holder.
+/// `working_databar` is `None` for a record that has never been worked, and
+/// `databar_list` is the archived history — `timeframe_with(None, [])` is the
+/// empty holder.
 ///
 /// The record is written **here, directly** — no `new`, no wrapper that hides
 /// the constructor (owner 2026-11-23).
 pub fn timeframe_with(
-  working: Option(DataBar),
-  settled: List(DataBar),
+  working_databar: Option(DataBar),
+  databar_list: List(DataBar),
 ) -> timeframe.Timeframe {
   timeframe.Timeframe(
     growing_target_sourcebar: None,
-    working_databar: working,
-    databar_list: settled,
+    working_databar: working_databar,
+    databar_list: databar_list,
     growing_yin_leaf: None,
     growing_yang_leaf: None,
     yin_leaf_list: [],
@@ -72,18 +73,18 @@ pub fn timeframe_with(
 /// that identity has somewhere to land. The identity is `broker-1` / `BTCUSD`
 /// / one minute.
 pub fn desk_with_one_timeframe() -> Desk {
-  let instrument_value =
+  let instrument =
     instrument.Instrument(
       dict.from_list([
         #(IntervalOneMinute, timeframe_with(None, [])),
       ]),
     )
-  let broker_value =
+  let broker =
     broker.Broker(
       instruments: dict.from_list([
-        #(symbol.string_to_symbol("BTCUSD"), instrument_value),
+        #(symbol.string_to_symbol("BTCUSD"), instrument),
       ]),
       accounts: dict.new(),
     )
-  Desk(dict.from_list([#(id.string_to_broker_id("broker-1"), broker_value)]))
+  Desk(dict.from_list([#(id.string_to_broker_id("broker-1"), broker)]))
 }

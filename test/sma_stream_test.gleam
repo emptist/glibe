@@ -10,7 +10,7 @@ import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 import glibe/trading/signal
 
-fn bar(close: Float, mean: Float) -> DataBar {
+fn databar(close: Float, sma_tiny: Float) -> DataBar {
   DataBar(
     idx: 0,
     timestamp: timestamp.from_unix_seconds(1_499_040_000),
@@ -20,7 +20,7 @@ fn bar(close: Float, mean: Float) -> DataBar {
     close: close,
     volume: 0,
     signal: signal.SignalNoSignal,
-    sma_tiny: mean,
+    sma_tiny: sma_tiny,
     sma_small: 0.0,
     sma_medium: 0.0,
     sma_large: 0.0,
@@ -48,51 +48,58 @@ fn bar(close: Float, mean: Float) -> DataBar {
   )
 }
 
-fn read_mean(b: DataBar) -> Float {
-  sma.sma_of(b, SmaTiny)
+fn read_mean(databar: DataBar) -> Float {
+  sma.sma_of(databar, SmaTiny)
 }
 
-fn write_mean(b: DataBar, value: Float) -> DataBar {
-  sma.set_sma_of(b, SmaTiny, value)
+fn write_mean(databar: DataBar, sma_value: Float) -> DataBar {
+  sma.set_sma_of(databar, SmaTiny, sma_value)
 }
 
 pub fn sma_stream_empty_settled_is_own_value_test() {
-  let result =
-    sma.sma_stream(bar(5.0, 0.0), [], 3, databar_close, read_mean, write_mean)
-  assert read_mean(result) == 5.0
-}
-
-pub fn sma_stream_partial_window_averages_held_test() {
-  // One settled bar with carried mean 4.0; size 3; arriving 6.0 → (4+6)/2 = 5.0.
-  let settled = [bar(4.0, 4.0)]
-  let result =
+  let computed_databar =
     sma.sma_stream(
-      bar(6.0, 0.0),
-      settled,
+      databar(5.0, 0.0),
+      [],
       3,
       databar_close,
       read_mean,
       write_mean,
     )
-  assert read_mean(result) == 5.0
+  assert read_mean(computed_databar) == 5.0
 }
 
-pub fn sma_stream_full_window_subtracts_leaving_test() {
-  // Two settled bars (head first): head carried mean 9.0; the one leaving at
-  // index size-1 has close 4.0; size 2; arriving 6.0 → (2*9 + 6 - 4)/2 = 10.0.
-  let settled = [bar(12.0, 9.0), bar(4.0, 6.0)]
-  let result =
+pub fn sma_stream_partial_window_averages_held_test() {
+  // One settled databar with carried sma_tiny 4.0; size 3; arriving 6.0 → (4+6)/2 = 5.0.
+  let databar_list = [databar(4.0, 4.0)]
+  let computed_databar =
     sma.sma_stream(
-      bar(6.0, 0.0),
-      settled,
+      databar(6.0, 0.0),
+      databar_list,
+      3,
+      databar_close,
+      read_mean,
+      write_mean,
+    )
+  assert read_mean(computed_databar) == 5.0
+}
+
+pub fn sma_stream_full_window_subtracts_leaving_databar_test() {
+  // Two databar_list bars (head first): head carried sma_tiny 9.0; the one leaving at
+  // index size-1 has close 4.0; size 2; arriving 6.0 → (2*9 + 6 - 4)/2 = 10.0.
+  let databar_list = [databar(12.0, 9.0), databar(4.0, 6.0)]
+  let computed_databar =
+    sma.sma_stream(
+      databar(6.0, 0.0),
+      databar_list,
       2,
       databar_close,
       read_mean,
       write_mean,
     )
-  assert read_mean(result) == 10.0
+  assert read_mean(computed_databar) == 10.0
 }
 
-fn databar_close(b: DataBar) -> Float {
-  b.close
+fn databar_close(databar: DataBar) -> Float {
+  databar.close
 }

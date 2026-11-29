@@ -23,10 +23,10 @@
 //// WHO READS THESE FUNCTIONS: `timeframe.leaves` calls `next_yin_leaf` /
 //// `next_yang_leaf` and writes the settled leaf into a field; `timeframe.branches`
 //// calls `leaf_size` / `leaf_depth` / `leaf_cma` and `cma_recurrence` to
-//// measure the riding leaf and to write its numbers onto the working bar
-//// (R39). `timeframe.strategy` reads the corner bar. Each `todo as "..."`
-//// says what its body has to write (R19); `gleam build --warnings-as-errors`
-//// reports each one until it is written.
+//// measure the growing leaf and to write its numbers onto the
+//// `working_databar` (R39). `timeframe.strategy` reads the corner bar. Each
+//// `todo as "..."` says what its body has to write (R19);
+//// `gleam build --warnings-as-errors` reports each one until it is written.
 ////
 //// R19 status (2026-11-23): 9 bodies filled — `born_yin/born_yang`,
 //// `start_bar/end_bar/corner_bar`, `leaf_size` (R6 idx arithmetic),
@@ -78,7 +78,7 @@ pub fn start_bar(leaf: DataLeaf) -> DataBar {
 }
 
 /// The last bar that belonged to this leaf, or `None` while it grows (R1).
-/// `timeframe.leaves` writes it from `last_bar` when the leaf settles.
+/// `timeframe.leaves` writes it from `previous_databar` when the leaf settles.
 pub fn end_bar(leaf: DataLeaf) -> Option(DataBar) {
   case leaf {
     YinLeaf(end_bar:, ..) -> end_bar
@@ -104,14 +104,14 @@ pub fn leaf_size(leaf: DataLeaf, databar: DataBar) -> Int {
   // included. A growing leaf has no end_bar (R1), so the bar in hand is its
   // last bar. No walk of databar_list.
   let DataBar(idx: start_idx, ..) = start_bar(leaf)
-  let last_idx = case end_bar(leaf) {
-    Some(end) -> {
-      let DataBar(idx: i, ..) = end
-      i
+  let end_bar_idx = case end_bar(leaf) {
+    Some(end_databar) -> {
+      let DataBar(idx: end_idx, ..) = end_databar
+      end_idx
     }
     None -> databar.idx
   }
-  last_idx - start_idx + 1
+  end_bar_idx - start_idx + 1
 }
 
 /// The leaf's magnitude as a share, read off `start_bar` and `corner_bar`.
@@ -124,28 +124,28 @@ pub fn leaf_depth(leaf: DataLeaf) -> Float {
   // leaf sits next to a 60,000-dollar one.
   case leaf {
     YinLeaf(start_bar:, corner_bar:, ..) -> {
-      let DataBar(sma_tiny: top, ..) = start_bar
-      let DataBar(sma_tiny: corner, ..) = corner_bar
-      { top -. corner } /. top
+      let DataBar(sma_tiny: start_sma_tiny, ..) = start_bar
+      let DataBar(sma_tiny: corner_sma_tiny, ..) = corner_bar
+      { start_sma_tiny -. corner_sma_tiny } /. start_sma_tiny
     }
     YangLeaf(start_bar:, corner_bar:, ..) -> {
-      let DataBar(sma_tiny: floor, ..) = start_bar
-      let DataBar(sma_tiny: top, ..) = corner_bar
-      { top -. floor } /. top
+      let DataBar(sma_tiny: start_sma_tiny, ..) = start_bar
+      let DataBar(sma_tiny: corner_sma_tiny, ..) = corner_bar
+      { corner_sma_tiny -. start_sma_tiny } /. corner_sma_tiny
     }
   }
 }
 
 /// One step of a leaf's running mean (R3). `leaf_cma` calls it with the
 /// leaf's `start_bar.idx` and two field readers. READS `databar.idx` and
-/// the previous bar's mean off the HEAD of `databar_list` (newest first,
+/// the previous databar's mean off the HEAD of `databar_list` (newest first,
 /// O(1)); WRITES one `Float`. The List is never walked. A leaf born this
 /// bar returns that bar's own raw value, never a zero sentinel (R3).
 pub fn cma_recurrence(
   databar: DataBar,
   databar_list: List(DataBar),
   start_idx: Int,
-  prev_cma_of: fn(DataBar) -> Float,
+  cma_of_previous_databar: fn(DataBar) -> Float,
   raw_of: fn(DataBar) -> Float,
 ) -> Float {
   // R3: N_old = idx - start_idx is the number of bars already held. Born on
@@ -159,9 +159,11 @@ pub fn cma_recurrence(
     _ ->
       case databar_list {
         [] -> raw_of(databar)
-        [previous, ..] -> {
+        [previous_databar, ..] -> {
           let numerator =
-            prev_cma_of(previous) *. int.to_float(held) +. raw_of(databar)
+            cma_of_previous_databar(previous_databar)
+            *. int.to_float(held)
+            +. raw_of(databar)
           let denominator = int.to_float(held + 1)
           numerator /. denominator
         }
@@ -183,33 +185,37 @@ pub fn leaf_cma(
   // value averaged is the selected MA (sma_tiny), never the price. Ported from
   // the frozen glib leaf.gleam:147-159. cma_recurrence reads the previous twin
   // off the newest-first head in O(1); a leaf born this bar returns its own MA.
-  let prev_cma_of: fn(DataBar) -> Float = case leaf {
-    YinLeaf(_, _, _) -> fn(b: DataBar) { b.yin_leaf_cma }
-    YangLeaf(_, _, _) -> fn(b: DataBar) { b.yang_leaf_cma }
+  let cma_of_previous_databar: fn(DataBar) -> Float = case leaf {
+    YinLeaf(_, _, _) -> fn(databar: DataBar) { databar.yin_leaf_cma }
+    YangLeaf(_, _, _) -> fn(databar: DataBar) { databar.yang_leaf_cma }
   }
-  cma_recurrence(databar, databar_list, start_bar(leaf).idx, prev_cma_of, fn(b) {
-    b.sma_tiny
-  })
+  cma_recurrence(
+    databar,
+    databar_list,
+    start_bar(leaf).idx,
+    cma_of_previous_databar,
+    fn(databar) { databar.sma_tiny },
+  )
 }
 
 /// One bar of a yin leaf's life. `timeframe.leaves` reads
 /// `growing_yin_leaf` and `working_databar`, then writes both returned
-/// values back: `settled` into `yin_leaf_settled`, `growing` into
-/// `growing_yin_leaf`. `settled` is `Some` only on the bar the leaf dies;
-/// `last_bar` is the last bar that belonged to the old leaf, because the
-/// killing bar belongs to the newborn (R1 / R5).
+/// values back: `yin_leaf_settled` into `yin_leaf_settled`, `growing_yin_leaf`
+/// into `growing_yin_leaf`. `yin_leaf_settled` is `Some` only on the bar the
+/// leaf dies; `previous_databar` is the last bar that belonged to the old
+/// leaf, because the killing bar belongs to the newborn (R1 / R5).
 pub fn next_yin_leaf(
   databar: DataBar,
   leaf: DataLeaf,
-  last_bar: DataBar,
+  previous_databar: DataBar,
 ) -> #(Option(DataLeaf), DataLeaf) {
   // Frozen glib `leaf.gleam:212-223` (leaf law 3): a yin leaf dies on a new
   // HIGH sma_tiny above its OWN start (the threshold is read off the bar the
-  // leaf holds, no list walked). It settles ending at `last_bar` — the killing
-  // bar belongs to the newborn, which starts and corners on it.
+  // leaf holds, no list walked). It settles ending at `previous_databar` —
+  // the killing bar belongs to the newborn, which starts and corners on it.
   case databar.sma_tiny >. start_bar(leaf).sma_tiny {
     True -> #(
-      Some(YinLeaf(start_bar(leaf), Some(last_bar), corner_bar(leaf))),
+      Some(YinLeaf(start_bar(leaf), Some(previous_databar), corner_bar(leaf))),
       YinLeaf(databar, None, databar),
     )
     // Otherwise the leaf lives on: a new LOW moves the corner, else the corner
@@ -224,17 +230,17 @@ pub fn next_yin_leaf(
 
 /// The mirror of `next_yin_leaf` for a yang leaf. `timeframe.leaves` writes
 /// the two returned values into `yang_leaf_settled` / `growing_yang_leaf`
-/// (R2); `last_bar` has the same owner as there (R1 / R5).
+/// (R2); `previous_databar` has the same owner as there (R1 / R5).
 pub fn next_yang_leaf(
   databar: DataBar,
   leaf: DataLeaf,
-  last_bar: DataBar,
+  previous_databar: DataBar,
 ) -> #(Option(DataLeaf), DataLeaf) {
   // Frozen glib `leaf.gleam:236-246` — the polarity mirror: a yang leaf dies
   // on a new LOW sma_tiny below its own start and corners on a new HIGH.
   case databar.sma_tiny <. start_bar(leaf).sma_tiny {
     True -> #(
-      Some(YangLeaf(start_bar(leaf), Some(last_bar), corner_bar(leaf))),
+      Some(YangLeaf(start_bar(leaf), Some(previous_databar), corner_bar(leaf))),
       YangLeaf(databar, None, databar),
     )
     False ->

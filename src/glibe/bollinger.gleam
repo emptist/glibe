@@ -27,38 +27,50 @@ import gleam/result
 import glibe/databar.{type DataBar, DataBar}
 
 /// Welford moving-window σ over the closes. Returns σ and the carried state
-/// #(n, mean, m2) to store on the bar for the next one (glib
-/// `bollinger.gleam:160-186`). `sigma_add` then the inverse `sigma_remove`
-/// keeps the window sliding in O(1) without materialising it (UC-63).
+/// `(sigma_n, sigma_mean, sigma_m2)` to store on the databar for the next one
+/// (glib `bollinger.gleam:160-186`). `sigma_add` then the inverse
+/// `sigma_remove` keeps the window sliding in O(1) without materialising it
+/// (UC-63).
 pub fn sigma_stream(
-  working: DataBar,
-  settled: List(DataBar),
-  size: Int,
+  working_databar: DataBar,
+  databar_list: List(DataBar),
+  window_size: Int,
 ) -> #(Float, #(Int, Float, Float)) {
-  let #(n, mean, m2) = case list.first(settled) {
-    Ok(b) -> #(b.sigma_n, b.sigma_mean, b.sigma_m2)
+  let #(sigma_n, sigma_mean, sigma_m2) = case list.first(databar_list) {
+    Ok(databar) -> #(databar.sigma_n, databar.sigma_mean, databar.sigma_m2)
     Error(_) -> #(0, 0.0, 0.0)
   }
-  let #(an, amean, am2) = sigma_add(n, mean, m2, working.close)
-  let state = case n >= size {
+  let #(added_sigma_n, added_sigma_mean, added_sigma_m2) =
+    sigma_add(sigma_n, sigma_mean, sigma_m2, working_databar.close)
+  let sigma_state = case sigma_n >= window_size {
     True -> {
-      let leaving = case list.drop(settled, size - 1) |> list.first {
-        Ok(b) -> b.close
-        Error(_) -> working.close
+      let leaving_databar_close = case
+        list.drop(databar_list, window_size - 1) |> list.first
+      {
+        Ok(databar) -> databar.close
+        Error(_) -> working_databar.close
       }
-      sigma_remove(an, amean, am2, leaving)
+      sigma_remove(
+        added_sigma_n,
+        added_sigma_mean,
+        added_sigma_m2,
+        leaving_databar_close,
+      )
     }
-    False -> #(an, amean, am2)
+    False -> #(added_sigma_n, added_sigma_mean, added_sigma_m2)
   }
-  let sigma = case state.0 {
+  let sigma = case sigma_state.0 {
     0 -> 0.0
     _ ->
       result.unwrap(
-        float.square_root(float.max(0.0, state.2 /. int.to_float(state.0))),
+        float.square_root(float.max(
+          0.0,
+          sigma_state.2 /. int.to_float(sigma_state.0),
+        )),
         0.0,
       )
   }
-  #(sigma, state)
+  #(sigma, sigma_state)
 }
 
 /// The one artificial floor on the lower edge, as a FRACTION of the centre —
@@ -99,15 +111,15 @@ pub fn band(
   )
 }
 
-/// Write all seven lines plus the σ state onto the working bar (glib
+/// Write all seven lines plus the σ state onto the `working_databar` (glib
 /// `bollinger.set_bband:232-246`).
 pub fn write_band(
-  bar: DataBar,
+  databar: DataBar,
   lines: #(Float, Float, Float, Float, Float, Float, Float),
-  state: #(Int, Float, Float),
+  sigma_state: #(Int, Float, Float),
 ) -> DataBar {
   DataBar(
-    ..bar,
+    ..databar,
     bb_m: lines.0,
     bb_u3: lines.1,
     bb_l3: lines.2,
@@ -115,9 +127,9 @@ pub fn write_band(
     bb_u1: lines.4,
     bb_l1: lines.5,
     bb_l2: lines.6,
-    sigma_n: state.0,
-    sigma_mean: state.1,
-    sigma_m2: state.2,
+    sigma_n: sigma_state.0,
+    sigma_mean: sigma_state.1,
+    sigma_m2: sigma_state.2,
   )
 }
 

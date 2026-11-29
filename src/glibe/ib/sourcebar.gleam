@@ -77,10 +77,10 @@
 //// `#(closed_sourcebar, growing_target_sourcebar)`:
 //// ① `None` growing + a bar arrives → start ONE `SourceBar` of the target
 ////    interval from that bar; `closed_sourcebar` is `None`;
-//// ② `Some(bar)` growing + the bar's `Timestamp` is still in the SAME UTC
+//// ② `Some(growing_target_sourcebar)` growing + the bar's `Timestamp` is still in the SAME UTC
 ////    grid period → keep the FIRST open, take MAX high, MIN low, the arriving
 ////    close as the LAST close, ADD its volume; `closed_sourcebar` is `None`;
-//// ③ `Some(bar)` growing + the arriving `Timestamp` REACHES the target period
+//// ③ `Some(growing_target_sourcebar)` growing + the arriving `Timestamp` REACHES the target period
 ////    boundary → emit that whole bar as `Some(closed_sourcebar)`, and set
 ////    growing back to `None`. The arriving bar opens the next period on the
 ////    next call, exactly as `working_databar_archived` sets
@@ -144,42 +144,44 @@ import glibe/api/sourcebar.{type SourceBar}
 // Accumulate ONE arriving 5s bar into the growing target bar — the three
 // states of `working_databar` (R39). READS the growing SourceBar, this one
 // arriving bar and the UTC grid for `target_interval`; WRITES #(closed,
-// growing). `make` is the target interval's constructor: a value passed by the
-// caller, so the interval is fixed by the PUBLIC FUNCTION'S NAME, never read
-// from a parameter a caller could claim (R23 / R37). First bar starts the
-// period; a bar still inside the grid keeps the first open, takes MAX high /
-// MIN low / latest close and adds volume; a bar reaching the grid boundary
-// emits the whole grown bar and clears growing.
+// growing). `make_sourcebar` is the target interval's constructor: a value
+// passed by the caller, so the interval is fixed by the PUBLIC FUNCTION'S
+// NAME, never read from a parameter a caller could claim (R23 / R37). First
+// bar starts the period; a bar still inside the grid keeps the first open,
+// takes MAX high / MIN low / latest close and adds volume; a bar reaching the
+// grid boundary emits the whole grown bar and clears growing.
 fn accumulate(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
   target_interval: interval.Interval,
-  make: fn(Timestamp, Float, Float, Float, Float, Int) -> SourceBar,
+  make_sourcebar: fn(Timestamp, Float, Float, Float, Float, Int) -> SourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   case growing_target_sourcebar {
     None -> #(
       None,
-      Some(make(
-        arriving.time,
-        arriving.open,
-        arriving.high,
-        arriving.low,
-        arriving.close,
-        arriving.volume,
+      Some(make_sourcebar(
+        arriving_ib_sourcebar.time,
+        arriving_ib_sourcebar.open,
+        arriving_ib_sourcebar.high,
+        arriving_ib_sourcebar.low,
+        arriving_ib_sourcebar.close,
+        arriving_ib_sourcebar.volume,
       )),
     )
-    Some(bar) ->
-      case interval.sourcebar_closed(target_interval, arriving.time) {
-        True -> #(Some(bar), None)
+    Some(growing_target_sourcebar) ->
+      case
+        interval.sourcebar_closed(target_interval, arriving_ib_sourcebar.time)
+      {
+        True -> #(Some(growing_target_sourcebar), None)
         False -> #(
           None,
-          Some(make(
-            bar.timestamp,
-            bar.open,
-            float.max(bar.high, arriving.high),
-            float.min(bar.low, arriving.low),
-            arriving.close,
-            bar.volume + arriving.volume,
+          Some(make_sourcebar(
+            growing_target_sourcebar.timestamp,
+            growing_target_sourcebar.open,
+            float.max(growing_target_sourcebar.high, arriving_ib_sourcebar.high),
+            float.min(growing_target_sourcebar.low, arriving_ib_sourcebar.low),
+            arriving_ib_sourcebar.close,
+            growing_target_sourcebar.volume + arriving_ib_sourcebar.volume,
           )),
         )
       }
@@ -212,11 +214,11 @@ pub type IbSourceBar {
 /// back with `sourcebar.interval`.
 pub fn five_second_to_one_minute(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalOneMinute,
     sourcebar.SourceBarOneMinute,
   )
@@ -226,11 +228,11 @@ pub fn five_second_to_one_minute(
 /// period; on the boundary it emits ONE whole `SourceBarThreeMinute`.
 pub fn five_second_to_three_minute(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalThreeMinute,
     sourcebar.SourceBarThreeMinute,
   )
@@ -240,11 +242,11 @@ pub fn five_second_to_three_minute(
 /// period; on the boundary it emits ONE whole `SourceBarFifteenMinute`.
 pub fn five_second_to_fifteen_minute(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalFifteenMinute,
     sourcebar.SourceBarFifteenMinute,
   )
@@ -254,11 +256,11 @@ pub fn five_second_to_fifteen_minute(
 /// period; on the boundary it emits ONE whole `SourceBarThirtyMinute`.
 pub fn five_second_to_thirty_minute(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalThirtyMinute,
     sourcebar.SourceBarThirtyMinute,
   )
@@ -268,11 +270,11 @@ pub fn five_second_to_thirty_minute(
 /// on the boundary it emits ONE whole `SourceBarOneHour`.
 pub fn five_second_to_one_hour(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalOneHour,
     sourcebar.SourceBarOneHour,
   )
@@ -282,11 +284,11 @@ pub fn five_second_to_one_hour(
 /// on the boundary it emits ONE whole `SourceBarFourHour`.
 pub fn five_second_to_four_hour(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalFourHour,
     sourcebar.SourceBarFourHour,
   )
@@ -296,11 +298,11 @@ pub fn five_second_to_four_hour(
 /// on the boundary it emits ONE whole `SourceBarOneDay`.
 pub fn five_second_to_one_day(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalOneDay,
     sourcebar.SourceBarOneDay,
   )
@@ -310,11 +312,11 @@ pub fn five_second_to_one_day(
 /// on the boundary it emits ONE whole `SourceBarOneWeek`.
 pub fn five_second_to_one_week(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalOneWeek,
     sourcebar.SourceBarOneWeek,
   )
@@ -324,11 +326,11 @@ pub fn five_second_to_one_week(
 /// on the boundary it emits ONE whole `SourceBarOneMonth`.
 pub fn five_second_to_one_month(
   growing_target_sourcebar: Option(SourceBar),
-  arriving: IbSourceBar,
+  arriving_ib_sourcebar: IbSourceBar,
 ) -> #(Option(SourceBar), Option(SourceBar)) {
   accumulate(
     growing_target_sourcebar,
-    arriving,
+    arriving_ib_sourcebar,
     interval.IntervalOneMonth,
     sourcebar.SourceBarOneMonth,
   )

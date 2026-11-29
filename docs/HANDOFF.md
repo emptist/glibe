@@ -103,10 +103,11 @@ gleam format --check；本地六门禁是 R48 固定关。
   leaf / branch / databar / sourcebar / config / binance/rest / desk_ingest` 等。
   没有 app/view/update/renderer/feed 模块，没有 `src/glibe.gleam` 入口。
 - 数据链（领域层）：`binance/rest.gleam` 从 `data-api.binance.vision` fetch/decode 真实
-  kline → `SourceBar`（R28）→ `desk_ingest.ingest` 按三个 identity key 路由 →
+  kline → `SourceBar`（R28）→ `desk_ingest.feed` 按三个 identity key 路由 →
   `sourcebar_gate` → `databar_processing` → `working_databar_archived` → 一根 `DataBar`
-  归档到 `databar_list` 头（O(1)，newest first）。
-- `desk_ingest.ingest` 是从已删 VU 层归位回来的纯 `Desk → Desk` 领域函数（R33/G1/G5）；
+  按自身 `idx` 归档进 `databar_dict`（`Dict(Int, DataBar)`，owner 2026-11-28；BEAM map
+  insert O(log n)，按 idx 寻址取前一根 / 离场 bar）。
+- `desk_ingest.feed` 是从已删 VU 层归位回来的纯 `Desk → Desk` 领域函数（R33/G1/G5）；
   RED→GREEN 领域测试在 `test/desk_ingest_test.gleam`。
 - 11 个测试文件全部是领域测试；VU 测试（engine_shape/stream/interaction、live_feed）已删。
 - 依赖只剩 Gleam stdlib + `gleam_time`；`plushie_gleam` / `bar_stream_chart` 已从
@@ -126,10 +127,11 @@ owner 2026-11-26 裁定 glibe GUI 层零原创价值，2026-11-27 执行整层�
 ## 2. 不可破坏的结构不变量
 
 1. **单一 Desk**：`Desk → Broker → Instrument → Timeframe` 单向持有；`Desk` 是唯一顶层
-   Value。没有第二个 model、影子 `Desk` 或 `databar_list` 搬运。
-2. **唯一发布点**：`timeframe.working_databar_archived`。每根归档后在 `databar_list` head
-   追加一根 `DataBar`（O(1)，newest first）；顺序是投影，不是第二份存储。
-3. **纯领域 ingest**：`desk_ingest.ingest` 是唯一 `SourceBar → Desk` 入口，按三个 identity
+   Value。没有第二个 model、影子 `Desk` 或 databar 搬运。
+2. **唯一发布点**：`timeframe.working_databar_archived`。每根按其 `idx` 存入
+   `databar_dict`（owner 2026-11-28）；`working_databar` 是 single source of truth，
+   下一根 idx = `bars_listed` = `dict.size`（O(1)），无平行计数器。
+3. **纯领域 ingest**：`desk_ingest.feed` 是唯一 `SourceBar → Desk` 入口，按三个 identity
    key 路由，`SourceBar` 一到达即处理、归档、不再回头（R33/R38）。
 4. **归属**：一个文件一条 ownership 关系（R50/R80），同类函数跟着 owner 走（R81）。
    动手前问「谁读写这个具体值」，答不出就不创建 type/module。

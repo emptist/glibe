@@ -112,7 +112,7 @@ pub fn bars_listed_shape_test() {
 }
 
 /// A `DataBar` for the archived list. Only `idx` is read by `bars_listed`.
-fn listed_bar(idx: Int) -> DataBar {
+fn listed_databar(idx: Int) -> DataBar {
   databar.DataBar(
     idx: idx,
     timestamp: timestamp.from_unix_seconds(1_499_040_000),
@@ -152,7 +152,7 @@ fn listed_bar(idx: Int) -> DataBar {
 
 /// A `DataBar` with a chosen index and selected MA (R3), for the structure
 /// measurement tests. Only `idx` and `sma_tiny` are read there.
-fn ma_bar(idx: Int, sma: Float) -> DataBar {
+fn ma_databar(idx: Int, sma: Float) -> DataBar {
   databar.DataBar(
     idx: idx,
     timestamp: timestamp.from_unix_seconds(1_499_040_000),
@@ -194,10 +194,10 @@ fn ma_bar(idx: Int, sma: Float) -> DataBar {
 // died at 15 and was found dead at 17. Used to pin branch readers/projections.
 fn ended_yang_branch() -> branch.DataBranch {
   branch.YangBranch(
-    start_bar: listed_bar(10),
-    enter_bar: listed_bar(12),
-    end_bar: Some(listed_bar(15)),
-    exit_bar: Some(listed_bar(17)),
+    start_bar: listed_databar(10),
+    enter_bar: listed_databar(12),
+    end_bar: Some(listed_databar(15)),
+    exit_bar: Some(listed_databar(17)),
   )
 }
 
@@ -213,22 +213,23 @@ fn empty_timeframe() -> Timeframe {
 /// field, never a caller's claim. All nine variants answer their own key.
 pub fn sourcebar_interval_reads_variant_test() {
   let ts = timestamp.from_unix_seconds(1_499_040_000)
-  let mk = fn(o, h, l, c) {
+  let make_sourcebar = fn(open, high, low, close) {
     sourcebar.SourceBarOneHour(
       timestamp: ts,
-      open: o,
-      high: h,
-      low: l,
-      close: c,
+      open: open,
+      high: high,
+      low: low,
+      close: close,
       volume: 1,
     )
   }
-  let b = mk(1.0, 2.0, 0.5, 1.5)
+  let sourcebar_value = make_sourcebar(1.0, 2.0, 0.5, 1.5)
   // The single fully-typed reader is exercised through the other shape test;
   // here pin that the grade is a pure function of the variant, stable across
-  // the bar's numbers.
-  assert sourcebar.interval(b) == interval.IntervalOneHour
-  assert sourcebar.interval(mk(9.0, 9.0, 9.0, 9.0)) == interval.IntervalOneHour
+  // the sourcebar's numbers.
+  assert sourcebar.interval(sourcebar_value) == interval.IntervalOneHour
+  assert sourcebar.interval(make_sourcebar(9.0, 9.0, 9.0, 9.0))
+    == interval.IntervalOneHour
     as "same variant, different numbers, same grade"
 }
 
@@ -237,7 +238,7 @@ pub fn sourcebar_interval_reads_variant_test() {
 /// rejection type is deliberate (R26) — no invented fine-grained reasons.
 pub fn sourcebar_validate_checks_test() {
   let ts = timestamp.from_unix_seconds(1_499_040_000)
-  let good =
+  let qualified_sourcebar =
     sourcebar.SourceBarOneHour(
       timestamp: ts,
       open: 1.0,
@@ -246,9 +247,10 @@ pub fn sourcebar_validate_checks_test() {
       close: 1.5,
       volume: 10,
     )
-  assert sourcebar.validate(good) == Ok(good) as "a qualified bar passes"
+  assert sourcebar.validate(qualified_sourcebar) == Ok(qualified_sourcebar)
+    as "a qualified bar passes"
   // high below low.
-  let bad_high_low =
+  let unqualified_sourcebar_high_low =
     sourcebar.SourceBarOneHour(
       timestamp: ts,
       open: 1.0,
@@ -257,10 +259,10 @@ pub fn sourcebar_validate_checks_test() {
       close: 1.5,
       volume: 10,
     )
-  assert sourcebar.validate(bad_high_low)
+  assert sourcebar.validate(unqualified_sourcebar_high_low)
     == Error(sourcebar.SourceBarRejectionUnqualified)
   // negative price.
-  let bad_price =
+  let unqualified_sourcebar_price =
     sourcebar.SourceBarOneHour(
       timestamp: ts,
       open: -1.0,
@@ -269,10 +271,10 @@ pub fn sourcebar_validate_checks_test() {
       close: 1.5,
       volume: 10,
     )
-  assert sourcebar.validate(bad_price)
+  assert sourcebar.validate(unqualified_sourcebar_price)
     == Error(sourcebar.SourceBarRejectionUnqualified)
   // negative volume.
-  let bad_volume =
+  let unqualified_sourcebar_volume =
     sourcebar.SourceBarOneHour(
       timestamp: ts,
       open: 1.0,
@@ -281,7 +283,7 @@ pub fn sourcebar_validate_checks_test() {
       close: 1.5,
       volume: -1,
     )
-  assert sourcebar.validate(bad_volume)
+  assert sourcebar.validate(unqualified_sourcebar_volume)
     == Error(sourcebar.SourceBarRejectionUnqualified)
     as "reject, never repair"
 }
@@ -290,7 +292,7 @@ pub fn sourcebar_validate_checks_test() {
 /// six fields + idx carried straight across, no accumulator, no period asked.
 pub fn sourcebar_to_databar_birth_test() {
   let ts = timestamp.from_unix_seconds(1_499_040_000)
-  let bar =
+  let sourcebar_value =
     sourcebar.SourceBarOneHour(
       timestamp: ts,
       open: 1.0,
@@ -299,7 +301,7 @@ pub fn sourcebar_to_databar_birth_test() {
       close: 1.5,
       volume: 100,
     )
-  assert sourcebar.to_databar(bar, 7)
+  assert sourcebar.to_databar(sourcebar_value, 7)
     == databar.DataBar(
       idx: 7,
       timestamp: ts,
@@ -342,81 +344,100 @@ pub fn sourcebar_to_databar_birth_test() {
 /// the id its holder keeps. `Desk.brokers` is keyed by `BrokerId`; a miss is
 /// `Error(Nil)` and a write is a new `Desk` with the recomputed broker.
 pub fn desk_brokers_dict_test() {
-  let key = id.string_to_broker_id("ib")
-  let broker = broker.Broker(dict.new(), dict.new())
-  let empty = desk.Desk(dict.new())
-  assert desk.get_broker(empty, key) == Error(Nil)
+  let broker_id = id.string_to_broker_id("ib")
+  let stored_broker = broker.Broker(dict.new(), dict.new())
+  let empty_desk = desk.Desk(dict.new())
+  assert desk.get_broker(empty_desk, broker_id) == Error(Nil)
     as "no broker under the key yet"
-  let with_broker = desk.put_broker(empty, key, broker)
-  assert desk.get_broker(with_broker, key) == Ok(broker)
+  let updated_desk = desk.put_broker(empty_desk, broker_id, stored_broker)
+  assert desk.get_broker(updated_desk, broker_id) == Ok(stored_broker)
     as "the recomputed broker is read back under the same key"
   // The original is unchanged: a write returns a new Value, no mutation.
-  assert desk.get_broker(empty, key) == Error(Nil)
+  assert desk.get_broker(empty_desk, broker_id) == Error(Nil)
 }
 
 /// The whole chain `Desk ▸ Broker ▸ Instrument ▸ Timeframe` composed by
 /// identity keys, verified end to end, reduced to glibe's ONE top-level Value:
 /// write a timeframe down through the three write pairs, read it back up
 /// through the three read pairs, and confirm each key selects exactly one
-/// branch. R33: no second `tf` is held beside the `Desk` — the Desk IS the
-/// one Value, and the read-back is the view. R23 / R37: identity lives in
+/// branch. R33: no second `timeframe` is held beside the `Desk` — the Desk IS
+/// the one Value, and the read-back is the view. R23 / R37: identity lives in
 /// the holder's Dict key, never on the stored value.
 pub fn whole_chain_by_identity_keys_test() {
-  let binance = string_to_broker_id("binance")
-  let ib = string_to_broker_id("ib")
-  let btc = string_to_symbol("BTCUSDT")
-  let aapl = string_to_symbol("AAPL")
-  let h1 = IntervalOneHour
-  let d1 = IntervalOneDay
-  let tf_h1 = empty_timeframe()
-  let tf_d1 = Timeframe(..empty_timeframe(), databar_list: [listed_bar(7)])
+  let binance_broker_id = string_to_broker_id("binance")
+  let ib_broker_id = string_to_broker_id("ib")
+  let btc_symbol = string_to_symbol("BTCUSDT")
+  let aapl_symbol = string_to_symbol("AAPL")
+  let one_hour_interval = IntervalOneHour
+  let one_day_interval = IntervalOneDay
+  let timeframe_one_hour = empty_timeframe()
+  let timeframe_one_day =
+    Timeframe(..empty_timeframe(), databar_list: [listed_databar(7)])
 
   // Write down: Instrument.timeframes → Broker.instruments → Desk.brokers.
-  let binance_btc =
+  let stored_instrument =
     instrument.put_timeframe(
-      instrument.put_timeframe(Instrument(dict.new()), h1, tf_h1),
-      d1,
-      tf_d1,
+      instrument.put_timeframe(
+        Instrument(dict.new()),
+        one_hour_interval,
+        timeframe_one_hour,
+      ),
+      one_day_interval,
+      timeframe_one_day,
     )
-  let broker_one =
+  let stored_broker =
     broker.put_instrument(
       broker.put_instrument(
         broker.Broker(dict.new(), dict.new()),
-        btc,
-        binance_btc,
+        btc_symbol,
+        stored_instrument,
       ),
-      aapl,
+      aapl_symbol,
       Instrument(dict.new()),
     )
-  let desk_one =
+  let stored_desk =
     desk.put_broker(
-      desk.put_broker(desk.Desk(dict.new()), binance, broker_one),
-      ib,
+      desk.put_broker(desk.Desk(dict.new()), binance_broker_id, stored_broker),
+      ib_broker_id,
       broker.Broker(dict.new(), dict.new()),
     )
 
   // Read back up by the same keys: the exact timeframe lands under each key.
-  assert desk.get_broker(desk_one, binance)
-    |> result.try(fn(b) { broker.get_instrument(b, btc) })
-    |> result.try(fn(i) { instrument.get_timeframe(i, h1) })
-    == Ok(tf_h1)
+  assert desk.get_broker(stored_desk, binance_broker_id)
+    |> result.try(fn(existing_broker) {
+      broker.get_instrument(existing_broker, btc_symbol)
+    })
+    |> result.try(fn(existing_instrument) {
+      instrument.get_timeframe(existing_instrument, one_hour_interval)
+    })
+    == Ok(timeframe_one_hour)
     as "Desk → binance → BTCUSDT → 1h reads back the stored timeframe"
-  assert desk.get_broker(desk_one, binance)
-    |> result.try(fn(b) { broker.get_instrument(b, btc) })
-    |> result.try(fn(i) { instrument.get_timeframe(i, d1) })
-    == Ok(tf_d1)
+  assert desk.get_broker(stored_desk, binance_broker_id)
+    |> result.try(fn(existing_broker) {
+      broker.get_instrument(existing_broker, btc_symbol)
+    })
+    |> result.try(fn(existing_instrument) {
+      instrument.get_timeframe(existing_instrument, one_day_interval)
+    })
+    == Ok(timeframe_one_day)
     as "the 1d key selects a different timeframe under the same instrument"
   // A key that was never written misses at its own level and nowhere else.
-  assert desk.get_broker(desk_one, ib)
-    |> result.try(fn(b) { broker.get_instrument(b, btc) })
+  assert desk.get_broker(stored_desk, ib_broker_id)
+    |> result.try(fn(existing_broker) {
+      broker.get_instrument(existing_broker, btc_symbol)
+    })
     == Error(Nil)
     as "the ib broker has no BTCUSDT — identity is the holder's key"
   // AAPL was written under binance with no timeframes: present as an
   // instrument, but the 1h key under it misses. The truly absent key is
   // binance·AAPL·1h, not binance·AAPL itself.
-  assert desk.get_broker(desk_one, binance)
-    |> result.try(fn(b) { broker.get_instrument(b, aapl) })
-    |> result.try(fn(i) { instrument.get_timeframe(i, h1) })
+  assert desk.get_broker(stored_desk, binance_broker_id)
+    |> result.try(fn(existing_broker) {
+      broker.get_instrument(existing_broker, aapl_symbol)
+    })
+    |> result.try(fn(existing_instrument) {
+      instrument.get_timeframe(existing_instrument, one_hour_interval)
+    })
     == Error(Nil)
     as "AAPL is present but has no 1h timeframe — key identity at the leaf"
 }
@@ -424,13 +445,14 @@ pub fn whole_chain_by_identity_keys_test() {
 /// R50: `Broker` owns TWO Dicts. The account pair is keyed by `AccountId`
 /// and needs no open design (unlike Symbol), so it is fully tested here.
 pub fn broker_accounts_dict_test() {
-  let key = id.string_to_account_id("acct-1")
-  let empty = broker.Broker(dict.new(), dict.new())
-  assert broker.get_account(empty, key) == Error(Nil)
-  let with_account = broker.put_account(empty, key, account.Account)
-  assert broker.get_account(with_account, key) == Ok(account.Account)
+  let account_id = id.string_to_account_id("acct-1")
+  let empty_broker = broker.Broker(dict.new(), dict.new())
+  assert broker.get_account(empty_broker, account_id) == Error(Nil)
+  let updated_broker =
+    broker.put_account(empty_broker, account_id, account.Account)
+  assert broker.get_account(updated_broker, account_id) == Ok(account.Account)
     as "account read back under its key"
-  assert broker.get_account(empty, key) == Error(Nil)
+  assert broker.get_account(empty_broker, account_id) == Error(Nil)
     as "the original broker is unchanged"
 }
 
@@ -438,7 +460,7 @@ pub fn broker_accounts_dict_test() {
 /// exactly the values the bar was born with — no recompute, no parse.
 pub fn databar_readers_test() {
   let ts = timestamp.from_unix_seconds(1_499_040_000)
-  let bar =
+  let databar_value =
     databar.DataBar(
       idx: 7,
       timestamp: ts,
@@ -474,9 +496,10 @@ pub fn databar_readers_test() {
       kdj_l: 0.0,
       kdj_l_idx: 0,
     )
-  assert databar.idx(bar) == 7 as "idx is the bar's stream index"
-  assert databar.timestamp(bar) == ts as "absolute Timestamp, not a spelling"
-  assert databar.signal(bar) == signal.SignalBuy
+  assert databar.idx(databar_value) == 7 as "idx is the bar's stream index"
+  assert databar.timestamp(databar_value) == ts
+    as "absolute Timestamp, not a spelling"
+  assert databar.signal(databar_value) == signal.SignalBuy
     as "the decision written on this bar"
 }
 
@@ -499,8 +522,8 @@ pub fn signal_codec_test() {
 /// `List` is a linked list, and `list.length` would walk every cell.
 /// Two cells with head `idx: 41` must answer 42, not 2.
 pub fn bars_listed_reads_head_idx_test() {
-  let newest = listed_bar(41)
-  let older = listed_bar(40)
+  let newest = listed_databar(41)
+  let older = listed_databar(40)
   assert timeframe.bars_listed([]) == 0 as "no bar listed yet"
   assert timeframe.bars_listed([newest]) == 42 as "one cell, head idx 41 -> 42"
   assert timeframe.bars_listed([newest, older]) == 42
@@ -733,7 +756,7 @@ pub fn instrument_composition_shape_test() {
 /// base asset volume, Taker buy quote asset volume, Ignore.
 pub fn binance_kline_to_sourcebar_test() {
   let open_time = timestamp.from_unix_seconds(1_499_040_000)
-  let native =
+  let binance_kline =
     kline.BinanceKlineOneMinute(
       open_time:,
       open: 0.0163479,
@@ -748,7 +771,7 @@ pub fn binance_kline_to_sourcebar_test() {
       taker_buy_quote_asset_volume: 28.46694368,
       ignore: "0",
     )
-  let assert Ok(sourcebar) = kline.to_sourcebar(native)
+  let assert Ok(sourcebar) = kline.to_sourcebar(binance_kline)
   assert sourcebar
     == sourcebar.SourceBarOneMinute(
       timestamp: open_time,
@@ -765,10 +788,10 @@ pub fn binance_kline_to_sourcebar_test() {
 /// bar of the function's grade; nothing closes on that arrival. The grade is
 /// the function's name (one_hour -> SourceBarOneHour), never a parameter.
 pub fn ib_composition_starts_growing_test() {
-  let t = timestamp.from_unix_seconds(100)
-  let arriving =
+  let timestamp_value = timestamp.from_unix_seconds(100)
+  let arriving_ib_sourcebar =
     ib_sourcebar.IbSourceBarFiveSecond(
-      time: t,
+      time: timestamp_value,
       open: 10.0,
       high: 12.0,
       low: 9.0,
@@ -777,11 +800,12 @@ pub fn ib_composition_starts_growing_test() {
       wap: 10.5,
       count: 3,
     )
-  let #(closed, growing) = ib_sourcebar.five_second_to_one_hour(None, arriving)
-  assert closed == None
-  assert growing
+  let #(closed_sourcebar, growing_target_sourcebar) =
+    ib_sourcebar.five_second_to_one_hour(None, arriving_ib_sourcebar)
+  assert closed_sourcebar == None
+  assert growing_target_sourcebar
     == Some(sourcebar.SourceBarOneHour(
-      timestamp: t,
+      timestamp: timestamp_value,
       open: 10.0,
       high: 12.0,
       low: 9.0,
@@ -795,17 +819,17 @@ pub fn ib_composition_starts_growing_test() {
 /// the FIRST open, takes MAX high / MIN low, the LATEST close, and ADDS
 /// volume. The arriving bar's own open/wap/count never overwrite the grower.
 pub fn ib_composition_accumulates_test() {
-  let t0 = timestamp.from_unix_seconds(100)
-  let growing_bar =
+  let start_timestamp = timestamp.from_unix_seconds(100)
+  let growing_target_sourcebar =
     sourcebar.SourceBarOneHour(
-      timestamp: t0,
+      timestamp: start_timestamp,
       open: 10.0,
       high: 12.0,
       low: 9.0,
       close: 11.0,
       volume: 5,
     )
-  let arriving =
+  let arriving_ib_sourcebar =
     ib_sourcebar.IbSourceBarFiveSecond(
       time: timestamp.from_unix_seconds(105),
       open: 99.0,
@@ -816,12 +840,15 @@ pub fn ib_composition_accumulates_test() {
       wap: 0.0,
       count: 1,
     )
-  let #(closed, growing) =
-    ib_sourcebar.five_second_to_one_hour(Some(growing_bar), arriving)
-  assert closed == None
-  assert growing
+  let #(closed_sourcebar, growing_target_sourcebar) =
+    ib_sourcebar.five_second_to_one_hour(
+      Some(growing_target_sourcebar),
+      arriving_ib_sourcebar,
+    )
+  assert closed_sourcebar == None
+  assert growing_target_sourcebar
     == Some(sourcebar.SourceBarOneHour(
-      timestamp: t0,
+      timestamp: start_timestamp,
       open: 10.0,
       high: 13.0,
       low: 8.0,
@@ -836,17 +863,17 @@ pub fn ib_composition_accumulates_test() {
 /// `working_databar`). `interval.sourcebar_closed` decides the boundary from
 /// the arriving Timestamp; the boundary is a period, not a bar count.
 pub fn ib_composition_closes_test() {
-  let t0 = timestamp.from_unix_seconds(100)
-  let growing_bar =
+  let start_timestamp = timestamp.from_unix_seconds(100)
+  let previous_growing_sourcebar =
     sourcebar.SourceBarOneHour(
-      timestamp: t0,
+      timestamp: start_timestamp,
       open: 10.0,
       high: 12.0,
       low: 9.0,
       close: 11.0,
       volume: 5,
     )
-  let arriving =
+  let arriving_ib_sourcebar =
     ib_sourcebar.IbSourceBarFiveSecond(
       time: timestamp.from_unix_seconds(3600),
       open: 11.0,
@@ -857,10 +884,13 @@ pub fn ib_composition_closes_test() {
       wap: 0.0,
       count: 1,
     )
-  let #(closed, growing) =
-    ib_sourcebar.five_second_to_one_hour(Some(growing_bar), arriving)
-  assert closed == Some(growing_bar)
-  assert growing == None
+  let #(closed_sourcebar, growing_target_sourcebar) =
+    ib_sourcebar.five_second_to_one_hour(
+      Some(previous_growing_sourcebar),
+      arriving_ib_sourcebar,
+    )
+  assert closed_sourcebar == Some(previous_growing_sourcebar)
+  assert growing_target_sourcebar == None
   Nil
 }
 
@@ -868,13 +898,20 @@ pub fn ib_composition_closes_test() {
 /// Dict, keyed by `Interval`. put then get returns the same timeframe; an
 /// absent key is `Error(Nil)` (R37).
 pub fn instrument_timeframes_round_trip_test() {
-  let tf = empty_timeframe()
-  let empty = Instrument(dict.new())
-  assert instrument.get_timeframe(empty, interval.IntervalOneHour) == Error(Nil)
-  let stored = instrument.put_timeframe(empty, interval.IntervalOneHour, tf)
-  assert instrument.get_timeframe(stored, interval.IntervalOneHour) == Ok(tf)
+  let timeframe = empty_timeframe()
+  let empty_instrument = Instrument(dict.new())
+  assert instrument.get_timeframe(empty_instrument, interval.IntervalOneHour)
+    == Error(Nil)
+  let stored_instrument =
+    instrument.put_timeframe(
+      empty_instrument,
+      interval.IntervalOneHour,
+      timeframe,
+    )
+  assert instrument.get_timeframe(stored_instrument, interval.IntervalOneHour)
+    == Ok(timeframe)
   // a different key was never written
-  assert instrument.get_timeframe(stored, interval.IntervalOneMinute)
+  assert instrument.get_timeframe(stored_instrument, interval.IntervalOneMinute)
     == Error(Nil)
   Nil
 }
@@ -884,10 +921,10 @@ pub fn instrument_timeframes_round_trip_test() {
 /// into that Timeframe, and the recomputed Timeframe goes back under the
 /// same key. First bar: no closed sourcebar, growing holds the target grade.
 pub fn instrument_compose_first_bar_test() {
-  let t = timestamp.from_unix_seconds(100)
-  let arriving =
+  let timestamp_value = timestamp.from_unix_seconds(100)
+  let arriving_ib_sourcebar =
     ib_sourcebar.IbSourceBarFiveSecond(
-      time: t,
+      time: timestamp_value,
       open: 10.0,
       high: 12.0,
       low: 9.0,
@@ -896,24 +933,24 @@ pub fn instrument_compose_first_bar_test() {
       wap: 10.5,
       count: 3,
     )
-  let stored =
+  let stored_instrument =
     instrument.put_timeframe(
       Instrument(dict.new()),
       interval.IntervalOneHour,
       empty_timeframe(),
     )
-  let #(closed, updated) =
+  let #(closed_sourcebar, updated_instrument) =
     instrument.compose_ib_realtime_bar(
-      stored,
+      stored_instrument,
       interval.IntervalOneHour,
-      arriving,
+      arriving_ib_sourcebar,
     )
-  assert closed == None
-  let assert Ok(tf) =
-    instrument.get_timeframe(updated, interval.IntervalOneHour)
-  assert tf.growing_target_sourcebar
+  assert closed_sourcebar == None
+  let assert Ok(timeframe) =
+    instrument.get_timeframe(updated_instrument, interval.IntervalOneHour)
+  assert timeframe.growing_target_sourcebar
     == Some(sourcebar.SourceBarOneHour(
-      timestamp: t,
+      timestamp: timestamp_value,
       open: 10.0,
       high: 12.0,
       low: 9.0,
@@ -926,7 +963,7 @@ pub fn instrument_compose_first_bar_test() {
 /// R19 (4) 2026-11-17: a yin/yang leaf is born on one bar — start and corner
 /// are that bar, end is None (R1) — and the three readers return those bars.
 pub fn leaf_birth_and_readers_test() {
-  let bar = listed_bar(10)
+  let bar = listed_databar(10)
   let yin = leaf.born_yin(bar)
   let yang = leaf.born_yang(bar)
   assert leaf.start_bar(yin) == bar
@@ -942,15 +979,15 @@ pub fn leaf_birth_and_readers_test() {
 /// test and never a walk of databar_list. A growing leaf has no end_bar, so
 /// the bar in hand is its last bar: start idx 10, bar idx 15 -> 6 bars.
 pub fn leaf_size_idx_arithmetic_test() {
-  let start = listed_bar(10)
-  let later = listed_bar(15)
+  let start = listed_databar(10)
+  let later = listed_databar(15)
   let growing = leaf.born_yin(start)
   assert leaf.leaf_size(growing, later) == 6
   assert leaf.leaf_size(growing, start) == 1
   Nil
 }
 
-/// R3 2026-11-17: cma_recurrence is ONE forward step, `(prev*N + raw)/(N+1)`
+/// R3 2026-11-17: cma_recurrence is ONE forward step, `(previous_databar*N + raw)/(N+1)`
 /// with `N = idx - start_idx`, reading the previous mean off the HEAD of the
 /// newest-first list (O(1), never walked). A leaf born this bar (N=0) returns
 /// its own raw value, never a zero sentinel. Readers are injected here so the
@@ -958,12 +995,12 @@ pub fn leaf_size_idx_arithmetic_test() {
 pub fn leaf_cma_recurrence_test() {
   let raw = fn(bar: databar.DataBar) -> Float { bar.close }
   // born this bar: N = 0 -> raw, list is irrelevant
-  let born = listed_bar(10)
+  let born = listed_databar(10)
   assert leaf.cma_recurrence(born, [], 10, raw, raw) == born.close
-  // second bar: N = 1, prev mean from HEAD = 10.0, raw of current = 20.0
-  let prev = databar.DataBar(..listed_bar(9), close: 10.0)
-  let cur = databar.DataBar(..listed_bar(10), close: 20.0)
-  assert leaf.cma_recurrence(cur, [prev], 9, raw, raw) == 15.0
+  // second bar: N = 1, previous_databar mean from HEAD = 10.0, raw of current = 20.0
+  let previous_databar = databar.DataBar(..listed_databar(9), close: 10.0)
+  let cur = databar.DataBar(..listed_databar(10), close: 20.0)
+  assert leaf.cma_recurrence(cur, [previous_databar], 9, raw, raw) == 15.0
   Nil
 }
 
@@ -972,9 +1009,9 @@ pub fn leaf_cma_recurrence_test() {
 /// low), a yang leaf's top is its corner. pin the share and the polarity, and
 /// that it is a share (finite ratio), not a price difference.
 pub fn leaf_depth_share_test() {
-  let yin = leaf.YinLeaf(ma_bar(0, 100.0), None, ma_bar(1, 80.0))
+  let yin = leaf.YinLeaf(ma_databar(0, 100.0), None, ma_databar(1, 80.0))
   assert leaf.leaf_depth(yin) == 0.2 as "yin: (100-80)/100"
-  let yang = leaf.YangLeaf(ma_bar(0, 80.0), None, ma_bar(1, 100.0))
+  let yang = leaf.YangLeaf(ma_databar(0, 80.0), None, ma_databar(1, 100.0))
   assert leaf.leaf_depth(yang) == 0.2 as "yang: (100-80)/100"
   Nil
 }
@@ -984,7 +1021,7 @@ pub fn leaf_depth_share_test() {
 /// walked; the two bars already carry both values. The three numbers NAME
 /// themselves, so the value reads apart by field, not by position.
 pub fn branch_move_between_test() {
-  let m = move.move_between(ma_bar(0, 100.0), ma_bar(4, 125.0))
+  let m = move.move_between(ma_databar(0, 100.0), ma_databar(4, 125.0))
   assert m.magnitude == 0.25 as "share: (125-100)/100"
   assert m.duration == 5 as "both ends included: idx 0..4"
   assert m.per_bar == 0.05 as "per_bar: 0.25/5"
@@ -995,16 +1032,16 @@ pub fn branch_move_between_test() {
 /// None while no exit_bar exists, because one end of a move is not a move (R1).
 pub fn branch_enter_exit_move_test() {
   let growing =
-    branch.YangBranch(ma_bar(0, 100.0), ma_bar(1, 100.0), None, None)
+    branch.YangBranch(ma_databar(0, 100.0), ma_databar(1, 100.0), None, None)
   assert branch.enter_exit_move(growing) == option.None as "no exit, no move"
   let ended =
     branch.YangBranch(
-      ma_bar(0, 100.0),
-      ma_bar(1, 100.0),
+      ma_databar(0, 100.0),
+      ma_databar(1, 100.0),
       None,
-      Some(ma_bar(4, 125.0)),
+      Some(ma_databar(4, 125.0)),
     )
-  let expected = move.move_between(ma_bar(1, 100.0), ma_bar(4, 125.0))
+  let expected = move.move_between(ma_databar(1, 100.0), ma_databar(4, 125.0))
   assert branch.enter_exit_move(ended) == option.Some(expected)
     as "enter->exit window, no end_bar needed"
   Nil
@@ -1015,14 +1052,14 @@ pub fn branch_enter_exit_move_test() {
 /// its spelling cannot contradict the value.
 pub fn branch_readers_and_polarity_test() {
   let b = ended_yang_branch()
-  assert branch.start_bar(b) == listed_bar(10)
-  assert branch.enter_bar(b) == listed_bar(12)
-  assert branch.end_bar(b) == Some(listed_bar(15))
-  assert branch.exit_bar(b) == Some(listed_bar(17))
+  assert branch.start_bar(b) == listed_databar(10)
+  assert branch.enter_bar(b) == listed_databar(12)
+  assert branch.end_bar(b) == Some(listed_databar(15))
+  assert branch.exit_bar(b) == Some(listed_databar(17))
   assert branch.lower_case_type_name(b) == "yang"
   assert branch.lower_case_type_name(branch.YinBranch(
-      start_bar: listed_bar(1),
-      enter_bar: listed_bar(1),
+      start_bar: listed_databar(1),
+      enter_bar: listed_databar(1),
       end_bar: None,
       exit_bar: None,
     ))
@@ -1072,9 +1109,9 @@ pub fn timeframe_sourcebar_gate_test() {
     )
   let assert Ok(updated) =
     timeframe.sourcebar_gate(empty_timeframe(), qualified)
-  let assert Some(working) = updated.working_databar
-  assert working.idx == 0
-  assert working.close == 11.0
+  let assert Some(working_databar) = updated.working_databar
+  assert working_databar.idx == 0
+  assert working_databar.close == 11.0
   // an unqualified bar (negative volume) is refused, timeframe unchanged
   let bad = sourcebar.SourceBarOneHour(..qualified, volume: -1)
   assert timeframe.sourcebar_gate(empty_timeframe(), bad)
@@ -1082,15 +1119,16 @@ pub fn timeframe_sourcebar_gate_test() {
   Nil
 }
 
-/// R39 / R41: archiving takes the ONE working bar, prepends it to the HEAD of
-/// databar_list (O(1), newest stays first) and clears working back to None.
+/// R39 / R41: archiving takes the ONE working_databar, prepends it to the HEAD of
+/// databar_list (O(1), newest stays first) and clears working_databar back to None.
 /// It takes no bar argument — the bar archived is the one in the field.
 pub fn timeframe_archived_prepends_test() {
-  let working = listed_bar(41)
-  let tf = Timeframe(..empty_timeframe(), working_databar: Some(working))
-  let updated = timeframe.working_databar_archived(tf)
+  let working_databar = listed_databar(41)
+  let timeframe =
+    Timeframe(..empty_timeframe(), working_databar: Some(working_databar))
+  let updated = timeframe.working_databar_archived(timeframe)
   assert updated.working_databar == None
-  assert updated.databar_list == [working]
+  assert updated.databar_list == [working_databar]
   assert timeframe.bars_listed(updated.databar_list) == 42
   Nil
 }

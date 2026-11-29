@@ -11,7 +11,7 @@
 ////     glib's `branch_stat` / `recognised_move` are named `start_end_move` /
 ////     `enter_exit_move` here (owner, 2026-11-23: naming was wrong).
 ////   - leaves: glib `timeframe.gleam:511-582` (born on first bar; next_yin/yang
-////     settle+reborn; CMA written onto the working bar; settled leaves kept as
+////     settle+reborn; CMA written onto the working_databar; settled leaves kept as
 ////     FIELDS here per glibe R40/R42, not returned as a tuple).
 ////   - branches: glib `timeframe.gleam:630-702` (birth on recognition from the
 ////     settled leaf's corner; close on leaf_size >= settings.branch_exit_leaf_size,
@@ -39,9 +39,9 @@ pub fn main() {
 }
 
 /// A bar with a chosen idx and sma_tiny; everything else neutral. Same fixture
-/// shape and name as the other domain tests (`bar_at`), so a value states only
+/// shape and name as the other domain tests (`databar_at`), so a value states only
 /// what the assertion relies on.
-fn bar_at(idx: Int, sma: Float) -> DataBar {
+fn databar_at(idx: Int, sma: Float) -> DataBar {
   DataBar(
     idx: idx,
     timestamp: timestamp.from_unix_seconds(1_499_040_000 + idx),
@@ -79,11 +79,14 @@ fn bar_at(idx: Int, sma: Float) -> DataBar {
   )
 }
 
-fn tf_working(working: DataBar, settled: List(DataBar)) -> timeframe.Timeframe {
-  fixture.timeframe_with(Some(working), settled)
+fn tf_working(
+  working_databar: DataBar,
+  settled: List(DataBar),
+) -> timeframe.Timeframe {
+  fixture.timeframe_with(Some(working_databar), settled)
 }
 
-fn settings(exit_size: Int) -> config.IntervalSettings {
+fn settings(branch_exit_leaf_size: Int) -> config.IntervalSettings {
   config.IntervalSettings(
     sma_tiny_window_size: 2,
     sma_small_window_size: 70,
@@ -96,7 +99,7 @@ fn settings(exit_size: Int) -> config.IntervalSettings {
     kdj_m_period: 10,
     bb_multiplier: 1.99,
     sma_for_bbm: config.SmaMedium,
-    branch_exit_leaf_size: exit_size,
+    branch_exit_leaf_size: branch_exit_leaf_size,
   )
 }
 
@@ -105,19 +108,19 @@ fn settings(exit_size: Int) -> config.IntervalSettings {
 /// An ended YangBranch from idx 10 to exit idx 20 spans 11 bars (both ends
 /// inclusive, R6). A growing one (no exit_bar) has NO size -> None (R1).
 pub fn branch_size_ended_span_and_growing_none_test() {
-  let start = bar_at(10, 100.0)
-  let exit = bar_at(20, 120.0)
+  let start = databar_at(10, 100.0)
+  let exit = databar_at(20, 120.0)
   let ended =
     branch.YangBranch(
       start_bar: start,
-      enter_bar: bar_at(11, 101.0),
-      end_bar: Some(bar_at(19, 119.0)),
+      enter_bar: databar_at(11, 101.0),
+      end_bar: Some(databar_at(19, 119.0)),
       exit_bar: Some(exit),
     )
   let growing =
     branch.YangBranch(
       start_bar: start,
-      enter_bar: bar_at(11, 101.0),
+      enter_bar: databar_at(11, 101.0),
       end_bar: None,
       exit_bar: None,
     )
@@ -130,19 +133,19 @@ pub fn branch_size_ended_span_and_growing_none_test() {
 /// enter->exit. start sma 100 -> end sma 120 over idx 10..19 = 10 bars:
 /// magnitude 0.2, duration 10, per_bar 0.02. Growing (no end_bar) -> None.
 pub fn start_end_move_ended_measure_and_growing_none_test() {
-  let start = bar_at(10, 100.0)
-  let end = bar_at(19, 120.0)
+  let start = databar_at(10, 100.0)
+  let end = databar_at(19, 120.0)
   let ended =
     branch.YinBranch(
       start_bar: start,
-      enter_bar: bar_at(11, 101.0),
+      enter_bar: databar_at(11, 101.0),
       end_bar: Some(end),
-      exit_bar: Some(bar_at(20, 121.0)),
+      exit_bar: Some(databar_at(20, 121.0)),
     )
   let growing =
     branch.YinBranch(
       start_bar: start,
-      enter_bar: bar_at(11, 101.0),
+      enter_bar: databar_at(11, 101.0),
       end_bar: None,
       exit_bar: None,
     )
@@ -156,13 +159,13 @@ pub fn start_end_move_ended_measure_and_growing_none_test() {
 
 // --- leaves ------------------------------------------------------------------
 
-/// First working bar: both growing leaves are None, so `leaves` births a
+/// First working_databar: both growing leaves are None, so `leaves` births a
 /// YinLeaf and a YangLeaf on that bar (start=corner=this bar, no end), writes
-/// the settled fields to None, and writes the two CMAs onto the working bar
+/// the settled fields to None, and writes the two CMAs onto the working_databar
 /// (a leaf born this bar has CMA = its own sma_tiny, R3).
 pub fn leaves_birth_both_twins_on_first_bar_test() {
-  let working = bar_at(0, 50.0)
-  let out = timeframe.leaves(tf_working(working, []), settings(3))
+  let working_databar = databar_at(0, 50.0)
+  let out = timeframe.leaves(tf_working(working_databar, []), settings(3))
   let assert Some(yin) = out.growing_yin_leaf
   let assert Some(yang) = out.growing_yang_leaf
   assert leaf.start_bar(yin).idx == 0
@@ -182,16 +185,16 @@ pub fn leaves_birth_both_twins_on_first_bar_test() {
 /// belongs to the newborn), the growing yin leaf is reborn on this bar, and
 /// the settled leaf is written into `yin_leaf_settled` (a FIELD here, R40/R42).
 pub fn leaves_settle_and_reborn_on_death_test() {
-  let start = bar_at(1, 100.0)
-  let last = bar_at(2, 99.0)
-  let growing_yin = leaf.YinLeaf(start, None, bar_at(3, 98.0))
-  let working = bar_at(4, 101.0)
-  let tf =
+  let start = databar_at(1, 100.0)
+  let previous_databar = databar_at(2, 99.0)
+  let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
+  let working_databar = databar_at(4, 101.0)
+  let timeframe =
     timeframe.Timeframe(
-      ..tf_working(working, [last]),
+      ..tf_working(working_databar, [previous_databar]),
       growing_yin_leaf: Some(growing_yin),
     )
-  let out = timeframe.leaves(tf, settings(3))
+  let out = timeframe.leaves(timeframe, settings(3))
   let assert Some(settled) = out.yin_leaf_settled
   assert leaf.start_bar(settled).idx == 1
   let assert Some(end) = leaf.end_bar(settled)
@@ -204,19 +207,19 @@ pub fn leaves_settle_and_reborn_on_death_test() {
 
 /// R68: a settled leaf of size >= 2 is recorded in the complete list AND, when
 /// it also reached `branch_exit_leaf_size`, in the significant list. The death
-/// test above settles a leaf spanning idx 1..2 (size 2) with exit_size 3: it
+/// test above settles a leaf spanning idx 1..2 (size 2) with branch_exit_leaf_size 3: it
 /// must land in `yin_leaf_list` but NOT in `signif_yin_leaf_list`.
 pub fn leaves_records_settled_leaf_in_lists_test() {
-  let start = bar_at(1, 100.0)
-  let last = bar_at(2, 99.0)
-  let growing_yin = leaf.YinLeaf(start, None, bar_at(3, 98.0))
-  let working = bar_at(4, 101.0)
-  let tf =
+  let start = databar_at(1, 100.0)
+  let previous_databar = databar_at(2, 99.0)
+  let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
+  let working_databar = databar_at(4, 101.0)
+  let timeframe =
     timeframe.Timeframe(
-      ..tf_working(working, [last]),
+      ..tf_working(working_databar, [previous_databar]),
       growing_yin_leaf: Some(growing_yin),
     )
-  let out = timeframe.leaves(tf, settings(3))
+  let out = timeframe.leaves(timeframe, settings(3))
   assert list.length(out.yin_leaf_list) == 1
   assert out.signif_yin_leaf_list == []
   let assert [recorded] = out.yin_leaf_list
@@ -226,20 +229,20 @@ pub fn leaves_records_settled_leaf_in_lists_test() {
   Nil
 }
 
-/// R68: with exit_size 2 the SAME size-2 leaf is significant too, so both the
+/// R68: with branch_exit_leaf_size 2 the SAME size-2 leaf is significant too, so both the
 /// complete and the significant list gain one entry. `branches` still reads the
 /// settled FIELD, never these lists.
 pub fn leaves_records_significant_leaf_in_both_lists_test() {
-  let start = bar_at(1, 100.0)
-  let last = bar_at(2, 99.0)
-  let growing_yin = leaf.YinLeaf(start, None, bar_at(3, 98.0))
-  let working = bar_at(4, 101.0)
-  let tf =
+  let start = databar_at(1, 100.0)
+  let previous_databar = databar_at(2, 99.0)
+  let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
+  let working_databar = databar_at(4, 101.0)
+  let timeframe =
     timeframe.Timeframe(
-      ..tf_working(working, [last]),
+      ..tf_working(working_databar, [previous_databar]),
       growing_yin_leaf: Some(growing_yin),
     )
-  let out = timeframe.leaves(tf, settings(2))
+  let out = timeframe.leaves(timeframe, settings(2))
   assert list.length(out.yin_leaf_list) == 1
   assert list.length(out.signif_yin_leaf_list) == 1
   Nil
@@ -254,7 +257,7 @@ pub fn leaves_records_significant_leaf_in_both_lists_test() {
 pub fn bar_admitted_refuses_out_of_order_bands_test() {
   let broken =
     databar.DataBar(
-      ..bar_at(7, 100.0),
+      ..databar_at(7, 100.0),
       bb_l3: 1.0,
       bb_l2: 2.0,
       bb_l1: 3.0,
@@ -277,7 +280,7 @@ pub fn bar_admitted_refuses_out_of_order_bands_test() {
 pub fn bar_admitted_passes_ordered_bands_test() {
   let good =
     databar.DataBar(
-      ..bar_at(7, 100.0),
+      ..databar_at(7, 100.0),
       bb_l3: 1.0,
       bb_l2: 2.0,
       bb_l1: 3.0,
@@ -292,7 +295,7 @@ pub fn bar_admitted_passes_ordered_bands_test() {
   Nil
 }
 
-/// No working bar (the state between two bars) is a no-op: bar_admitted must
+/// No working_databar (the state between two bars) is a no-op: bar_admitted must
 /// not invent one. This is the invariant the refused branch restores.
 pub fn bar_admitted_no_working_bar_is_noop_test() {
   let out = timeframe.bar_admitted(fixture.timeframe_with(None, []))
@@ -303,24 +306,30 @@ pub fn bar_admitted_no_working_bar_is_noop_test() {
 // --- branches ----------------------------------------------------------------
 
 /// A YangBranch is born on the bar a yin leaf starts (recognition, R4): the
-/// growing branch is None, `working.idx == growing_yin_leaf.start_bar.idx`, and
+/// growing branch is None, `working_databar.idx == growing_yin_leaf.start_bar.idx`, and
 /// a yin leaf just settled (its corner becomes the branch's start_bar). The
 /// branch's enter_bar is this bar; late bars are None.
 pub fn branches_birth_on_recognition_test() {
-  let corner = bar_at(5, 90.0)
-  let settled_yin = leaf.YinLeaf(bar_at(5, 90.0), Some(bar_at(6, 89.0)), corner)
-  let working = bar_at(7, 88.0)
+  let corner = databar_at(5, 90.0)
+  let settled_yin =
+    leaf.YinLeaf(databar_at(5, 90.0), Some(databar_at(6, 89.0)), corner)
+  let working_databar = databar_at(7, 88.0)
   // A yin leaf born on THIS bar recognises a yang branch; the riding yin leaf
-  // grows on this bar (start_bar.idx == working.idx).
-  let riding_yin = leaf.YinLeaf(working, None, working)
-  let tf =
+  // grows on this bar (start_bar.idx == working_databar.idx).
+  let growing_yin_leaf_value =
+    leaf.YinLeaf(working_databar, None, working_databar)
+  let timeframe =
     timeframe.Timeframe(
-      ..tf_working(working, [bar_at(6, 89.0)]),
-      growing_yin_leaf: Some(riding_yin),
-      growing_yang_leaf: Some(leaf.YangLeaf(working, None, working)),
+      ..tf_working(working_databar, [databar_at(6, 89.0)]),
+      growing_yin_leaf: Some(growing_yin_leaf_value),
+      growing_yang_leaf: Some(leaf.YangLeaf(
+        working_databar,
+        None,
+        working_databar,
+      )),
       yin_leaf_settled: Some(settled_yin),
     )
-  let out = timeframe.branches(tf, settings(40))
+  let out = timeframe.branches(timeframe, settings(40))
   let assert Some(growing) = out.growing_yang_branch
   assert branch.start_bar(growing).idx == 5
   assert branch.enter_bar(growing).idx == 7
@@ -334,7 +343,7 @@ pub fn branches_birth_on_recognition_test() {
 /// leaf's start (where it died), exit_bar = this bar (found dead). The count is
 /// read from the settings argument, so exit_size=3 closes a 3-bar leaf here.
 pub fn branches_close_on_settings_length_test() {
-  let branch_start = bar_at(1, 100.0)
+  let branch_start = databar_at(1, 100.0)
   let growing =
     branch.YangBranch(
       start_bar: branch_start,
@@ -343,16 +352,21 @@ pub fn branches_close_on_settings_length_test() {
       exit_bar: None,
     )
   // Riding yin leaf spans idx 2..4 (leaf_size 3 with this bar), start idx 2.
-  let riding_yin = leaf.YinLeaf(bar_at(2, 100.0), None, bar_at(4, 97.0))
-  let working = bar_at(4, 97.0)
-  let tf =
+  let growing_yin_leaf_value =
+    leaf.YinLeaf(databar_at(2, 100.0), None, databar_at(4, 97.0))
+  let working_databar = databar_at(4, 97.0)
+  let timeframe =
     timeframe.Timeframe(
-      ..tf_working(working, [bar_at(3, 98.0)]),
+      ..tf_working(working_databar, [databar_at(3, 98.0)]),
       growing_yang_branch: Some(growing),
-      growing_yin_leaf: Some(riding_yin),
-      growing_yang_leaf: Some(leaf.YangLeaf(working, None, working)),
+      growing_yin_leaf: Some(growing_yin_leaf_value),
+      growing_yang_leaf: Some(leaf.YangLeaf(
+        working_databar,
+        None,
+        working_databar,
+      )),
     )
-  let out = timeframe.branches(tf, settings(3))
+  let out = timeframe.branches(timeframe, settings(3))
   assert out.growing_yang_branch == None
   assert list_length(out.yang_branch_list) == 1
   let assert Some(closed) = list_first(out.yang_branch_list)
@@ -369,24 +383,24 @@ pub fn branches_close_on_settings_length_test() {
 /// yang branch and no exited branch, the signal is NoSignal. A YinBranch being
 /// recognised does NOT trade (only Yang is the manual strategy).
 pub fn strategy_buy_on_yang_recognition_test() {
-  let working = bar_at(7, 88.0)
+  let working_databar = databar_at(7, 88.0)
   let recognised_yang =
     branch.YangBranch(
-      start_bar: bar_at(5, 90.0),
-      enter_bar: working,
+      start_bar: databar_at(5, 90.0),
+      enter_bar: working_databar,
       end_bar: None,
       exit_bar: None,
     )
-  let tf =
+  let timeframe =
     timeframe.Timeframe(
-      ..tf_working(working, []),
+      ..tf_working(working_databar, []),
       growing_yang_branch: Some(recognised_yang),
     )
-  let out = timeframe.strategy(tf)
+  let out = timeframe.strategy(timeframe)
   let assert Some(bar) = out.working_databar
   assert bar.signal == signal.SignalBuy
 
-  let quiet = timeframe.strategy(tf_working(working, []))
+  let quiet = timeframe.strategy(tf_working(working_databar, []))
   let assert Some(quiet_bar) = quiet.working_databar
   assert quiet_bar.signal == signal.SignalNoSignal
   Nil
@@ -396,19 +410,19 @@ pub fn strategy_buy_on_yang_recognition_test() {
 /// ended branch is the head of `yang_branch_list`; `exited_branch` reads only
 /// that head. A yin branch exiting is not an action and yields NoSignal.
 pub fn strategy_sell_on_yang_exit_test() {
-  let working = bar_at(9, 80.0)
+  let working_databar = databar_at(9, 80.0)
   let exited_yang =
     branch.YangBranch(
-      start_bar: bar_at(5, 90.0),
-      enter_bar: bar_at(6, 91.0),
-      end_bar: Some(bar_at(8, 82.0)),
-      exit_bar: Some(working),
+      start_bar: databar_at(5, 90.0),
+      enter_bar: databar_at(6, 91.0),
+      end_bar: Some(databar_at(8, 82.0)),
+      exit_bar: Some(working_databar),
     )
-  let tf =
-    timeframe.Timeframe(..tf_working(working, []), yang_branch_list: [
+  let timeframe =
+    timeframe.Timeframe(..tf_working(working_databar, []), yang_branch_list: [
       exited_yang,
     ])
-  let out = timeframe.strategy(tf)
+  let out = timeframe.strategy(timeframe)
   let assert Some(bar) = out.working_databar
   assert bar.signal == signal.SignalSell
   Nil

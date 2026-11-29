@@ -18,9 +18,9 @@ import glibe/move
 import glibe/trading/signal
 
 /// A bar with a chosen idx and sma_tiny; everything else neutral. Same fixture
-/// name and shape as the other domain tests (`bar_at`), so a value states only
+/// name and shape as the other domain tests (`databar_at`), so a value states only
 /// what the assertion relies on.
-fn bar_at(idx: Int, sma: Float) -> DataBar {
+fn databar_at(idx: Int, sma: Float) -> DataBar {
   DataBar(
     idx: idx,
     timestamp: timestamp.from_unix_seconds(1_499_040_000 + idx),
@@ -63,25 +63,28 @@ fn bar_at(idx: Int, sma: Float) -> DataBar {
 /// as a bar count with both ends included (idx 0..4 is 5 bars), and the
 /// per-bar rate (0.25 / 5 = 0.05).
 pub fn move_between_names_its_three_numbers_test() {
-  let m = move.move_between(bar_at(0, 100.0), bar_at(4, 125.0))
-  assert m.magnitude == 0.25 as "share, not difference: (125-100)/100"
-  assert m.duration == 5 as "both ends included: idx 0..4"
-  assert m.per_bar == 0.05 as "rate: 0.25/5"
+  let move_value = move.move_between(databar_at(0, 100.0), databar_at(4, 125.0))
+  assert move_value.magnitude == 0.25 as "share, not difference: (125-100)/100"
+  assert move_value.duration == 5 as "both ends included: idx 0..4"
+  assert move_value.per_bar == 0.05 as "rate: 0.25/5"
   Nil
 }
 
-/// A DOWNWARD move is a negative share, and a single-bar move has duration 1
+/// A DOWNWARD move is a negative share, and a single-databar move has duration 1
 /// (its two bars are the same bar counted both ends).
-pub fn move_between_negative_and_single_bar_test() {
-  let down = move.move_between(bar_at(0, 100.0), bar_at(3, 80.0))
-  assert down.magnitude == -0.2 as "a fall is a negative share"
-  assert down.duration == 4
-  assert down.per_bar == -0.05
+pub fn move_between_negative_and_single_databar_test() {
+  let downward_move =
+    move.move_between(databar_at(0, 100.0), databar_at(3, 80.0))
+  assert downward_move.magnitude == -0.2 as "a fall is a negative share"
+  assert downward_move.duration == 4
+  assert downward_move.per_bar == -0.05
 
-  let one = move.move_between(bar_at(7, 50.0), bar_at(7, 50.0))
-  assert one.magnitude == 0.0
-  assert one.duration == 1 as "one bar counted at both ends is one bar"
-  assert one.per_bar == 0.0
+  let single_databar_move =
+    move.move_between(databar_at(7, 50.0), databar_at(7, 50.0))
+  assert single_databar_move.magnitude == 0.0
+  assert single_databar_move.duration == 1
+    as "single_databar_move bar counted at both ends is single_databar_move bar"
+  assert single_databar_move.per_bar == 0.0
   Nil
 }
 
@@ -90,7 +93,7 @@ pub fn move_between_negative_and_single_bar_test() {
 /// `#(Float, Float, Float)` no caller could tell the three apart.
 pub fn move_fields_are_distinguishable_test() {
   let move.Move(magnitude:, duration:, per_bar:) =
-    move.move_between(bar_at(2, 200.0), bar_at(9, 240.0))
+    move.move_between(databar_at(2, 200.0), databar_at(9, 240.0))
   assert magnitude == 0.2
   assert duration == 8
   assert per_bar == 0.025
@@ -98,24 +101,25 @@ pub fn move_fields_are_distinguishable_test() {
 }
 
 /// `None` is never needed here: both bars are IN HAND, so the measurement
-/// always exists — the absence lives one level up, in the branch windows
+/// always exists — the absence lives single_databar_move level up, in the branch windows
 /// (`branch.start_end_move` / `branch.enter_exit_move`), where one end of a
 /// move does not exist yet (R1).
 pub fn move_between_needs_no_option_test() {
-  let m = move.move_between(bar_at(0, 10.0), bar_at(1, 12.0))
-  assert m.magnitude == 0.2
-  assert m.duration == 2
-  assert m.per_bar == 0.1
+  let move_value = move.move_between(databar_at(0, 10.0), databar_at(1, 12.0))
+  assert move_value.magnitude == 0.2
+  assert move_value.duration == 2
+  assert move_value.per_bar == 0.1
   Nil
 }
 
 /// The measurement is a plain value: two moves with the same numbers are equal
 /// by field, so a caller may compare them without unpacking positions.
 pub fn move_is_compared_by_its_fields_test() {
-  let a = move.move_between(bar_at(0, 100.0), bar_at(4, 125.0))
-  let b = move.move_between(bar_at(0, 100.0), bar_at(4, 125.0))
-  assert a == b
-  let c = move.move_between(bar_at(0, 100.0), bar_at(4, 130.0))
-  assert a != c
+  let first_move = move.move_between(databar_at(0, 100.0), databar_at(4, 125.0))
+  let second_move =
+    move.move_between(databar_at(0, 100.0), databar_at(4, 125.0))
+  assert first_move == second_move
+  let third_move = move.move_between(databar_at(0, 100.0), databar_at(4, 130.0))
+  assert first_move != third_move
   Nil
 }

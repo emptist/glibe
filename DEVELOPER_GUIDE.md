@@ -139,7 +139,7 @@ or a span in O(1)"*。
 | 一片 leaf 的 size | `end_bar.idx - start_bar.idx + 1` | `glib/leaf.gleam:45-49` |
 | 一条 branch 的 size | `exit_bar.idx - start_bar.idx + 1` | `glib/branch.gleam:96-99` |
 | CMA 递推里的 `N_old` | `databar.idx - start_idx` | `glib/leaf.gleam:119` |
-| KDJ 窗口的离场 bar | `working.idx - w`，与缓存的 `kdj_h_idx` / `kdj_l_idx` 比 | `glib/kdj.gleam:79-95` |
+| KDJ 窗口的离场 bar | `working_databar.idx - kdj_window_size`，与缓存的 `kdj_h_idx` / `kdj_l_idx` 比 | `glib/kdj.gleam:79-95` |
 | 本 bar 是否结束了一条 branch | `exit_bar.idx == idx`，只读头 | `glib/branch.gleam:267-280` |
 
 `idx` 不是「方便显示的行号」；它是把「遍历历史求长度/跨度」整体换成

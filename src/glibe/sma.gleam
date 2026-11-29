@@ -62,16 +62,16 @@ import glibe/databar.{type DataBar, DataBar}
 /// `SmaHuge` as a feature. The accessors are `pub` so no consumer has to
 /// re-implement the case, which would be a second answer to one question
 /// (R47).
-pub fn sma_of(bar: DataBar, name: SmaSeries) -> Float {
+pub fn sma_of(databar: DataBar, name: SmaSeries) -> Float {
   // Frozen glib `sma.sma_of:18-26`: one case over the five windows, each
   // reading its OWN field. No fallback and no default arm — a third
   // constructor fails the compile rather than silently reading another series.
   case name {
-    SmaTiny -> bar.sma_tiny
-    SmaSmall -> bar.sma_small
-    SmaMedium -> bar.sma_medium
-    SmaLarge -> bar.sma_large
-    SmaHuge -> bar.sma_huge
+    SmaTiny -> databar.sma_tiny
+    SmaSmall -> databar.sma_small
+    SmaMedium -> databar.sma_medium
+    SmaLarge -> databar.sma_large
+    SmaHuge -> databar.sma_huge
   }
 }
 
@@ -79,15 +79,15 @@ pub fn sma_of(bar: DataBar, name: SmaSeries) -> Float {
 /// `sma.set_sma_of:29-37`).
 ///
 /// WRITER: `timeframe.indicator`, once per bar per series.
-pub fn set_sma_of(bar: DataBar, name: SmaSeries, value: Float) -> DataBar {
+pub fn set_sma_of(databar: DataBar, name: SmaSeries, value: Float) -> DataBar {
   // Frozen glib `sma.set_sma_of:29-37`: one case over the five windows, each
   // writing its OWN field and copying the rest of the bar unchanged.
   case name {
-    SmaTiny -> DataBar(..bar, sma_tiny: value)
-    SmaSmall -> DataBar(..bar, sma_small: value)
-    SmaMedium -> DataBar(..bar, sma_medium: value)
-    SmaLarge -> DataBar(..bar, sma_large: value)
-    SmaHuge -> DataBar(..bar, sma_huge: value)
+    SmaTiny -> DataBar(..databar, sma_tiny: value)
+    SmaSmall -> DataBar(..databar, sma_small: value)
+    SmaMedium -> DataBar(..databar, sma_medium: value)
+    SmaLarge -> DataBar(..databar, sma_large: value)
+    SmaHuge -> DataBar(..databar, sma_huge: value)
   }
 }
 
@@ -111,44 +111,50 @@ pub fn size_of(settings: IntervalSettings, name: SmaSeries) -> Int {
 /// The streaming mean over ANY raw field — the one recurrence that carries
 /// every moving average in the engine (glib `sma.sma:60-89`).
 ///
-/// `raw_of` reads the value to average off a bar, `read_mean` reads the carried
-/// mean off a settled bar (the previous bar's own result), `write_mean` writes
-/// the new mean onto `working`. The mean IS invertible: add the arriving
-/// value, subtract the one that left — no `read_mean` of an array, no walk over
-/// the window.
+/// `raw_of` reads the value to average off a `databar`, `read_mean` reads the
+/// carried mean off a settled `databar` (the previous databar's own result),
+/// `write_mean` writes the new mean onto the `working_databar`. The mean IS
+/// invertible: add the arriving value, subtract the one that left — no
+/// `read_mean` of an array, no walk over the window.
 ///
 /// Used by the five SMA series (raw = close) and by KDJ's M (raw = k), so one
-/// function does both. A bar carries the carried mean; the list is read only
-/// for the single bar that leaves the span, by `list.split`.
+/// function does both. A `databar` carries the carried mean; the list is read
+/// only for the single databar that leaves the span, by `list.split`.
 ///
-/// `settled` is newest-first and does NOT include `working`; `size` includes
-/// the bar in hand.
+/// `databar_list` is newest-first and does NOT include `working_databar`;
+/// `size` includes the databar in hand.
 pub fn sma_stream(
-  working: DataBar,
-  settled: List(DataBar),
+  working_databar: DataBar,
+  databar_list: List(DataBar),
   size: Int,
   raw_of: fn(DataBar) -> Float,
   read_mean: fn(DataBar) -> Float,
   write_mean: fn(DataBar, Float) -> DataBar,
 ) -> DataBar {
-  let arriving = raw_of(working)
-  case list.split(settled, size - 1) {
-    // Nothing settled (or a span of one): the mean is the bar's own value.
-    #([], _) -> write_mean(working, arriving)
-    // Fewer settled than the span: none has left; divide by bars held.
-    #([previous, ..] as held, []) -> {
+  let arriving_close = raw_of(working_databar)
+  case list.split(databar_list, size - 1) {
+    // Nothing settled (or a span of one): the mean is the databar's own value.
+    #([], _) -> write_mean(working_databar, arriving_close)
+    // Fewer settled than the span: none has left; divide by databars held.
+    #([databar, ..] as held, []) -> {
       let divisor = int.to_float(list.length(held))
       let mean =
-        { divisor *. read_mean(previous) +. arriving } /. { divisor +. 1.0 }
-      write_mean(working, mean)
+        { divisor *. read_mean(databar) +. arriving_close }
+        /. { divisor +. 1.0 }
+      write_mean(working_databar, mean)
     }
     // Full window: add the arriving value, subtract the one that left.
-    #([previous, ..], [leaving, ..]) -> {
+    #([databar, ..], [leaving_databar, ..]) -> {
       let divisor = int.to_float(size)
       let mean =
-        { divisor *. read_mean(previous) +. arriving -. raw_of(leaving) }
+        {
+          divisor
+          *. read_mean(databar)
+          +. arriving_close
+          -. raw_of(leaving_databar)
+        }
         /. divisor
-      write_mean(working, mean)
+      write_mean(working_databar, mean)
     }
   }
 }
@@ -159,17 +165,17 @@ pub fn sma_stream(
 ///
 /// WRITER: `indicator.indicator` — once per bar, once per series (five calls).
 pub fn sma_series(
-  working: DataBar,
-  settled: List(DataBar),
+  working_databar: DataBar,
+  databar_list: List(DataBar),
   settings: IntervalSettings,
   name: SmaSeries,
 ) -> DataBar {
   sma_stream(
-    working,
-    settled,
+    working_databar,
+    databar_list,
     size_of(settings, name),
-    fn(b) { b.close },
-    fn(b) { sma_of(b, name) },
-    fn(b, v) { set_sma_of(b, name, v) },
+    fn(databar) { databar.close },
+    fn(databar) { sma_of(databar, name) },
+    fn(databar, sma_value) { set_sma_of(databar, name, sma_value) },
   )
 }

@@ -47,23 +47,24 @@
 
 ### 2.1 `databar_list: List(DataBar)` → `databar_dict: Dict(Int, DataBar)`
 - key = `DataBar.idx`，value = 该 bar。**idx 语义不变**（仍连续递增）。
-- **写入**：`working_databar_archived` 把 working 放进 dict（key = bar.idx），
-  替代 cons 到 head。
+- **写入**：`working_databar_archived` 把 `working_databar` 放进 dict
+  （key = `working_databar.idx`），替代 cons 到 head。
 - **读取改造**（每一处都要从"读 head"改为"按 idx 取"）：
   - `bars_listed`：`Dict` 无序、没有 head。但 idx **严格连续递增、无跳号**
     （gate 用 head.idx+1，唯一入口），所以下一个 idx = `dict.size(databar_dict)`。
     `dict.size` 是 O(1)（官方："runs in constant time"，底层 `maps:size`）。
     → 采用 `dict.size`，**不新增任何字段**，保持 owner"key 就用 idx"的简洁。
-    （曾考虑 `last_listed_idx` 字段与 `dict.keys` 求 max，前者冗余、后者 O(n)，均弃。）
+    `working_databar` 是 single source of truth（owner 2026-11-28）：下一根 idx 只由已归档
+    `databar` 的数量决定，不引入任何平行计数器。
   - `indicator.compute_bar` / `sma_series` / `sigma_stream` / `kdj_stream` / `leaf_cma`：
-    原读取"settled head = 前一根 bar"。改为 `dict.get(dict, working.idx - 1)`（O(log n)）。
-  - **递推的"离开窗口 bar"**（I1/I2 的核心）：原 `list.split(settled, size-1)` 拿
-    leaving。改为 `dict.get(dict, working.idx - size)`（O(log n)）——直接按 idx 取，
-    不再遍历前 size-1 个。**这正是 owner 要的"按 working.idx 取单 bar 和区间始末 idx"。**
-  - 区间始 idx = `working.idx - size + 1`（含），终 idx = `working.idx - 1`（含），
-    都可从 working.idx 与 size 算出，逐根 dict.get。
-- **`sourcebar_gate` 仍用 `bars_listed`**（现改为读 `last_listed_idx`），
-  idx 来源不变（不引入 dict.keys 遍历）。
+    原读取"settled head = 前一根 databar"。改为 `dict.get(dict, working_databar.idx - 1)`（O(log n)）。
+  - **递推的"离开窗口 databar"**（I1/I2 的核心）：原 `list.split(settled, size-1)` 拿
+    leaving。改为 `dict.get(dict, working_databar.idx - size)`（O(log n)）——直接按 idx 取，
+    不再遍历前 size-1 个。**这正是 owner 要的"按 working_databar.idx 取单 databar 和区间始末 idx"。**
+  - 区间始 idx = `working_databar.idx - size + 1`（含），终 idx = `working_databar.idx - 1`（含），
+    都可从 working_databar.idx 与 size 算出，逐根 dict.get。
+- **`sourcebar_gate` 仍用 `bars_listed`**（现为 `dict.size(databar_dict)`），
+  idx 来源不变（不引入任何平行计数器）。
 
 ### 2.2 补回 `sourcebar_list: List(SourceBar)`
 - `Timeframe` 加字段，`instrument.timeframe_at` 初值 `[]`。
@@ -76,7 +77,7 @@
 
 ### 2.3 `yin_branch_list` / `yang_branch_list` → `Dict(Int, DataBranch)`，type 加 idx
 - `DataBranch` 两个构造器加 `idx: Int` field（owner："type加上idx field"）。
-- idx 语义：分支的**识别 bar idx**（`growing_*_branch` 生成时的 working.idx），
+- idx 语义：分支的**识别 bar idx**（`growing_*_branch` 生成时的 working_databar.idx），
   用于将来策略研究按 idx 自由引用。见 §3 歧义 B。
 - 写入：`branches` 里 closed branch 按 idx 入 dict；读取：`strategy` 等按 idx 取。
 
@@ -96,7 +97,7 @@
 - **A. `bars_listed` 的下一个 idx 从哪来** — **已定**：`dict.size`（O(1)），
   因 idx 严格连续无空洞。不新增字段。
 - **B. branch/leaf 的 idx 取哪个 bar** — 决断：branch = 识别/生成时的
-  working.idx（进 dict 的 key）；leaf = start_bar.idx（叶子的诞生 bar）。
+  working_databar.idx（进 dict 的 key）；leaf = start_bar.idx（叶子的诞生 bar）。
   两者都有明确"诞生 bar"，符合"idx 用于自由引用历史 value"的用途。
   **待 owner 过目**：若 owner 另有指定（如 branch 用 enter_bar.idx），据此调整。
 - **C. 两表 yin/yang_leaf_list 是否一起改** — 决断：按同构一起 dict 化。

@@ -170,10 +170,11 @@ Do not guess from a name: `bars_listed` does not count, `last_bar` reads the
 head, and `exited_branch` does not search.
 
 The model is **not** stored backwards twice. A qualified `SourceBar` enters
-through `desk_ingest.ingest`, is archived as one `DataBar` at the head of
-`databar_list` (O(1), newest first), and the earlier bar is read by
-`list.drop(xs, 1)`. Chronological order is a projection, never a second stored
-copy — see `DEVELOPER_GUIDE.md` §6 and `src/glibe/desk_ingest.gleam` `////`.
+through `desk_ingest.feed`, is archived as one `DataBar` into `databar_dict`
+keyed by its own `idx` (owner 2026-11-28; `Dict(Int, DataBar)`, O(log n)), and
+the earlier bar is read by `dict.get(dict, working_databar.idx - 1)`
+(O(log n) by idx, no window walk) — see `DEVELOPER_GUIDE.md` §6 and
+`src/glibe/desk_ingest.gleam` `////`.
 
 An exported file does **not** have to be in time order. Owner, 2026-11-15:
 *"倒序资料肯定不影响消费呀 …… 旧数据放前面？那不是prepend是什么"* —

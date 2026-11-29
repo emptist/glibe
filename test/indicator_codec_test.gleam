@@ -6,8 +6,8 @@ import gleam/string
 import glibe/indicator
 
 pub fn bar_error_text_names_bands_and_idx_test() {
-  let err = indicator.BandOutOfOrder(lower: 2.0, upper: 1.0, idx: 7)
-  let text = indicator.bar_error_text(err)
-  assert text == "bands out of order on bar 7: 2.0 should be at most 1.0"
-  assert string.contains(text, "bar 7")
+  let bar_error = indicator.BandOutOfOrder(lower: 2.0, upper: 1.0, idx: 7)
+  let error_text = indicator.bar_error_text(bar_error)
+  assert error_text == "bands out of order on bar 7: 2.0 should be at most 1.0"
+  assert string.contains(error_text, "bar 7")
 }

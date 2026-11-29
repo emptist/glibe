@@ -1,3 +1,10 @@
+//// <**human: 我在你的 instrument.gleam 发现引用数据源的数据源内部sourcebar
+//// 类型，说明你没有按照设计做。
+//// 按照设计，数据源数据类型是不得进入系统内部的，在数据源模块完成向标准SourceBar
+//// 对应interval变体的转换，进入系统instrument module内部的必须是glibe 标准的
+//// SourceBar变体，你现在的实现是错误的，混乱的，必然导致严重bug的。
+//// 这个问题，你需要单独报告 issue，并且先简单评估一下，到底有多少地方出现这样的错
+//// 误影响哪些地方，是否需要在做下一步类型改换之前完成纠正。**>
 //// One instrument and the timeframes it holds. Implements
 //// `.planning/BRIEF.md`.
 ////
@@ -106,18 +113,25 @@ pub type Instrument {
 // instrument is returned unchanged (no panic, no invented timeframe — R49).
 fn dispatch_compose(
   instrument: Instrument,
-  key: Interval,
-  arriving: ib_sourcebar.IbSourceBar,
+  interval: Interval,
+  arriving_ib_sourcebar: ib_sourcebar.IbSourceBar,
   compose: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
     #(Option(SourceBar), Option(SourceBar)),
 ) -> #(Option(SourceBar), Instrument) {
-  case get_timeframe(instrument, key) {
+  case get_timeframe(instrument, interval) {
     Error(Nil) -> #(None, instrument)
     Ok(timeframe) -> {
-      let #(closed, growing) =
-        compose(timeframe.growing_target_sourcebar, arriving)
-      let updated = Timeframe(..timeframe, growing_target_sourcebar: growing)
-      #(closed, put_timeframe(instrument, key, updated))
+      let #(closed_sourcebar, growing_target_sourcebar) =
+        compose(timeframe.growing_target_sourcebar, arriving_ib_sourcebar)
+      let updated_timeframe =
+        Timeframe(
+          ..timeframe,
+          growing_target_sourcebar: growing_target_sourcebar,
+        )
+      #(
+        closed_sourcebar,
+        put_timeframe(instrument, interval, updated_timeframe),
+      )
     }
   }
 }
@@ -183,7 +197,7 @@ pub fn put_timeframe(
 /// on the bar whose `Timestamp` reaches the UTC grid boundary, and is the ONE
 /// whole standard bar handed to `sourcebar.validate`; `None` on every
 /// other bar. `growing_target_sourcebar` has the three states of
-/// `working_databar` — `None → Some(bar) → None` (R39). The call happens
+/// `working_databar` — `None → Some(growing_target_sourcebar) → None` (R39). The call happens
 /// ONCE per arriving bar: no list, no batch, no saved bars (owner
 /// 2026-11-13). A provider that already serves every interval (Binance) has
 /// no such function here — a one-to-one `kline.to_sourcebar` already gives
@@ -197,7 +211,7 @@ pub fn put_timeframe(
 pub fn compose_ib_realtime_bar(
   instrument: Instrument,
   interval: Interval,
-  arriving: ib_sourcebar.IbSourceBar,
+  arriving_ib_sourcebar: ib_sourcebar.IbSourceBar,
 ) -> #(Option(SourceBar), Instrument) {
   // The nine arms ARE the nine `Interval` constructors: an incomplete
   // `case` is a compile error (R13), so the key and the nine target intervals
@@ -210,63 +224,63 @@ pub fn compose_ib_realtime_bar(
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_one_minute,
       )
     IntervalThreeMinute ->
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_three_minute,
       )
     IntervalFifteenMinute ->
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_fifteen_minute,
       )
     IntervalThirtyMinute ->
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_thirty_minute,
       )
     IntervalOneHour ->
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_one_hour,
       )
     IntervalFourHour ->
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_four_hour,
       )
     IntervalOneDay ->
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_one_day,
       )
     IntervalOneWeek ->
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_one_week,
       )
     IntervalOneMonth ->
       dispatch_compose(
         instrument,
         interval,
-        arriving,
+        arriving_ib_sourcebar,
         ib_sourcebar.five_second_to_one_month,
       )
   }

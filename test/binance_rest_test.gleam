@@ -3,7 +3,7 @@
 ////
 //// The decoder is pinned with a REAL response captured from
 //// `data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=3`
-//// on 2026-11-25 — not a synthetic bar. Every assertion below checks that
+//// on 2026-11-25 — not a synthetic sourcebar. Every assertion below checks that
 //// the exact numbers the exchange sent survive into standard `SourceBar`s.
 
 import gleam/list
@@ -12,28 +12,28 @@ import glibe/api/interval.{IntervalOneMinute}
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
 import glibe/binance/rest
 
-/// A real captured kline window: three one-minute BTCUSDT bars. Field order
+/// A real captured kline window: three one-minute BTCUSDT sourcebars. Field order
 /// is Binance's own (open_time, open, high, low, close, volume, close_time,
 /// quote_asset_volume, number_of_trades, taker_buy_base, taker_buy_quote,
 /// ignore). Copied verbatim from the live response on 2026-11-25.
 const real_payload =
   "[[1795543680000,\"60127.99000000\",\"60152.38000000\",\"60090.92000000\",\"60151.56000000\",\"6.90149000\",1795543739999,\"414869.40223180\",1642,\"3.07468000\",\"184852.55052500\",\"0\"],[1795543740000,\"60151.55000000\",\"60184.12000000\",\"60138.00000000\",\"60138.01000000\",\"7.47379000\",1795543799999,\"449628.77297470\",1902,\"3.08079000\",\"185337.41767210\",\"0\"],[1795543800000,\"60138.01000000\",\"60163.50000000\",\"60120.28000000\",\"60120.29000000\",\"4.41353000\",1795543859999,\"265446.80814490\",754,\"2.12193000\",\"127629.14337440\",\"0\"]]"
 
-/// A real three-bar response decodes to exactly three standard bars.
-pub fn decode_real_payload_yields_three_bars_test() {
-  let assert Ok(bars) =
+/// A real three-sourcebar response decodes to exactly three standard sourcebars.
+pub fn decode_real_payload_yields_three_sourcebars_test() {
+  let assert Ok(sourcebars) =
     rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
-  assert list.length(bars) == 3
+  assert list.length(sourcebars) == 3
   Nil
 }
 
-/// The first real bar's six fields survive exactly, and its epoch-ms opens
+/// The first real sourcebar's six fields survive exactly, and its epoch-ms opens
 /// became the same absolute Timestamp. Volume is truncated to Int.
-pub fn decode_real_bar_preserves_ohlcv_and_timestamp_test() {
-  let assert Ok(bars) =
+pub fn decode_real_sourcebar_preserves_ohlcv_and_timestamp_test() {
+  let assert Ok(sourcebars) =
     rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
-  let assert [first, ..] = bars
-  assert first
+  let assert [sourcebar, ..] = sourcebars
+  assert sourcebar
     == SourceBarOneMinute(
       timestamp: timestamp.from_unix_seconds_and_nanoseconds(1_795_543_680, 0),
       open: 60_127.99,
@@ -45,11 +45,11 @@ pub fn decode_real_bar_preserves_ohlcv_and_timestamp_test() {
   Nil
 }
 
-/// Every decoded bar is of the interval the caller asked for (R23/R37).
-pub fn decode_real_bars_carry_the_requested_interval_test() {
-  let assert Ok(bars) =
+/// Every decoded sourcebar is of the interval the caller asked for (R23/R37).
+pub fn decode_real_sourcebars_carry_the_requested_interval_test() {
+  let assert Ok(sourcebars) =
     rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
-  assert list.all(bars, is_one_minute)
+  assert list.all(sourcebars, is_one_minute)
   Nil
 }
 
@@ -89,30 +89,30 @@ const exchange_now_ms = 1_795_643_702_285
 /// values for it are final.
 const exchange_now_later_ms = 1_795_643_760_000
 
-/// D1: the kline the exchange had NOT closed is REFUSED — two bars come back,
+/// D1: the kline the exchange had NOT closed is REFUSED — two sourcebars come back,
 /// not three. Before the fix the boundary could not know a kline's `close_time`
-/// at all (the decoder read wire fields 0-5 only), so the forming bar was
-/// admitted, the watermark moved past it, and the settled bar the exchange
+/// at all (the decoder read wire fields 0-5 only), so the forming sourcebar was
+/// admitted, the watermark moved past it, and the settled sourcebar the exchange
 /// returned afterwards was rejected as "already seen" — the chart kept a
-/// partial bar for good.
+/// partial sourcebar for good.
 pub fn decode_refuses_a_kline_the_exchange_has_not_closed_test() {
-  let assert Ok(bars) =
+  let assert Ok(sourcebars) =
     rest.decode_klines(forming_payload, IntervalOneMinute, exchange_now_ms)
-  assert list.length(bars) == 2
+  assert list.length(sourcebars) == 2
   Nil
 }
 
 /// The SAME response, read a minute later: the third kline's period has ended
-/// by then, so the exchange's values for it are final and all three bars are
+/// by then, so the exchange's values for it are final and all three sourcebars are
 /// admitted. The refusal above is about the CLOCK, not about the payload.
 pub fn decode_admits_the_same_kline_once_its_period_has_ended_test() {
-  let assert Ok(bars) =
+  let assert Ok(sourcebars) =
     rest.decode_klines(
       forming_payload,
       IntervalOneMinute,
       exchange_now_later_ms,
     )
-  assert list.length(bars) == 3
+  assert list.length(sourcebars) == 3
   Nil
 }
 
@@ -131,8 +131,8 @@ pub fn decode_server_time_refuses_a_bad_body_test() {
   }
 }
 
-fn is_one_minute(bar: SourceBar) -> Bool {
-  case bar {
+fn is_one_minute(sourcebar: SourceBar) -> Bool {
+  case sourcebar {
     SourceBarOneMinute(..) -> True
     _ -> False
   }

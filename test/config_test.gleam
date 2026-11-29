@@ -25,35 +25,44 @@ pub fn all_intervals_round_trip_test() {
 /// default_settings carries the sourced window numbers, not invented ones
 /// (glib config.gleam:218-238).
 pub fn default_settings_window_numbers_test() {
-  let s = config.default_settings()
-  assert s.indicators.sma_tiny_window_size == 7
-  assert s.indicators.sma_small_window_size == 70
-  assert s.indicators.sma_medium_window_size == 140
-  assert s.indicators.sma_large_window_size == 252
-  assert s.indicators.sma_huge_window_size == 504
-  assert s.indicators.kdj_window_size == 7
-  assert s.indicators.kdj_k_period == 3
-  assert s.indicators.kdj_d_period == 2
-  assert s.indicators.kdj_m_period == 10
-  assert s.indicators.bb_multiplier == 1.99
+  let settings = config.default_settings()
+  assert settings.indicators.sma_tiny_window_size == 7
+  assert settings.indicators.sma_small_window_size == 70
+  assert settings.indicators.sma_medium_window_size == 140
+  assert settings.indicators.sma_large_window_size == 252
+  assert settings.indicators.sma_huge_window_size == 504
+  assert settings.indicators.kdj_window_size == 7
+  assert settings.indicators.kdj_k_period == 3
+  assert settings.indicators.kdj_d_period == 2
+  assert settings.indicators.kdj_m_period == 10
+  assert settings.indicators.bb_multiplier == 1.99
   Nil
 }
 
 /// The two per-interval tables cover all nine intervals (glib config.gleam:
 /// 239-275), keyed by glibe's full-name Intervals.
 pub fn default_settings_per_interval_tables_test() {
-  let s = config.default_settings()
-  assert dict.get(s.indicators.sma_for_bbm, interval.IntervalOneDay)
+  let settings = config.default_settings()
+  assert dict.get(settings.indicators.sma_for_bbm, interval.IntervalOneDay)
     == Ok(config.SmaMedium)
-  assert dict.get(s.indicators.sma_for_bbm, interval.IntervalOneWeek)
+  assert dict.get(settings.indicators.sma_for_bbm, interval.IntervalOneWeek)
     == Ok(config.SmaSmall)
-  assert dict.get(s.indicators.sma_for_bbm, interval.IntervalOneMonth)
+  assert dict.get(settings.indicators.sma_for_bbm, interval.IntervalOneMonth)
     == Ok(config.SmaTiny)
-  assert dict.get(s.structures.branch_exit_leaf_size, interval.IntervalOneDay)
+  assert dict.get(
+      settings.structures.branch_exit_leaf_size,
+      interval.IntervalOneDay,
+    )
     == Ok(40)
-  assert dict.get(s.structures.branch_exit_leaf_size, interval.IntervalOneWeek)
+  assert dict.get(
+      settings.structures.branch_exit_leaf_size,
+      interval.IntervalOneWeek,
+    )
     == Ok(8)
-  assert dict.get(s.structures.branch_exit_leaf_size, interval.IntervalOneMonth)
+  assert dict.get(
+      settings.structures.branch_exit_leaf_size,
+      interval.IntervalOneMonth,
+    )
     == Ok(2)
   Nil
 }
@@ -61,24 +70,27 @@ pub fn default_settings_per_interval_tables_test() {
 /// for_interval reads the two tables at the requested key and assembles one
 /// IntervalSettings — the record passed as a PARAMETER to compute_bar.
 pub fn for_interval_reads_tables_at_key_test() {
-  let s = config.default_settings()
-  let assert Ok(day) = config.for_interval(s, interval.IntervalOneDay)
-  assert day.sma_for_bbm == config.SmaMedium
-  assert day.branch_exit_leaf_size == 40
-  assert day.sma_medium_window_size == 140
-  let assert Ok(week) = config.for_interval(s, interval.IntervalOneWeek)
-  assert week.sma_for_bbm == config.SmaSmall
-  assert week.branch_exit_leaf_size == 8
+  let settings = config.default_settings()
+  let assert Ok(one_day_settings) =
+    config.for_interval(settings, interval.IntervalOneDay)
+  assert one_day_settings.sma_for_bbm == config.SmaMedium
+  assert one_day_settings.branch_exit_leaf_size == 40
+  assert one_day_settings.sma_medium_window_size == 140
+  let assert Ok(one_week_settings) =
+    config.for_interval(settings, interval.IntervalOneWeek)
+  assert one_week_settings.sma_for_bbm == config.SmaSmall
+  assert one_week_settings.branch_exit_leaf_size == 8
   Nil
 }
 
 /// for_interval_default is the file-free entry point: same values as reading
 /// default_settings explicitly.
 pub fn for_interval_default_matches_test() {
-  let assert Ok(d) = config.for_interval_default(interval.IntervalOneDay)
-  let assert Ok(e) =
+  let assert Ok(one_day_settings) =
+    config.for_interval_default(interval.IntervalOneDay)
+  let assert Ok(one_week_settings) =
     config.for_interval(config.default_settings(), interval.IntervalOneDay)
-  assert d == e
+  assert one_day_settings == one_week_settings
   Nil
 }
 
@@ -110,13 +122,13 @@ pub fn validate_detects_incomplete_table_test() {
 /// describe_error names the table and the offending intervals — loud and
 /// actionable, never Error(String).
 pub fn describe_error_names_table_test() {
-  let err =
+  let settings_error =
     config.IncompleteTable("structures.branch_exit_leaf_size", [
       interval.IntervalOneWeek,
     ])
-  let msg = config.describe_error(err)
-  assert string.contains(msg, "structures.branch_exit_leaf_size")
-  assert string.contains(msg, "1wk")
+  let error_text = config.describe_error(settings_error)
+  assert string.contains(error_text, "structures.branch_exit_leaf_size")
+  assert string.contains(error_text, "1wk")
   Nil
 }
 

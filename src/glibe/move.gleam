@@ -76,13 +76,13 @@ pub type Move {
 /// The result is a `Move`, whose three fields say what they are; before this
 /// type existed the same three numbers travelled as an unnamed
 /// `#(Float, Float, Float)` and a caller could not read them off a signature.
-pub fn move_between(from_bar: DataBar, to_bar: DataBar) -> Move {
+pub fn move_between(from_databar: DataBar, to_databar: DataBar) -> Move {
   // Frozen glib `branch.gleam:229-236`. R3/R6: the share is on the selected
   // MA, not price; the duration is an idx difference with both ends included,
   // never a walk of any list. The rate is the magnitude per bar, not a verdict.
-  let DataBar(sma_tiny: from_ma, idx: from_idx, ..) = from_bar
-  let DataBar(sma_tiny: to_ma, idx: to_idx, ..) = to_bar
-  let magnitude = { to_ma -. from_ma } /. from_ma
+  let DataBar(sma_tiny: from_sma_tiny, idx: from_idx, ..) = from_databar
+  let DataBar(sma_tiny: to_sma_tiny, idx: to_idx, ..) = to_databar
+  let magnitude = { to_sma_tiny -. from_sma_tiny } /. from_sma_tiny
   let duration = to_idx - from_idx + 1
   let per_bar = magnitude /. int.to_float(duration)
   Move(magnitude:, duration:, per_bar:)

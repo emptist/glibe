@@ -189,18 +189,18 @@ pub fn for_interval(
     interval,
     "structures.branch_exit_leaf_size",
   ))
-  let i = settings.indicators
+  let indicator_settings = settings.indicators
   Ok(IntervalSettings(
-    sma_tiny_window_size: i.sma_tiny_window_size,
-    sma_small_window_size: i.sma_small_window_size,
-    sma_medium_window_size: i.sma_medium_window_size,
-    sma_large_window_size: i.sma_large_window_size,
-    sma_huge_window_size: i.sma_huge_window_size,
-    kdj_window_size: i.kdj_window_size,
-    kdj_k_period: i.kdj_k_period,
-    kdj_d_period: i.kdj_d_period,
-    kdj_m_period: i.kdj_m_period,
-    bb_multiplier: i.bb_multiplier,
+    sma_tiny_window_size: indicator_settings.sma_tiny_window_size,
+    sma_small_window_size: indicator_settings.sma_small_window_size,
+    sma_medium_window_size: indicator_settings.sma_medium_window_size,
+    sma_large_window_size: indicator_settings.sma_large_window_size,
+    sma_huge_window_size: indicator_settings.sma_huge_window_size,
+    kdj_window_size: indicator_settings.kdj_window_size,
+    kdj_k_period: indicator_settings.kdj_k_period,
+    kdj_d_period: indicator_settings.kdj_d_period,
+    kdj_m_period: indicator_settings.kdj_m_period,
+    bb_multiplier: indicator_settings.bb_multiplier,
     sma_for_bbm: sma_for_bbm,
     branch_exit_leaf_size: branch_exit_leaf_size,
   ))
@@ -233,7 +233,7 @@ fn at_interval(
 
 /// The present interval keys in `Interval`'s constructor order, not the dict's hash order.
 fn present(table: Dict(Interval, value)) -> fn(Interval) -> Bool {
-  fn(each) { dict.get(table, each) |> result.is_ok }
+  fn(interval) { dict.get(table, interval) |> result.is_ok }
 }
 
 /// A table over intervals is total or it is wrong — the closed type says which
@@ -256,13 +256,13 @@ fn covers_all(
   table: Dict(Interval, value),
   item: String,
 ) -> Result(Nil, SettingsError) {
-  let missing =
-    list.filter(interval.all(), fn(each) {
-      dict.get(table, each) |> result.is_error
+  let missing_intervals =
+    list.filter(interval.all(), fn(interval) {
+      dict.get(table, interval) |> result.is_error
     })
-  case missing {
+  case missing_intervals {
     [] -> Ok(Nil)
-    _ -> Error(IncompleteTable(item, missing))
+    _ -> Error(IncompleteTable(item, missing_intervals))
   }
 }
 

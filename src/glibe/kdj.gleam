@@ -22,106 +22,133 @@ import glibe/config.{type IntervalSettings}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 
-/// KDJ on the working bar, ported from glib `kdj.gleam:15-72`: RSV from
-/// cached extremes (amortised O(1) rescan only when the leaving bar WAS an
-/// extreme), then K/D/J rolling with one alpha seeded at 50, then M: the O(1)
-/// rolling mean of this bar's freshly computed K over `kdj_m_period`.
+/// KDJ on the working databar, ported from glib `kdj.gleam:15-72`: RSV from
+/// cached extremes (amortised O(1); the window is fetched once only when the
+/// leaving databar WAS an extreme), then K/D/J rolling with one alpha seeded
+/// at 50, then M: the O(1) rolling mean of this bar's freshly computed K over
+/// `kdj_m_period`.
 pub fn kdj_stream(
-  working: DataBar,
-  settled: List(DataBar),
+  working_databar: DataBar,
+  databar_list: List(DataBar),
   settings: IntervalSettings,
 ) -> DataBar {
-  let #(highest, h_idx, lowest, l_idx) =
-    rsv_extrema(working, settled, settings.kdj_window_size)
-  let rsv = case highest -. lowest <=. 0.0001 {
+  let #(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx) =
+    rsv_extrema(working_databar, databar_list, settings.kdj_window_size)
+  let rsv = case kdj_h -. kdj_l <=. 0.0001 {
     True -> 50.0
-    False -> { working.close -. lowest } /. { highest -. lowest } *. 100.0
+    False -> { working_databar.close -. kdj_l } /. { kdj_h -. kdj_l } *. 100.0
   }
   let alpha = 1.0 /. int.to_float(settings.kdj_k_period)
-  let #(prev_k, prev_d) = case list.first(settled) {
-    Ok(b) -> #(b.k, b.d)
+  let #(kdj_k, kdj_d) = case list.first(databar_list) {
+    Ok(databar) -> #(databar.k, databar.d)
     Error(_) -> #(50.0, 50.0)
   }
-  let k = { 1.0 -. alpha } *. prev_k +. alpha *. rsv
-  let d = { 1.0 -. alpha } *. prev_d +. alpha *. k
+  let k = { 1.0 -. alpha } *. kdj_k +. alpha *. rsv
+  let d = { 1.0 -. alpha } *. kdj_d +. alpha *. k
   let j = 3.0 *. k -. 2.0 *. d
   // K/D/J are written BEFORE M, because M reads this bar's freshly computed K
   // (glib kdj.gleam:46-63). M is the rolling mean of K over kdj_m_period, the
   // same O(1) sma_stream recurrence — no array mean, no window walk.
-  let bar =
-    DataBar(..working, k: k, d: d, j: j)
+  let kdj_databar =
+    DataBar(..working_databar, k: k, d: d, j: j)
     |> sma.sma_stream(
-      settled,
+      databar_list,
       settings.kdj_m_period,
-      fn(b) { b.k },
-      fn(b) { b.m },
-      fn(b, v) { DataBar(..b, m: v) },
+      fn(databar) { databar.k },
+      fn(databar) { databar.m },
+      fn(databar, mean_value) { DataBar(..databar, m: mean_value) },
     )
   DataBar(
-    ..bar,
-    kdj_h: highest,
-    kdj_h_idx: h_idx,
-    kdj_l: lowest,
-    kdj_l_idx: l_idx,
+    ..kdj_databar,
+    kdj_h: kdj_h,
+    kdj_h_idx: kdj_h_idx,
+    kdj_l: kdj_l,
+    kdj_l_idx: kdj_l_idx,
   )
 }
 
-/// The cached highest-high / lowest-low of the window ending at `working` and
-/// the idx of each (glib `kdj.gleam:79-114`). If the bar leaving the window is
-/// not a cached extreme, only the new bar is folded in; otherwise one rescan.
+/// The cached highest-high / lowest-low of the window ending at
+/// `working_databar` and the idx of each (glib `kdj.gleam:79-114`). If the bar
+/// leaving the window is not a cached extreme, only the new databar is folded
+/// in; if it is, the window is fetched once with `batch_window`.
 fn rsv_extrema(
-  working: DataBar,
-  settled: List(DataBar),
-  w: Int,
+  working_databar: DataBar,
+  databar_list: List(DataBar),
+  kdj_window_size: Int,
 ) -> #(Float, Int, Float, Int) {
-  let #(prev_h, prev_h_idx, prev_l, prev_l_idx) = case list.first(settled) {
-    Ok(b) -> #(b.kdj_h, b.kdj_h_idx, b.kdj_l, b.kdj_l_idx)
-    Error(_) -> #(working.high, working.idx, working.low, working.idx)
+  let #(cached_kdj_h, cached_kdj_h_idx, cached_kdj_l, cached_kdj_l_idx) = case
+    list.first(databar_list)
+  {
+    Ok(databar) -> #(
+      databar.kdj_h,
+      databar.kdj_h_idx,
+      databar.kdj_l,
+      databar.kdj_l_idx,
+    )
+    Error(_) -> #(
+      working_databar.high,
+      working_databar.idx,
+      working_databar.low,
+      working_databar.idx,
+    )
   }
-  let leaving_idx = working.idx - w
-  case leaving_idx == prev_h_idx || leaving_idx == prev_l_idx {
-    True -> rescan_window(working, settled, w)
+  let leaving_databar_idx = working_databar.idx - kdj_window_size
+  case
+    leaving_databar_idx == cached_kdj_h_idx
+    || leaving_databar_idx == cached_kdj_l_idx
+  {
+    True -> batch_window(working_databar, databar_list, kdj_window_size)
     False -> {
-      let h_idx = case working.high >. prev_h {
-        True -> working.idx
-        False -> prev_h_idx
+      let kdj_h_idx = case working_databar.high >. cached_kdj_h {
+        True -> working_databar.idx
+        False -> cached_kdj_h_idx
       }
-      let l_idx = case working.low <. prev_l {
-        True -> working.idx
-        False -> prev_l_idx
+      let kdj_l_idx = case working_databar.low <. cached_kdj_l {
+        True -> working_databar.idx
+        False -> cached_kdj_l_idx
       }
       #(
-        float.max(prev_h, working.high),
-        h_idx,
-        float.min(prev_l, working.low),
-        l_idx,
+        float.max(cached_kdj_h, working_databar.high),
+        kdj_h_idx,
+        float.min(cached_kdj_l, working_databar.low),
+        kdj_l_idx,
       )
     }
   }
 }
 
-/// The rare path: rescan the bar in hand plus the `w - 1` settled bars before
-/// it (glib `kdj.gleam:119-139`, `batch_window`). O(w) only when an extreme
-/// left the window; this is the amortised-rescan path, NOT the banned per-bar
-/// full-window recompute.
-fn rescan_window(
-  working: DataBar,
-  settled: List(DataBar),
-  w: Int,
+/// The window's extrema: the databar in hand plus the `kdj_window_size - 1`
+/// settled databars before it (glib `kdj.gleam:119-139`, `batch_window`).
+/// O(kdj_window_size) only when a cached extreme left the window; this is the
+/// amortised path, NOT a per-databar full-window recompute.
+fn batch_window(
+  working_databar: DataBar,
+  databar_list: List(DataBar),
+  kdj_window_size: Int,
 ) -> #(Float, Int, Float, Int) {
-  list.take(settled, w - 1)
+  list.take(databar_list, kdj_window_size - 1)
   |> list.fold(
-    #(working.high, working.idx, working.low, working.idx),
-    fn(acc, b) {
-      let h_idx = case b.high >. acc.0 {
-        True -> b.idx
-        False -> acc.1
+    #(
+      working_databar.high,
+      working_databar.idx,
+      working_databar.low,
+      working_databar.idx,
+    ),
+    fn(extrema, databar) {
+      let kdj_h_idx = case databar.high >. extrema.0 {
+        True -> databar.idx
+        False -> extrema.1
       }
-      let l_idx = case b.low <. acc.2 {
-        True -> b.idx
-        False -> acc.3
+      let kdj_l_idx = case databar.low <. extrema.2 {
+        True -> databar.idx
+        False -> extrema.3
       }
-      #(float.max(acc.0, b.high), h_idx, float.min(acc.2, b.low), l_idx)
+      #(
+        float.max(extrema.0, databar.high),
+        kdj_h_idx,
+        float.min(extrema.2, databar.low),
+        kdj_l_idx,
+      )
     },
   )
 }

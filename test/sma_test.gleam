@@ -2,10 +2,10 @@
 //// field. Implements `.planning/phases/02-domain-stream/02-02-PLAN.md` Task 3.
 ////
 //// These pin the observable promises of the three accessors:
-////   - `sma_of` reads the NAMED series off a bar — all five windows, each from
+////   - `sma_of` reads the NAMED series off a databar — all five windows, each from
 ////     its own field, so a caller can ask for `SmaSmall` and get `sma_small`
 ////     (never a fallback to another series).
-////   - `set_sma_of` writes the NAMED series onto a bar and returns the copy,
+////   - `set_sma_of` writes the NAMED series onto a databar and returns the copy,
 ////     touching no other field.
 ////   - `size_of` reads the NAMED series' window in bars.
 ////
@@ -29,9 +29,9 @@ import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 import glibe/trading/signal
 
-/// A bar with distinct values in all five SMA fields, so an assertion can
+/// A databar with distinct values in all five SMA fields, so an assertion can
 /// tell WHICH series was read. Only the five SMA fields matter here.
-fn bar_with_series(
+fn databar_with_sma_series(
   tiny: Float,
   small: Float,
   medium: Float,
@@ -78,25 +78,25 @@ fn bar_with_series(
 /// `sma_of` reads the NAMED series — five distinct values, five distinct
 /// answers. A series that fell back to another one could not pass this.
 pub fn sma_of_reads_the_named_series_test() {
-  let bar = bar_with_series(1.0, 2.0, 3.0, 4.0, 5.0)
-  assert sma.sma_of(bar, SmaTiny) == 1.0
-  assert sma.sma_of(bar, SmaSmall) == 2.0
-  assert sma.sma_of(bar, SmaMedium) == 3.0
-  assert sma.sma_of(bar, SmaLarge) == 4.0
-  assert sma.sma_of(bar, SmaHuge) == 5.0
+  let databar = databar_with_sma_series(1.0, 2.0, 3.0, 4.0, 5.0)
+  assert sma.sma_of(databar, SmaTiny) == 1.0
+  assert sma.sma_of(databar, SmaSmall) == 2.0
+  assert sma.sma_of(databar, SmaMedium) == 3.0
+  assert sma.sma_of(databar, SmaLarge) == 4.0
+  assert sma.sma_of(databar, SmaHuge) == 5.0
   Nil
 }
 
 /// `set_sma_of` writes the NAMED series and touches nothing else: the other
 /// four series keep their values.
 pub fn set_sma_of_writes_the_named_series_test() {
-  let bar = bar_with_series(1.0, 2.0, 3.0, 4.0, 5.0)
-  let written = sma.set_sma_of(bar, SmaLarge, 40.0)
-  assert written.sma_large == 40.0
-  assert written.sma_tiny == 1.0
-  assert written.sma_small == 2.0
-  assert written.sma_medium == 3.0
-  assert written.sma_huge == 5.0
+  let databar = databar_with_sma_series(1.0, 2.0, 3.0, 4.0, 5.0)
+  let written_databar = sma.set_sma_of(databar, SmaLarge, 40.0)
+  assert written_databar.sma_large == 40.0
+  assert written_databar.sma_tiny == 1.0
+  assert written_databar.sma_small == 2.0
+  assert written_databar.sma_medium == 3.0
+  assert written_databar.sma_huge == 5.0
   Nil
 }
 
@@ -113,30 +113,40 @@ pub fn size_of_reads_the_named_window_test() {
 
 /// The write and the read are the same fact: what `set_sma_of` wrote is what
 /// `sma_of` reads back, for EVERY series — so no writer and no reader can
-/// disagree about which field a name means.
+/// disagree about which field a sma_series means.
 pub fn write_then_read_agrees_for_every_series_test() {
-  let bar = bar_with_series(0.0, 0.0, 0.0, 0.0, 0.0)
-  let names: List(SmaSeries) = [SmaTiny, SmaSmall, SmaMedium, SmaLarge, SmaHuge]
-  let values = [10.0, 20.0, 30.0, 40.0, 50.0]
-  let written = write_each(bar, names, values)
-  assert sma.sma_of(written, SmaTiny) == 10.0
-  assert sma.sma_of(written, SmaSmall) == 20.0
-  assert sma.sma_of(written, SmaMedium) == 30.0
-  assert sma.sma_of(written, SmaLarge) == 40.0
-  assert sma.sma_of(written, SmaHuge) == 50.0
+  let databar = databar_with_sma_series(0.0, 0.0, 0.0, 0.0, 0.0)
+  let sma_series: List(SmaSeries) = [
+    SmaTiny,
+    SmaSmall,
+    SmaMedium,
+    SmaLarge,
+    SmaHuge,
+  ]
+  let sma_values = [10.0, 20.0, 30.0, 40.0, 50.0]
+  let written_databar = write_each(databar, sma_series, sma_values)
+  assert sma.sma_of(written_databar, SmaTiny) == 10.0
+  assert sma.sma_of(written_databar, SmaSmall) == 20.0
+  assert sma.sma_of(written_databar, SmaMedium) == 30.0
+  assert sma.sma_of(written_databar, SmaLarge) == 40.0
+  assert sma.sma_of(written_databar, SmaHuge) == 50.0
   Nil
 }
 
-/// Write each series in turn, pairing each name with its value.
+/// Write each series in turn, pairing each sma_series with its sma_value.
 fn write_each(
-  bar: DataBar,
-  names: List(SmaSeries),
-  values: List(Float),
+  databar: DataBar,
+  sma_series: List(SmaSeries),
+  sma_values: List(Float),
 ) -> DataBar {
-  case names, values {
-    [name, ..rest_names], [value, ..rest_values] ->
-      write_each(sma.set_sma_of(bar, name, value), rest_names, rest_values)
-    _, _ -> bar
+  case sma_series, sma_values {
+    [sma_series, ..rest_sma_series], [sma_value, ..rest_sma_values] ->
+      write_each(
+        sma.set_sma_of(databar, sma_series, sma_value),
+        rest_sma_series,
+        rest_sma_values,
+      )
+    _, _ -> databar
   }
 }
 

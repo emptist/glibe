@@ -20,7 +20,7 @@
 //// The pipeline shape is unchanged: `timeframe.databar_processing` keeps a
 //// step of `fn(Timeframe, ...extra) -> Timeframe` (R40 / R40-A / R41, owner
 //// 逐字 2026-11-12), and that step is the THIN ADAPTER here — it takes the
-//// working bar and the settled list out of the record, calls
+//// `working_databar` and the settled databars out of the record, calls
 //// `indicator.compute_bar`, and writes the result back. glib does exactly
 //// this (`glib/timeframe.gleam:369-379`).
 ////
@@ -56,8 +56,8 @@ import glibe/sma
 ///   5. KDJ — cached-extreme RSV, K/D/J and M.
 ///
 /// Every recurrence is O(1): add-arriving/subtract-leaving (SMA, M), a Welford
-/// M2 state (σ), cached-extreme amortised rescan (KDJ). No `Σx²−(Σx)²/n`, no
-/// per-bar window walk.
+/// M2 state (σ), cached-extreme amortised extrema from the window (KDJ).
+/// No `Σx²−(Σx)²/n`, no per-databar window walk.
 pub fn compute_bar(
   databar: DataBar,
   databar_list: List(DataBar),
@@ -65,27 +65,32 @@ pub fn compute_bar(
 ) -> DataBar {
   // 1. All five SMA series — each an O(1) add-arriving / subtract-leaving
   //    recurrence carried on its own field (glib indicator.gleam:40-44).
-  let working = sma.sma_series(databar, databar_list, settings, SmaTiny)
-  let working = sma.sma_series(working, databar_list, settings, SmaSmall)
-  let working = sma.sma_series(working, databar_list, settings, SmaMedium)
-  let working = sma.sma_series(working, databar_list, settings, SmaLarge)
-  let working = sma.sma_series(working, databar_list, settings, SmaHuge)
+  let working_databar = sma.sma_series(databar, databar_list, settings, SmaTiny)
+  let working_databar =
+    sma.sma_series(working_databar, databar_list, settings, SmaSmall)
+  let working_databar =
+    sma.sma_series(working_databar, databar_list, settings, SmaMedium)
+  let working_databar =
+    sma.sma_series(working_databar, databar_list, settings, SmaLarge)
+  let working_databar =
+    sma.sma_series(working_databar, databar_list, settings, SmaHuge)
   // 2. bb_m is the SELECTED centre, never recomputed (glib
   //    indicator.gleam:45). σ spans that centre's own window (glib
   //    bollinger.gleam:165): week/month select small/tiny, now possible
   //    because the bar carries all five series.
-  let bb_m = sma.sma_of(working, settings.sma_for_bbm)
+  let bb_m = sma.sma_of(working_databar, settings.sma_for_bbm)
   let #(sigma, sigma_state) =
     bollinger.sigma_stream(
-      working,
+      working_databar,
       databar_list,
       sma.size_of(settings, settings.sma_for_bbm),
     )
   // 3. All seven Bollinger lines, lower edge floored then interpolated.
   let lines = bollinger.band(bb_m, sigma, settings.bb_multiplier)
-  let working = bollinger.write_band(working, lines, sigma_state)
+  let working_databar =
+    bollinger.write_band(working_databar, lines, sigma_state)
   // 4. KDJ — cached-extreme RSV, K/D/J and the O(1) rolling mean M.
-  kdj.kdj_stream(working, databar_list, settings)
+  kdj.kdj_stream(working_databar, databar_list, settings)
 }
 
 /// Why `single_bar_test` refused a bar — glib `indicator.gleam:80-82`. Names
@@ -101,17 +106,17 @@ pub type BarError {
 /// breaks one of the six adjacent pairs; so does a NaN (every comparison
 /// against NaN is false). Returns the first broken pair instead of crashing,
 /// so one bad bar cannot abort a whole run.
-pub fn single_bar_test(bar: DataBar) -> Result(Nil, BarError) {
+pub fn single_bar_test(databar: DataBar) -> Result(Nil, BarError) {
   let pairs = [
-    #(bar.bb_l3, bar.bb_l2),
-    #(bar.bb_l2, bar.bb_l1),
-    #(bar.bb_l1, bar.bb_m),
-    #(bar.bb_m, bar.bb_u1),
-    #(bar.bb_u1, bar.bb_u2),
-    #(bar.bb_u2, bar.bb_u3),
+    #(databar.bb_l3, databar.bb_l2),
+    #(databar.bb_l2, databar.bb_l1),
+    #(databar.bb_l1, databar.bb_m),
+    #(databar.bb_m, databar.bb_u1),
+    #(databar.bb_u1, databar.bb_u2),
+    #(databar.bb_u2, databar.bb_u3),
   ]
   case list.find(pairs, fn(pair) { !ordered(pair.0, pair.1) }) {
-    Ok(pair) -> Error(BandOutOfOrder(pair.0, pair.1, bar.idx))
+    Ok(pair) -> Error(BandOutOfOrder(pair.0, pair.1, databar.idx))
     Error(_) -> Ok(Nil)
   }
 }
