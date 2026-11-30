@@ -185,3 +185,51 @@ fn unique_bar_sizes(
     }
   })
 }
+
+/// IB realtime subscription options are the provider's OWN facts, defined in
+/// IB's module (owner 2026-11-30: push type / interval differ per source and
+/// must be accurately defined, else "瞎编, 以后出bug都不知道怎么出现的").
+/// OFFICIAL `reqRealTimeBars` / `realtime_bars.html`: whatToShow has exactly
+/// TRADES / MIDPOINT / BID / ASK; volume/VWAP/trade count require TRADES.
+pub fn ib_realtime_what_to_show_is_closed_test() {
+  let all = [
+    ib_sourcebar.IbRealtimeWhatToShowTrades,
+    ib_sourcebar.IbRealtimeWhatToShowMidpoint,
+    ib_sourcebar.IbRealtimeWhatToShowBid,
+    ib_sourcebar.IbRealtimeWhatToShowAsk,
+  ]
+  assert list.length(all) == 4
+  Nil
+}
+
+/// Each whatToShow variant has ONE official wire spelling — adapter data held
+/// in IB's module, never a caller-supplied string (R21 / R28).
+pub fn ib_realtime_what_to_show_wire_test() {
+  assert ib_sourcebar.ib_realtime_what_to_show_wire(
+      ib_sourcebar.IbRealtimeWhatToShowTrades,
+    )
+    == "TRADES"
+  assert ib_sourcebar.ib_realtime_what_to_show_wire(
+      ib_sourcebar.IbRealtimeWhatToShowMidpoint,
+    )
+    == "MIDPOINT"
+  assert ib_sourcebar.ib_realtime_what_to_show_wire(
+      ib_sourcebar.IbRealtimeWhatToShowBid,
+    )
+    == "BID"
+  assert ib_sourcebar.ib_realtime_what_to_show_wire(
+      ib_sourcebar.IbRealtimeWhatToShowAsk,
+    )
+    == "ASK"
+  Nil
+}
+
+/// Realtime bar interval and pacing are IB facts, not settings: only five
+/// seconds (EClient: "Currently, only 5 seconds bars are provided"), and no
+/// more than 60 NEW realtime-bar requests in 10 minutes (600 seconds).
+pub fn ib_realtime_bar_facts_test() {
+  assert ib_sourcebar.ib_realtime_bar_seconds == 5
+  assert ib_sourcebar.ib_realtime_max_new_subscriptions == 60
+  assert ib_sourcebar.ib_realtime_pacing_window_seconds == 600
+  Nil
+}

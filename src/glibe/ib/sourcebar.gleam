@@ -110,10 +110,15 @@
 //// - IMPLEMENTED: the 21 official `IbSourceBar` variants; `to_sourcebar`
 ////   (transform) for all 21; the nine five-second→IB-grade `compose` bodies;
 ////   the official DOWNLOAD LIMITS as code values (`ib_download_limits` below),
-////   so the limits are DEFINED in this module, not merely described in prose.
+////   so the limits are DEFINED in this module, not merely described in prose;
+////   and the official REALTIME SUBSCRIPTION parameters (`IbRealtimeWhatToShow`
+////   four values + their wire spellings, the five-second interval, and the
+////   60-per-600s pacing), so the push type / interval are DEFINED here and a
+////   caller never guesses them (owner 2026-11-30, phase 13).
 //// - NOT IMPLEMENTED (skeleton only): the real historical-data download
-////   (`reqHistoricalData` / wire subscription), the barSize→wire spelling, and
-////   the pacing/request throttling. These are left as EMPTY-BODY skeletons ON
+////   (`reqHistoricalData` / wire subscription), the barSize→wire spelling, the
+////   pacing/request throttling, and the real `reqRealTimeBars` socket wiring
+////   (`subscribe_realtime_bars`). These are left as EMPTY-BODY skeletons ON
 ////   PURPOSE. Owner 2026-11-30, verbatim: *"要保留warnings，但是他不会影响你
 ////   编译运行的，如果用 warnings-as-error 才会不能编译，两者是有区别的。也就是说
 ////   当你想要知道哪些地方要改要补充的时候，你可以用那个wae开关，否则你可以不用。
@@ -797,5 +802,62 @@ pub fn fetch_historical_bars(
 pub fn request_bar_size_wire(
   bar_size: IbBarSize,
 ) -> Result(String, IbNotImplemented) {
+  todo
+}
+
+/// What IB's `reqRealTimeBars` subscription returns. OFFICIAL
+/// (`interactivebrokers.github.io/tws-api/realtime_bars.html`, surveyed
+/// 2026-11-30): `whatToShow` — "the nature of the data being retrieved" — has
+/// exactly four values: TRADES / MIDPOINT / BID / ASK; and "To receive volume,
+/// VWAP, or trade count data, it is necessary to specify whatToShow as TRADES".
+/// A CLOSED set (R13): one constructor per official value, full `IbRealtime`
+/// prefix (R21); the wire spelling lives ONLY in `ib_realtime_what_to_show_wire`
+/// below, never as a constructor. Defined HERE — the push type is IB's boundary
+/// fact, not a caller string and not a system setting.
+pub type IbRealtimeWhatToShow {
+  IbRealtimeWhatToShowTrades
+  IbRealtimeWhatToShowMidpoint
+  IbRealtimeWhatToShowBid
+  IbRealtimeWhatToShowAsk
+}
+
+/// THE IB wire spelling for a `whatToShow` value, as the official request
+/// writes it. Adapter data (R21), a pure exhaustive mapping (R13).
+pub fn ib_realtime_what_to_show_wire(
+  what_to_show: IbRealtimeWhatToShow,
+) -> String {
+  case what_to_show {
+    IbRealtimeWhatToShowTrades -> "TRADES"
+    IbRealtimeWhatToShowMidpoint -> "MIDPOINT"
+    IbRealtimeWhatToShowBid -> "BID"
+    IbRealtimeWhatToShowAsk -> "ASK"
+  }
+}
+
+/// The realtime bar interval. OFFICIAL (realtime_bars.html): the subscription
+/// "will return a single bar in real time every five seconds", "reqRealTimeBars
+/// can only be used with a bar size of 5 seconds", and EClient: "Currently,
+/// only 5 seconds bars are provided" (the `barSize` argument is "currently
+/// being ignored"). Five is an IB fact, defined here, never a setting.
+pub const ib_realtime_bar_seconds = 5
+
+/// The maximum number of NEW realtime-bar subscriptions in one pacing window.
+/// OFFICIAL: "no more than 60 *new* requests for real time bars can be made in
+/// 10 minutes" (realtime_bars.html).
+pub const ib_realtime_max_new_subscriptions = 60
+
+/// That pacing window, in seconds (official "10 minutes").
+pub const ib_realtime_pacing_window_seconds = 600
+
+/// SKELETON for the real `reqRealTimeBars` socket subscription — NOT IMPLEMENTED
+/// (T1 transport, owner 2026-11-30: IB may stay incomplete behind Binance). The
+/// whatToShow type, five-second interval and pacing are ALREADY defined above;
+/// only the EClient socket wiring is left. Named parameters and a `todo` body
+/// keep the `Unimplemented function` + unused-argument warnings as the visible
+/// gap signal. Nothing outside `test/` calls this, so the system runs on Binance.
+pub fn subscribe_realtime_bars(
+  what_to_show: IbRealtimeWhatToShow,
+  use_rth: Bool,
+) -> Result(List(IbSourceBar), IbNotImplemented) {
   todo
 }

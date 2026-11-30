@@ -93,6 +93,15 @@
 ////
 //// R19 status (2026-11-14): the one body of this module, `to_sourcebar`,
 //// is filled and pinned by a test. No `todo` remains here.
+////
+//// TWO NATIVE SHAPES, NOT ONE (owner 2026-11-30, phase 13): the REST array-of-
+//// arrays is decoded in `binance/rest.gleam` into `KlineWire`; the WS kline
+//// payload (`<symbol>@kline_<interval>`, official spot WS page surveyed
+//// 2026-11-30) is `BinanceRealtimeKline` below. Its `k.x` flag — "这根K线是否
+//// 完结" — is carried as `is_closed` and mapped by
+//// `realtime_kline_to_sourcebar` to the standard `closed: Some(bool)`. The two
+//// shapes share the ONE standard `SourceBar` exit and are never folded
+//// together (R28); both conversions stay in this provider's module (R50).
 
 import gleam/float
 import gleam/option.{Some}
@@ -344,6 +353,212 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         close:,
         volume:,
         closed: Some(True),
+      )
+  })
+}
+
+/// A Binance spot WebSocket kline — the WS-facing shape, DISTINCT from the REST
+/// `BinanceKline` above. OFFICIAL (spot WebSocket market-data page, surveyed
+/// 2026-11-30): the `<symbol>@kline_<interval>` payload carries `k.o/k.h/k.l/
+/// k.c/k.v` and `k.x`, where "x = 这根K线是否完结(是否已经开始下一根K线)".
+/// That `x` flag is carried as `is_closed`. Nine variants, one per interval the
+/// system serves, all with the SAME seven fields so a reader writes
+/// `kline.is_closed` without matching (R21: full names, type prefix). This is a
+/// Binance boundary fact defined in the Binance module; the wire spelling
+/// (`@kline_1m`, `k.x`) stays in the adapter, never a constructor.
+pub type BinanceRealtimeKline {
+  BinanceRealtimeKlineOneMinute(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+  BinanceRealtimeKlineThreeMinute(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+  BinanceRealtimeKlineFifteenMinute(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+  BinanceRealtimeKlineThirtyMinute(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+  BinanceRealtimeKlineOneHour(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+  BinanceRealtimeKlineFourHour(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+  BinanceRealtimeKlineOneDay(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+  BinanceRealtimeKlineOneWeek(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+  BinanceRealtimeKlineOneMonth(
+    open_time: Timestamp,
+    open: Float,
+    high: Float,
+    low: Float,
+    close: Float,
+    volume: Float,
+    is_closed: Bool,
+  )
+}
+
+/// Transform (R28): ONE WS kline → the matching standard `SourceBar`, in the
+/// Binance module, the ONLY exit to the standard layer. The interval is read
+/// from the variant (R23/R37), never a caller parameter that could disagree.
+/// `closed: Some(is_closed)` carries Binance's OWN `k.x` flag faithfully — a
+/// forming kline stays `Some(False)`; whether to DROP a forming kline is the
+/// live feed's job (frozen glib `trading/live.gleam`: *"the provider drops every
+/// kline the exchange has not closed"*), not this transform's. No local clock
+/// is consulted (R30). Names all nine variants, so a tenth is a compile error
+/// (R13). `float.truncate` puts the volume conversion at this exit only (R28).
+pub fn realtime_kline_to_sourcebar(
+  kline: BinanceRealtimeKline,
+) -> Result(SourceBar, Nil) {
+  let open_time = kline.open_time
+  let open = kline.open
+  let high = kline.high
+  let low = kline.low
+  let close = kline.close
+  let volume = float.truncate(kline.volume)
+  let is_closed = kline.is_closed
+  Ok(case kline {
+    BinanceRealtimeKlineOneMinute(..) ->
+      SourceBarOneMinute(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
+      )
+    BinanceRealtimeKlineThreeMinute(..) ->
+      SourceBarThreeMinute(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
+      )
+    BinanceRealtimeKlineFifteenMinute(..) ->
+      SourceBarFifteenMinute(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
+      )
+    BinanceRealtimeKlineThirtyMinute(..) ->
+      SourceBarThirtyMinute(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
+      )
+    BinanceRealtimeKlineOneHour(..) ->
+      SourceBarOneHour(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
+      )
+    BinanceRealtimeKlineFourHour(..) ->
+      SourceBarFourHour(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
+      )
+    BinanceRealtimeKlineOneDay(..) ->
+      SourceBarOneDay(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
+      )
+    BinanceRealtimeKlineOneWeek(..) ->
+      SourceBarOneWeek(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
+      )
+    BinanceRealtimeKlineOneMonth(..) ->
+      SourceBarOneMonth(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(is_closed),
       )
   })
 }
