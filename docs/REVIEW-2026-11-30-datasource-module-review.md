@@ -144,3 +144,110 @@
 - 不改 `instrument`/`timeframe` 的边界（上一轮已纠正）。
 - 不把会漂移的限频数字硬编码成真理。
 
+
+---
+
+## 7. 主动推演——数据源模块的通用任务全集（owner 2026-11-30 23:59 指令）
+
+> owner: *"以上我仅仅是举例，说了例如下载历史数据。但是你不能只管我提到的事情，
+> 其他的完全不去动脑子。再如，实时数据的获取方式，各自不同，如果是推送，推送间隔，
+> 推送的类型，也会各式各样，这些都应该在各自模块中有准确定义，否则就只能瞎编，
+> 以后出现bug都不知道怎么出现的。这些是你在逻辑推演中必然会发现的，不要等我一个
+> 一个指出来。"*
+>
+> 所以本节不再只回答"下载历史数据"这一个被点名的例子，而是把**凡属"通用任务、
+> 各数据源独自完成、参数定义域不溢出"**的职责逐项推演出来，逐项核对两家现状。
+> 事实标 `file:line`；官文第 7.3 节本次新查。
+
+### 7.1 通用任务全集（从职责推演，不从文件名推断）
+
+一个数据源适配器要做的事，从"把外部数据接成内部标准 bar"这条职责拆开，穷举如下。
+判据统一：owner 的原则——**这件事是否是通用任务、是否由各数据源独自完成、
+其参数/类型是否属于该数据源的定义域**。是 → 必须在各自模块准确定义，定义域不溢出。
+
+| # | 通用任务 | 为什么各数据源必须各自定义（定义域） |
+|---|---|---|
+| T1 | **数据获取方式**（拉取 REST / 推送 WS / socket 订阅） | 传输机制是 provider 自己的选择，不是内部域的知识 |
+| T2 | **历史数据下载**（周期全集、每次数量上限、分页/拆分） | 上一轮已点名；barSize / limit 是 provider 自己的词汇与上限 |
+| T3 | **实时数据获取**（推送间隔、推送类型、订阅选项） | owner 本轮点名：各家推送间隔、类型"各式各样"，不定义只能瞎编 |
+| T4 | **原生数据形状**（wire / callback 字段） | R28：各家原生形状不同，保留原生态、各自标准化 |
+| T5 | **标准化转化**（原生 → 标准 SourceBar） | R28：转化在数据源模块，只有标准 bar 进内部 |
+| T6 | **周期合成**（只有细粒度时合成为大周期） | R50：合成在拥有该原生类型的模块，产出仍是该模块的类型 |
+| T7 | **closed 判定依据**（哪根 bar 已走完） | provider 事实（close_time / x 标志 / 无字段），不可用本地时钟推断 |
+| T8 | **时钟基准**（用谁的时间判断走完） | 交易所时钟 vs 本地时钟是 provider 事实，R30 输出投影不进模型 |
+| T9 | **限流 / 错误词汇**（pacing、权重、429/418） | 各家限流语义不同，错误须在各自模块成为类型化值 |
+| T10 | **连接 / 会话参数**（host、订阅上限、保活、重连） | provider 的边界事实，不属于系统配置 |
+
+### 7.2 逐项核对现状（T1–T10）
+
+| # | Binance 现状 | IB 现状 | 判断 |
+|---|---|---|---|
+| T1 | 拉取 REST 已实现（`fetch_klines`）；推送 WS **无任何类型/间隔/类型定义** | socket 订阅**无定义**；只有 `reqRealTimeBars` 的 5 秒事实写在注释 `ib/sourcebar.gleam:6-9` | 获取方式两家的推送侧都没进代码 |
+| T2 | `KlineLimit` 受限类型 + 500/1000 常量（`rest.gleam:132-164`），✓已落地 | `IbBarSize`21 + `IbDownloadLimit` 总表（`ib/sourcebar.gleam:692-786`），✓已落地；真实下载是骨架 | 上一轮已补 |
+| T3 | **推送间隔 / 推送类型零定义**：`binance/kline.gleam` 只有 REST 的 12 字段 `BinanceKline`，`@kline`/`@trade`/`@aggTrade` 等 stream 类型、`x` 完结标志、1000ms/100ms 间隔均未定义 | **实时选项零定义**：`whatToShow`(TRADES/MIDPOINT/BID/ASK)、`useRTH`、5 秒间隔、60/600s pacing 都只在官文，代码里没有类型 | **本轮缺口核心** |
+| T4 | REST `KlineWire`（`rest.gleam`）+ 9 变体 `BinanceKline`（`kline.gleam:108-235`）✓ | 21 变体 `IbSourceBar` ✓ | ✓ 已做对 |
+| T5 | `binance/kline.to_sourcebar` ✓ | `ib/sourcebar.to_sourcebar` ✓ | ✓ 已做对 |
+| T6 | 不需要（Binance 直接供全部 interval，`kline.gleam:56-68`）✓ | 九个 `five_second_to_*` 产 IB 变体 ✓ | ✓ 已做对 |
+| T7 | REST 用 `close_time` 判走完（`rest.gleam:31-45`、`:151`）；WS 的 `x` 标志**未定义** | 官文确认 8 字段无 closed，`to_sourcebar` 填 `None` ✓ | REST ✓；WS `x` 缺 |
+| T8 | `server_time()` 用交易所时钟（`rest.gleam:399`）✓ | bar 自带 time，`realtimeBar` 回调带时间戳；无需独立时钟 | ✓ 已做对 |
+| T9 | 429/418 独立错误 + 权重文档（`rest.gleam:103-131`、`:56-75`）✓ | pacing 事实只在注释（`ib/sourcebar.gleam:55-59`），无代码载体 | REST ✓；IB 限流未进代码 |
+| T10 | host 常量 ✓（`rest.gleam:98`）；WS 连接参数（24h 有效期、20s PING、1min PONG、每秒 5 消息、组合流上限）**未定义** | socket 连接参数无定义 | WS/IB 缺 |
+
+**推演结论**：被点名的 T2 已落地；T1/T3/T7/T9/T10 的**实时/推送侧**是真正的空白——
+"下载"做完不等于"数据源模块做完整"。这正是 owner 说的"logic 推演必然发现"。
+
+### 7.3 实时获取官文（本次新查，逐字）
+
+**Binance 现货 WebSocket 行情**（`developers.binance.com` › 现货 WebSocket 行情接口 / K线）：
+- base url `wss://stream.binance.com:9443` 或 `wss://stream.binance.com:443`；只读行情 `wss://data-stream.binance.vision`；"每个到 stream.binance.com 的链接有效期不超过24小时"；"WebSocket 服务器每20秒发送 PING";"如果没有在一分钟之内收到PONG 消息应答，连接会被断开";"WebSocket服务器每秒最多接受5个消息";组合流 `/stream?streams=`，payload 封装 `{"stream":"","data":}`;"stream名称中所有交易对均为小写"。
+- K线流 `<symbol>@kline_<interval>` **"推送间隔1000毫秒(如有刷新)"** / "更新速度 1000ms"；payload `k.x` = "这根K线是否完结(是否已经开始下一根K线)"（bool）——这是 closed 的真实字段。
+- 推送类型（现货，各自更新速度）：`@kline_`（1000ms）、`@aggTrade`（100ms，"同一价格、同一方向、同一时间(100ms计算)的trade会被聚合"）、`@trade`（逐笔）、`@miniTicker`（1000ms）、`@ticker`、`@bookTicker`、`@depth`。
+- interval 合法值：`1s,1m,3m,5m,15m,30m,1h,2h,4h,6h,8h,12h,1d,3d,1w,1M`（WS kline 页，"最短为分钟线，最长为月线"——注意 1s 在 REST 有、WS kline 支持集略不同，按页逐字）。
+
+**IB 实时 bar**（`interactivebrokers.github.io/tws-api/realtime_bars.html`、`classIBApi_1_1EClient.html`）：
+- 逐字：`reqRealTimeBars(int tickerId, Contract contract, int barSize, string whatToShow, bool useRTH, List<TagValue> realTimeBarsOptions)`。
+- 逐字："will create an active subscription that will return a single bar in real time every five seconds";"reqRealTimeBars can only be used with a bar size of 5 seconds";EClient 页 "Currently, only 5 seconds bars are provided"，且 "barSize currently being ignored"。
+- `whatToShow` 逐字四项：`TRADES`、`MIDPOINT`、`BID`、`ASK`；"To receive volume, VWAP, or trade count data, it is necessary to specify whatToShow as TRADES"。
+- `useRTH` 逐字："set to 0 to obtain the data which was also generated ourside of the Regular Trading Hours, set to 1 to obtain only the RTH data"。
+- 限制逐字："no more than 60 *new* requests for real time bars can be made in 10 minutes"；"total number of active active subscriptions of all types cannot exceed the maximum allowed market data lines"。
+- `realtimeBar` 回调逐字字段：`realtimeBar(int reqId, long time, double open, double high, double low, double close, Decimal volume, Decimal wap, int count)`——与历史 bar 同一 8 字段。
+- "Volume for US stocks has a multiplier of 100"（IB 自身的字段语义，属 provider 事实）。
+
+**两家的本质差异（owner 说的"各式各样"）**：Binance 是 WS 推送、间隔按 stream 类型 100ms/1000ms、完结由 `x` 标志给出；IB 是 socket 订阅、固定 5 秒、无完结标志、靠 `whatToShow` 选数据类型。这些差异若不定义成类型，调用方只能"瞎编"参数，出 bug 无法追溯。
+
+### 7.4 处理方式（遵循 owner 已定方针，不新造决策）
+
+- **Binance（最后防线，完整）**：T1/T3/T7/T10 的推送侧参数定义为真实类型与常量——`BinanceStreamType`（推送类型全集）、推送间隔（1000ms/100ms 为 provider 事实值）、`x` 完结标志进 WS bar 形状、连接会话常量。全部在 `binance` 模块，定义域不溢出。
+- **IB（允许不全，骨架+注明）**：T3 的实时订阅选项定义为 `IbRealtimeWhatToShow`(4)、5 秒间隔、useRTH、60/600s pacing——官文事实清楚的类型/常量**真实定义**；真实 socket 订阅去向留骨架。IMPLEMENTED/NOT IMPLEMENTED 清单更新。
+- 两家都**不把推送间隔/类型当系统配置项**（它们是 provider 事实，非用户可设；config.gleam 的 SCOPE 已排除 provider 参数）。
+
+### 7.5 落实（2026-11-30 同日，phase 13）
+
+> `.planning/phases/13-realtime-feed-params/13-00-PLAN.md`。T1/T3/T7/T9/T10 的实时/
+> 推送侧空白已按官文定义成代码值，定义域留在各自模块。
+
+**Binance（最后防线，参数定义完整）**——`binance/rest.gleam` / `binance/kline.gleam`：
+- `BinanceStream`（7 变体闭集，`rest.gleam:178`）：Kline / AggregateTrade /
+  Trade / MiniTicker / Ticker / BookTicker / PartialBookDepth，全名带前缀（R21）。
+- `binance_stream_update_interval_ms`（`:196`）：官文更新速度 1000ms / 100ms，
+  穷尽 case（R13）——T3 推送间隔进代码。
+- 连接会话常量（`:210-229`）：base url、market-data-only url、24h 有效期、
+  20s PING / 60s PONG、每秒 5 消息——T10 进代码。
+- `BinanceRealtimeKline`（9 变体，`kline.gleam:369`）+ `realtime_kline_to_sourcebar`
+  （`:462`）：WS `k.x` → `closed: Some(bool)`，与 REST 形状分开、共用标准出口——
+  T7 的 WS 侧补齐；网络订阅连接本身因系统当前为纯 domain model（VU 层已删、
+  无实时入口）而留待以后，本阶段完成的是"参数准确定义"（owner 本条指令的落点）。
+
+**IB（允许不全，官文事实真实定义 + socket 骨架注明）**——`ib/sourcebar.gleam`：
+- `IbRealtimeWhatToShow`（4 变体，`:817`）+ `ib_realtime_what_to_show_wire`（`:826`）：
+  TRADES/MIDPOINT/BID/ASK 与官文 wire 拼写——T3 推送类型进代码。
+- `ib_realtime_bar_seconds = 5`、`ib_realtime_max_new_subscriptions = 60`、
+  `ib_realtime_pacing_window_seconds = 600`（`:842-850`）：5 秒间隔与 60/600s
+  pacing——T3 间隔、T9 限流进代码。
+- `subscribe_realtime_bars`（`:858`）socket 订阅留骨架（todo + 命名参数，保留
+  warning）；IMPLEMENTED / NOT IMPLEMENTED 清单已更新为逐项列清。
+
+**复查**：provider 实时参数零溢出到 config/instrument/timeframe/databar/api；
+命名完整无缩写；warning 两类分清（3 Todo + 5 未用参数全是刻意骨架，无多余
+引用类错误）；测试 127 passed。
+
