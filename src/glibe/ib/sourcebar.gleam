@@ -125,15 +125,21 @@
 ////   最终产品当然要用的。开发过程中不影响。但是如果你全部加上下划线 _ 那就麻烦了，
 ////   你不知道哪里有缺损。"*
 ////   Measured 2026-11-30: a `todo` body (an empty `{}` is normalised to `todo`
-////   by `gleam format`) gives `Unimplemented function` + unused-argument
-////   WARNINGS; plain `gleam build` / `gleam test` still compile and run
-////   (exit 0), only `build --warnings-as-errors` fails. Those warnings are the
-////   signal that marks WHERE work remains — so parameters are NOT `_`-prefixed
-////   and the bodies are NOT filled with a fake `Error`. WAE is the
-////   switch a developer turns on to list the gaps; the FINAL product must be
-////   WAE-green, but a development skeleton may be red. The system still runs:
-////   nothing outside `test/` calls this module, and Binance is the sole live
-////   source (owner: *"我们目前可以不用ib数据，仅靠Binance也能让系统正常运转"*).
+////   by `gleam format`) gives `Todo found` + unused-argument WARNINGS; plain
+////   `gleam build` / `gleam test` still compile and run (exit 0), only
+////   `build --warnings-as-errors` fails. Those warnings are the signal that
+////   marks WHERE work remains — so parameters are NOT `_`-prefixed and the
+////   bodies are NOT filled with a fake `Error`. Each skeleton body is written
+////   as `todo as "SKELETON: <gap> — owner 2026-11-30"`: MEASURED — Gleam prints
+////   that label verbatim in the `Todo found` warning (source line underlined),
+////   and `gleam format` leaves the long label byte-for-byte intact, so
+////   `gleam build 2>&1 | grep SKELETON` lists exactly the deliberate gaps and
+////   distinguishes them from real errors such as `Unused imported module`
+////   (which carry no `SKELETON` label). WAE is the switch a developer turns on
+////   to list the gaps; the FINAL product must be WAE-green, but a development
+////   skeleton may be red. The system still runs: nothing outside `test/` calls
+////   this module, and Binance is the sole live source (owner: *"我们目前可以
+////   不用ib数据，仅靠Binance也能让系统正常运转"*).
 
 import gleam/float
 import gleam/option.{type Option, None, Some}
@@ -784,25 +790,28 @@ pub fn ib_download_limits() -> List(IbDownloadLimit) {
 
 /// SKELETON for the real historical-data download — NOT IMPLEMENTED. The TWS /
 /// wire subscription and pacing are future work. The body is deliberately
-/// `todo`: that raises `Unimplemented function` and unused-argument WARNINGS,
-/// which are the signal of what is still missing (owner 2026-11-30). Plain
-/// `gleam build` / `gleam test` still pass; only `build --warnings-as-errors`
-/// flags it — that is the switch for listing gaps, and it is green in the final
-/// product. Parameters are named, not `_`-prefixed, so the gap stays visible.
-/// Nothing outside `test/` calls this, so the Binance path stays the live one.
+/// `todo as "SKELETON: ..."` — Gleam prints that label verbatim in the
+/// `Todo found` warning, and unused arguments warn too; both are the signal of
+/// what is still missing (owner 2026-11-30). Plain `gleam build` / `gleam test`
+/// still pass; only `build --warnings-as-errors` flags it — that is the switch
+/// for listing gaps, and it is green in the final product. Parameters are named,
+/// not `_`-prefixed, so the gap stays visible and `grep SKELETON` can list every
+/// deliberate hole. Nothing outside `test/` calls this, so the Binance path
+/// stays the live one.
 pub fn fetch_historical_bars(
   bar_size: IbBarSize,
   maximum_second_duration: Int,
 ) -> Result(List(IbSourceBar), IbNotImplemented) {
-  todo
+  todo as "SKELETON: IB historical-bar download (TWS subscription + pacing) — owner 2026-11-30"
 }
 
-/// SKELETON for the barSize→TWS wire spelling — NOT IMPLEMENTED; same `todo` /
-/// visible-warning shape. One of IB's own adapter jobs, left for later.
+/// SKELETON for the barSize→TWS wire spelling — NOT IMPLEMENTED; same
+/// `todo as "SKELETON: ..."` / visible-warning shape. One of IB's own adapter
+/// jobs, left for later.
 pub fn request_bar_size_wire(
   bar_size: IbBarSize,
 ) -> Result(String, IbNotImplemented) {
-  todo
+  todo as "SKELETON: IB barSize→TWS wire spelling — owner 2026-11-30"
 }
 
 /// What IB's `reqRealTimeBars` subscription returns. OFFICIAL
@@ -852,12 +861,14 @@ pub const ib_realtime_pacing_window_seconds = 600
 /// SKELETON for the real `reqRealTimeBars` socket subscription — NOT IMPLEMENTED
 /// (T1 transport, owner 2026-11-30: IB may stay incomplete behind Binance). The
 /// whatToShow type, five-second interval and pacing are ALREADY defined above;
-/// only the EClient socket wiring is left. Named parameters and a `todo` body
-/// keep the `Unimplemented function` + unused-argument warnings as the visible
-/// gap signal. Nothing outside `test/` calls this, so the system runs on Binance.
+/// only the EClient socket wiring is left. Named parameters and a
+/// `todo as "SKELETON: ..."` body keep the `Todo found` + unused-argument
+/// warnings as the visible gap signal; the label is printed verbatim so
+/// `grep SKELETON` lists it. Nothing outside `test/` calls this, so the system
+/// runs on Binance.
 pub fn subscribe_realtime_bars(
   what_to_show: IbRealtimeWhatToShow,
   use_rth: Bool,
 ) -> Result(List(IbSourceBar), IbNotImplemented) {
-  todo
+  todo as "SKELETON: IB reqRealTimeBars socket subscription — owner 2026-11-30"
 }

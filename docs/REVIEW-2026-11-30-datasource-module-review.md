@@ -114,12 +114,16 @@
   1 secs=2000 S 唯一例外，其余 86400 S/365 D/52 W/12 M/68 Y）。§2.1 的"只在注释"
   已改为"在模块里定义充分"；未来下载实现直接消费该表，限制不会漂移。
 - **功能不全清单写进模块文档**：IMPLEMENTED / NOT IMPLEMENTED 两段逐项列清。
-- **骨架**：`fetch_historical_bars` / `request_bar_size_wire` 用 `todo` 体、参数
-  不 `_` 前缀 → 保留 `Unimplemented function` + 未用参数 warning 作为缺损信号。
+- **骨架**：`fetch_historical_bars` / `request_bar_size_wire` /
+  `subscribe_realtime_bars` 用 `todo as "SKELETON: ..."` 体、参数不 `_` 前缀 →
+  保留 `Todo found` + 未用参数 warning 作为缺损信号。实测 Gleam 把 `todo as`
+  的标签逐字打印进 warning（源码行带下划线），且 `gleam format` 不改长标签，
+  故 `gleam build 2>&1 | grep SKELETON` 精确列出所有刻意缺口、与真错误区分。
   owner 同日澄清：warning 分两类——这类是**刻意骨架信号**，保留；多余的 import 等
-  非刻意 warning 必须去掉。实测普通 `gleam build` / `gleam test` 仍 exit 0
-  （119 passed），只有 `build --warnings-as-errors` 因这 5 条骨架 warning 而 exit 1；
-  最终产品应 WAE 绿。**系统仅靠 Binance 运转**：IB 模块无 `test/` 外调用方。
+  非刻意 warning 必须去掉（不带 `SKELETON` 标签，grep 不到）。实测普通
+  `gleam build` / `gleam test` 仍 exit 0，只有 `build --warnings-as-errors` 因这批
+  骨架 warning 而 exit 1；最终产品应 WAE 绿。**系统仅靠 Binance 运转**：IB 模块无
+  `test/` 外调用方。
 
 ### 5.2 Binance（最后防线 → 完整）
 - **limit 受限类型**：`KlineLimit` + `kline_limit(Int) -> Result(KlineLimit, KlineLimitError)`
