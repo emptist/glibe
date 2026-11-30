@@ -7,6 +7,7 @@
 //// the exact numbers the exchange sent survive into standard `SourceBar`s.
 
 import gleam/list
+import gleam/option.{Some}
 import gleam/time/timestamp
 import glibe/api/interval.{IntervalOneMinute}
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
@@ -41,6 +42,7 @@ pub fn decode_real_sourcebar_preserves_ohlcv_and_timestamp_test() {
       low: 60_090.92,
       close: 60_151.56,
       volume: 6,
+      closed: Some(True),
     )
   Nil
 }
@@ -136,4 +138,22 @@ fn is_one_minute(sourcebar: SourceBar) -> Bool {
     SourceBarOneMinute(..) -> True
     _ -> False
   }
+}
+
+/// Binance's own limit bound (official `/api/v3/klines`: default 500, max 1000).
+/// A value OUTSIDE 1..=1000 cannot be constructed — the limit is DEFINED in the
+/// binance module (owner: 参数在各自模块定义、定义域不溢出), not a bare Int the
+/// caller may set to anything and the download blindly sends.
+pub fn kline_limit_rejects_zero_and_over_maximum_test() {
+  assert rest.kline_limit(0) == Error(rest.KlineLimitBelowMinimum(0))
+  assert rest.kline_limit(1001) == Error(rest.KlineLimitAboveMaximum(1001))
+  Nil
+}
+
+/// The boundary values and the official default are legal.
+pub fn kline_limit_accepts_boundaries_and_default_test() {
+  assert rest.kline_limit(1) == Ok(rest.KlineLimit(1))
+  assert rest.kline_limit(1000) == Ok(rest.KlineLimit(1000))
+  assert rest.kline_limit(500) == Ok(rest.KlineLimit(500))
+  Nil
 }

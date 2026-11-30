@@ -28,7 +28,7 @@
 
 import fixture
 import gleam/dict
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/time/timestamp.{type Timestamp}
 import gleeunit
@@ -42,7 +42,6 @@ import glibe/broker.{type Broker}
 import glibe/config.{type IntervalSettings}
 import glibe/databar.{type DataBar}
 import glibe/desk.{type Desk}
-import glibe/ib/sourcebar as ib_sourcebar
 import glibe/id.{type AccountId, type BrokerId, string_to_broker_id}
 import glibe/instrument.{type Instrument, Instrument}
 import glibe/leaf
@@ -221,6 +220,7 @@ pub fn sourcebar_interval_reads_variant_test() {
       low: low,
       close: close,
       volume: 1,
+      closed: None,
     )
   }
   let sourcebar_value = make_sourcebar(1.0, 2.0, 0.5, 1.5)
@@ -246,6 +246,7 @@ pub fn sourcebar_validate_checks_test() {
       low: 0.5,
       close: 1.5,
       volume: 10,
+      closed: None,
     )
   assert sourcebar.validate(qualified_sourcebar) == Ok(qualified_sourcebar)
     as "a qualified bar passes"
@@ -258,6 +259,7 @@ pub fn sourcebar_validate_checks_test() {
       low: 0.5,
       close: 1.5,
       volume: 10,
+      closed: None,
     )
   assert sourcebar.validate(unqualified_sourcebar_high_low)
     == Error(sourcebar.SourceBarRejectionUnqualified)
@@ -270,6 +272,7 @@ pub fn sourcebar_validate_checks_test() {
       low: 0.5,
       close: 1.5,
       volume: 10,
+      closed: None,
     )
   assert sourcebar.validate(unqualified_sourcebar_price)
     == Error(sourcebar.SourceBarRejectionUnqualified)
@@ -282,6 +285,7 @@ pub fn sourcebar_validate_checks_test() {
       low: 0.5,
       close: 1.5,
       volume: -1,
+      closed: None,
     )
   assert sourcebar.validate(unqualified_sourcebar_volume)
     == Error(sourcebar.SourceBarRejectionUnqualified)
@@ -300,6 +304,7 @@ pub fn sourcebar_to_databar_birth_test() {
       low: 0.5,
       close: 1.5,
       volume: 100,
+      closed: None,
     )
   assert sourcebar.to_databar(sourcebar_value, 7)
     == databar.DataBar(
@@ -697,56 +702,6 @@ pub fn provider_exit_shape_test() {
   Nil
 }
 
-/// Owner 2026-11-13: IB serves ONLY five seconds, so IB's own module
-/// accumulates ONE arriving bar at a time into ONE
-/// `growing_target_sourcebar`, with the three states of `working_databar`.
-/// Nine target grades — one per `Interval` constructor — and no `List` of
-/// saved bars. The target grade is in the FUNCTION NAME, so no `Interval`
-/// parameter can claim a grade that disagrees with the bars in hand.
-/// The compiler checks all nine shapes here.
-pub fn ib_composition_shape_test() {
-  let _one_minute: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_one_minute
-  let _three_minute: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_three_minute
-  let _fifteen_minute: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_fifteen_minute
-  let _thirty_minute: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_thirty_minute
-  let _one_hour: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_one_hour
-  let _four_hour: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_four_hour
-  let _one_day: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_one_day
-  let _one_week: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_one_week
-  let _one_month: fn(Option(SourceBar), ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Option(SourceBar)) =
-    ib_sourcebar.five_second_to_one_month
-  Nil
-}
-
-/// Owner 2026-11-13: composition is DISPATCHED at the `Instrument` layer,
-/// because the `Interval` key lives there and `Instrument` knows which
-/// timeframe gets which grade. It reads that key's
-/// `Timeframe.growing_target_sourcebar`, calls ONE `five_second_to_*`,
-/// and writes the recomputed `Instrument` back. ONE arriving bar in, ONE
-/// recomputed Value out, at most ONE closed `SourceBar` emitted.
-pub fn instrument_composition_shape_test() {
-  let _dispatch: fn(Instrument, Interval, ib_sourcebar.IbSourceBar) ->
-    #(Option(SourceBar), Instrument) = instrument.compose_ib_realtime_bar
-  Nil
-}
-
 /// R28 / R27: one native Binance kline becomes the standard bar of THAT SAME
 /// grade. The grade is read off the variant, never handed in by a caller. The
 /// absolute `Timestamp` and OHLCV are carried across; the provider-only fields
@@ -780,118 +735,9 @@ pub fn binance_kline_to_sourcebar_test() {
       low: 0.015758,
       close: 0.015771,
       volume: 148_976,
+      closed: Some(True),
     )
     as "same grade; the absolute Timestamp and OHLCV are carried across"
-}
-
-/// R19 (4) 2026-11-17: the FIRST arriving 5s bar starts ONE growing target
-/// bar of the function's grade; nothing closes on that arrival. The grade is
-/// the function's name (one_hour -> SourceBarOneHour), never a parameter.
-pub fn ib_composition_starts_growing_test() {
-  let timestamp_value = timestamp.from_unix_seconds(100)
-  let arriving_ib_sourcebar =
-    ib_sourcebar.IbSourceBarFiveSecond(
-      time: timestamp_value,
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-      wap: 10.5,
-      count: 3,
-    )
-  let #(closed_sourcebar, growing_target_sourcebar) =
-    ib_sourcebar.five_second_to_one_hour(None, arriving_ib_sourcebar)
-  assert closed_sourcebar == None
-  assert growing_target_sourcebar
-    == Some(sourcebar.SourceBarOneHour(
-      timestamp: timestamp_value,
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-    ))
-  Nil
-}
-
-/// R19 (4) 2026-11-17: inside the SAME UTC grid period the growing bar keeps
-/// the FIRST open, takes MAX high / MIN low, the LATEST close, and ADDS
-/// volume. The arriving bar's own open/wap/count never overwrite the grower.
-pub fn ib_composition_accumulates_test() {
-  let start_timestamp = timestamp.from_unix_seconds(100)
-  let growing_target_sourcebar =
-    sourcebar.SourceBarOneHour(
-      timestamp: start_timestamp,
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-    )
-  let arriving_ib_sourcebar =
-    ib_sourcebar.IbSourceBarFiveSecond(
-      time: timestamp.from_unix_seconds(105),
-      open: 99.0,
-      high: 13.0,
-      low: 8.0,
-      close: 8.5,
-      volume: 7,
-      wap: 0.0,
-      count: 1,
-    )
-  let #(closed_sourcebar, growing_target_sourcebar) =
-    ib_sourcebar.five_second_to_one_hour(
-      Some(growing_target_sourcebar),
-      arriving_ib_sourcebar,
-    )
-  assert closed_sourcebar == None
-  assert growing_target_sourcebar
-    == Some(sourcebar.SourceBarOneHour(
-      timestamp: start_timestamp,
-      open: 10.0,
-      high: 13.0,
-      low: 8.0,
-      close: 8.5,
-      volume: 12,
-    ))
-  Nil
-}
-
-/// R19 (4) 2026-11-17: at the UTC grid boundary the whole grown bar is
-/// emitted as `closed` and growing returns to `None` (the three states of
-/// `working_databar`). `interval.sourcebar_closed` decides the boundary from
-/// the arriving Timestamp; the boundary is a period, not a bar count.
-pub fn ib_composition_closes_test() {
-  let start_timestamp = timestamp.from_unix_seconds(100)
-  let previous_growing_sourcebar =
-    sourcebar.SourceBarOneHour(
-      timestamp: start_timestamp,
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-    )
-  let arriving_ib_sourcebar =
-    ib_sourcebar.IbSourceBarFiveSecond(
-      time: timestamp.from_unix_seconds(3600),
-      open: 11.0,
-      high: 11.5,
-      low: 10.5,
-      close: 11.2,
-      volume: 7,
-      wap: 0.0,
-      count: 1,
-    )
-  let #(closed_sourcebar, growing_target_sourcebar) =
-    ib_sourcebar.five_second_to_one_hour(
-      Some(previous_growing_sourcebar),
-      arriving_ib_sourcebar,
-    )
-  assert closed_sourcebar == Some(previous_growing_sourcebar)
-  assert growing_target_sourcebar == None
-  Nil
 }
 
 /// R19 (4) 2026-11-17: the instrument reads/writes ONLY its `timeframes`
@@ -913,50 +759,6 @@ pub fn instrument_timeframes_round_trip_test() {
   // a different key was never written
   assert instrument.get_timeframe(stored_instrument, interval.IntervalOneMinute)
     == Error(Nil)
-  Nil
-}
-
-/// R19 (4) 2026-11-17: ONE arriving 5s bar is dispatched by the `Interval`
-/// key to the matching `five_second_to_*`, the growing value is written back
-/// into that Timeframe, and the recomputed Timeframe goes back under the
-/// same key. First bar: no closed sourcebar, growing holds the target grade.
-pub fn instrument_compose_first_bar_test() {
-  let timestamp_value = timestamp.from_unix_seconds(100)
-  let arriving_ib_sourcebar =
-    ib_sourcebar.IbSourceBarFiveSecond(
-      time: timestamp_value,
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-      wap: 10.5,
-      count: 3,
-    )
-  let stored_instrument =
-    instrument.put_timeframe(
-      Instrument(dict.new()),
-      interval.IntervalOneHour,
-      empty_timeframe(),
-    )
-  let #(closed_sourcebar, updated_instrument) =
-    instrument.compose_ib_realtime_bar(
-      stored_instrument,
-      interval.IntervalOneHour,
-      arriving_ib_sourcebar,
-    )
-  assert closed_sourcebar == None
-  let assert Ok(timeframe) =
-    instrument.get_timeframe(updated_instrument, interval.IntervalOneHour)
-  assert timeframe.growing_target_sourcebar
-    == Some(sourcebar.SourceBarOneHour(
-      timestamp: timestamp_value,
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-    ))
   Nil
 }
 
@@ -1106,6 +908,7 @@ pub fn timeframe_sourcebar_gate_test() {
       low: 9.0,
       close: 11.0,
       volume: 5,
+      closed: None,
     )
   let assert Ok(updated) =
     timeframe.sourcebar_gate(empty_timeframe(), qualified)

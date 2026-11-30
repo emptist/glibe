@@ -42,11 +42,12 @@
 //// 5分钟等等，你就需要自己合成。合成也很简单。等到了 databar_processing
 //// 你按到手的都是弄好的 databar, 所以databar无需时间周期变体"*. A
 //// variant exists to CARRY a period change, and NO function in this system
-//// changes a `DataBar`'s period. A source that lacks an interval accumulates
-//// ONE arriving bar at a time into `Timeframe.growing_target_sourcebar`,
-//// dispatched by `instrument.compose_ib_realtime_bar` by its `Interval`
-//// key to ONE of `ib/sourcebar.five_second_to_*`. That accumulation ends
-//// before `sourcebar.to_databar` gives this bar its one whole birth.
+//// changes a `DataBar`'s period. A source that lacks an interval composes
+//// finer bars into its OWN larger variant and transforms it with
+//// `to_sourcebar` — IB does this inside `ib/sourcebar` with
+//// `five_second_to_*` building `IbSourceBarOneHour` etc. — so only a
+//// standard `SourceBar` reaches the system. That work ends before
+//// `sourcebar.to_databar` gives this bar its one whole birth.
 //// So this type is ONE record, not a family, and holds no `interval`
 //// field: its `Timeframe` is one interval's stream and the interval is the
 //// key in `Instrument.timeframes` (R23 / R37; owner: *"你的左手不知道他是

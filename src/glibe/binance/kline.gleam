@@ -57,15 +57,14 @@
 //// serves all nine intervals the system needs, one native variant each, so
 //// `to_sourcebar` is a one-to-one mapping and every `SourceBar` interval has
 //// a way in. A source that does NOT serve them — IB's realtime stream
-//// gives only five seconds — accumulates ONE arriving bar at a time into
-//// `Timeframe.growing_target_sourcebar`, dispatched by
-//// `instrument.compose_ib_realtime_bar` to ONE of
-//// `ib/sourcebar.five_second_to_one_minute` and its eight siblings (owner
-//// 2026-11-13). R50 (owner, verbatim): *"even if it is called, it should
-//// be defined in its belonging to module"*: the functions live in IB's
-//// module, while the DISPATCH lives at the layer that holds the `Interval`
-//// key. Composition is not a standard-layer job and is not a
-//// `Timeframe` job: each provider repairs only its own granularity
+//// gives only five seconds — composes them inside its OWN module:
+//// `ib/sourcebar.five_second_to_*` builds IB's larger variants and
+//// `ib/sourcebar.to_sourcebar` transforms the result. R50 (owner, verbatim):
+//// *"even if it is called, it should be defined in its belonging to
+//// module"*: composition and transformation both live in the provider's
+//// module, and no native provider bar reaches `instrument` or `Timeframe`.
+//// Composition is not a standard-layer job and is not a `Timeframe` job:
+//// each provider repairs only its own granularity
 //// (R28), before a `DataBar` exists.
 ////
 //// EACH VARIANT CARRIES THE SAME NATIVE FIELDS, in the same order and with
@@ -96,6 +95,7 @@
 //// is filled and pinned by a test. No `todo` remains here.
 
 import gleam/float
+import gleam/option.{Some}
 import gleam/time/timestamp.{type Timestamp}
 import glibe/api/sourcebar.{
   type SourceBar, SourceBarFifteenMinute, SourceBarFourHour, SourceBarOneDay,
@@ -263,6 +263,7 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         low:,
         close:,
         volume:,
+        closed: Some(True),
       )
     BinanceKlineThreeMinute(..) ->
       SourceBarThreeMinute(
@@ -272,6 +273,7 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         low:,
         close:,
         volume:,
+        closed: Some(True),
       )
     BinanceKlineFifteenMinute(..) ->
       SourceBarFifteenMinute(
@@ -281,6 +283,7 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         low:,
         close:,
         volume:,
+        closed: Some(True),
       )
     BinanceKlineThirtyMinute(..) ->
       SourceBarThirtyMinute(
@@ -290,6 +293,7 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         low:,
         close:,
         volume:,
+        closed: Some(True),
       )
     BinanceKlineOneHour(..) ->
       SourceBarOneHour(
@@ -299,6 +303,7 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         low:,
         close:,
         volume:,
+        closed: Some(True),
       )
     BinanceKlineFourHour(..) ->
       SourceBarFourHour(
@@ -308,9 +313,18 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         low:,
         close:,
         volume:,
+        closed: Some(True),
       )
     BinanceKlineOneDay(..) ->
-      SourceBarOneDay(timestamp: open_time, open:, high:, low:, close:, volume:)
+      SourceBarOneDay(
+        timestamp: open_time,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     BinanceKlineOneWeek(..) ->
       SourceBarOneWeek(
         timestamp: open_time,
@@ -319,6 +333,7 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         low:,
         close:,
         volume:,
+        closed: Some(True),
       )
     BinanceKlineOneMonth(..) ->
       SourceBarOneMonth(
@@ -328,6 +343,7 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
         low:,
         close:,
         volume:,
+        closed: Some(True),
       )
   })
 }

@@ -52,6 +52,27 @@
 ////
 //// R19 status (2026-11-25): skeleton — `////` → types → `///` + signature →
 //// `todo` → RED test → one body at a time to GREEN.
+////
+//// OFFICIAL DOWNLOAD LIMITS (surveyed 2026-11-30; this is the LAST-LINE data
+//// source, so its limits are DEFINED here, not left to the caller — owner:
+//// *"Binance功能必须完整，因为他是最后防线"*). `GET /api/v3/klines`, official
+//// spot page `developers.binance.com` › 行情接口:
+//// - `limit`: default 500, MAXIMUM 1000 — enforced by `KlineLimit`, so an
+////   illegal count cannot be built and sent (定义域不溢出).
+//// - request weight: 2 per klines call. The REST `/api/v3` IP weight ceiling is
+////   NOT hard-coded here: the exchange publishes the current value in
+////   `/api/v3/exchangeInfo` → `rateLimits` (`REQUEST_WEIGHT`, `interval=MINUTE`);
+////   the official WebSocket rate-limits page shows `limit: 6000` as its current
+////   per-minute example. A fixed number in our code would drift from the
+////   exchange, so 429/418 are handled as typed errors instead.
+//// - 429 = request-weight limit hit; the caller MUST back off (official:
+////   *"收到429时,您有责任停止发送请求"*). 418 = IP ban for ignoring 429
+////   (*"收到429后仍然继续违反访问限制,会被封禁IP"*, 2 minutes to 3 days).
+////   Both keep their own `RestError` constructor; they are not flattened into
+////   `FetchBadStatus`.
+//// Unlike IB there is NO per-interval download cap on the klines endpoint;
+//// the bound is the per-request count above (official page shows only
+//// `limit` 500/1000, `startTime`/`endTime`, weight 2).
 
 import gleam/dynamic/decode
 import gleam/float
@@ -60,6 +81,7 @@ import gleam/httpc
 import gleam/int
 import gleam/json
 import gleam/list
+import gleam/option.{Some}
 import gleam/result
 import gleam/time/timestamp.{type Timestamp}
 import glibe/api/interval.{type Interval}
@@ -93,6 +115,56 @@ pub type RestError {
   /// The exchange's CLOCK body was not `{"serverTime": …}` — the clock is what
   /// says whether a kline has closed, so a missing clock is its own failure.
   FetchBadServerTimeBody
+  /// Binance answered 429: the request-weight limit was hit and the caller
+  /// MUST back off (official: *"收到429时,您有责任停止发送请求"*). Kept distinct
+  /// from a generic bad status so the last-line defence can react to it.
+  FetchRateLimited
+  /// Binance answered 418: an IP ban after ignoring 429 (official: *"收到429后
+  /// 仍然继续违反访问限制,会被封禁IP"*). Never papered over as a normal status.
+  FetchIpBanned
+}
+
+/// The download COUNT is Binance's own bounded value, so it is DEFINED here in
+/// binance's module — not a bare `Int` from a caller whose domain could overflow
+/// (owner 2026-11-30: *"与之相关的各项参数，都应该在各自的模块定义"*). Official
+/// `/api/v3/klines`: default 500, max 1000. The constructor refuses anything
+/// outside 1..=1000; a wrong value cannot reach the download at all (core §2).
+pub type KlineLimit {
+  KlineLimit(Int)
+}
+
+/// Why a requested kline count is not legal. One constructor per real bound,
+/// carrying the offending value so a caller can diagnose it (core §6).
+pub type KlineLimitError {
+  KlineLimitBelowMinimum(Int)
+  KlineLimitAboveMaximum(Int)
+}
+
+/// The official default count when the caller has no preference.
+pub const default_kline_limit = 500
+
+/// The official maximum count for one `/api/v3/klines` request.
+pub const maximum_kline_limit = 1000
+
+/// Construct a legal kline count. READS an `Int`, WRITES a `KlineLimit` only when
+/// it is inside Binance's 1..=1000 domain; otherwise the real bound is returned
+/// as an error. No panic, no silent clamp — a wrong count is refused (R13).
+pub fn kline_limit(count: Int) -> Result(KlineLimit, KlineLimitError) {
+  case count < 1 {
+    True -> Error(KlineLimitBelowMinimum(count))
+    False ->
+      case count > maximum_kline_limit {
+        True -> Error(KlineLimitAboveMaximum(count))
+        False -> Ok(KlineLimit(count))
+      }
+  }
+}
+
+/// The count this limit carries, for the wire URL builder.
+pub fn kline_limit_value(limit: KlineLimit) -> Int {
+  case limit {
+    KlineLimit(count) -> count
+  }
 }
 
 /// One kline's seven usable wire fields, decoded from the array. Held only
@@ -217,23 +289,95 @@ fn to_sourcebar(
   let volume = float.truncate(volume_float)
   Ok(case interval {
     interval.IntervalOneMinute ->
-      SourceBarOneMinute(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarOneMinute(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     interval.IntervalThreeMinute ->
-      SourceBarThreeMinute(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarThreeMinute(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     interval.IntervalFifteenMinute ->
-      SourceBarFifteenMinute(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarFifteenMinute(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     interval.IntervalThirtyMinute ->
-      SourceBarThirtyMinute(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarThirtyMinute(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     interval.IntervalOneHour ->
-      SourceBarOneHour(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarOneHour(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     interval.IntervalFourHour ->
-      SourceBarFourHour(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarFourHour(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     interval.IntervalOneDay ->
-      SourceBarOneDay(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarOneDay(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     interval.IntervalOneWeek ->
-      SourceBarOneWeek(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarOneWeek(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
     interval.IntervalOneMonth ->
-      SourceBarOneMonth(timestamp:, open:, high:, low:, close:, volume:)
+      SourceBarOneMonth(
+        timestamp:,
+        open:,
+        high:,
+        low:,
+        close:,
+        volume:,
+        closed: Some(True),
+      )
   })
 }
 
@@ -261,7 +405,18 @@ pub fn server_time() -> Result(Int, RestError) {
   )
   case response.status {
     200 -> decode_server_time(response.body)
-    status -> Error(FetchBadStatus(status))
+    status -> Error(status_to_error(status))
+  }
+}
+
+/// A non-200 status is NOT one flat failure: 429 (back off) and 418 (IP ban)
+/// are distinct official states the last-line defence must see separately, so
+/// they keep their own constructors; every other status carries its real code.
+fn status_to_error(status: Int) -> RestError {
+  case status {
+    429 -> FetchRateLimited
+    418 -> FetchIpBanned
+    code -> FetchBadStatus(code)
   }
 }
 
@@ -279,7 +434,7 @@ pub fn server_time() -> Result(Int, RestError) {
 pub fn fetch_klines(
   symbol: String,
   interval: Interval,
-  limit: Int,
+  limit: KlineLimit,
 ) -> Result(List(SourceBar), RestError) {
   use exchange_now_ms <- result.try(server_time())
   let url =
@@ -289,7 +444,7 @@ pub fn fetch_klines(
     <> "&interval="
     <> interval_to_binance_string(interval)
     <> "&limit="
-    <> int.to_string(limit)
+    <> int.to_string(kline_limit_value(limit))
   use request <- result.try(
     request.to(url) |> result.map_error(fn(_) { FetchBadUrl }),
   )
@@ -298,7 +453,7 @@ pub fn fetch_klines(
   )
   case response.status {
     200 -> decode_klines(response.body, interval, exchange_now_ms)
-    status -> Error(FetchBadStatus(status))
+    status -> Error(status_to_error(status))
   }
 }
 
@@ -314,5 +469,7 @@ pub fn describe_error(error: RestError) -> String {
     FetchBadNumber(field_index) ->
       "Binance kline bad numeric field at index " <> int.to_string(field_index)
     FetchBadServerTimeBody -> "the Binance serverTime body was not decodable"
+    FetchRateLimited -> "Binance answered 429: back off before the next request"
+    FetchIpBanned -> "Binance answered 418: this IP is banned"
   }
 }

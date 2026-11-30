@@ -6,6 +6,7 @@
 //// grade fails to compile.
 
 import fixture
+import gleam/option.{None}
 import gleam/time/timestamp
 import glibe/api/interval
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
@@ -25,6 +26,7 @@ fn sourcebar(close: Float) -> SourceBar {
     low: close -. 2.0,
     close: close,
     volume: 100,
+    closed: None,
   )
 }
 
@@ -72,6 +74,7 @@ pub fn feed_refuses_unqualified_sourcebar_test() {
       low: 99.0,
       close: 101.0,
       volume: -1,
+      closed: None,
     )
   assert desk_ingest.feed(
       desk,

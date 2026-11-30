@@ -32,22 +32,18 @@
 //// states — `None` → `Some(working_databar)` → `None`; a `SourceBar` that has not closed
 //// is ignored and held NOWHERE. There is no `SourceBar` accumulator.
 ////
-//// BEFORE THIS FILE: what arrives at the system is a data source's OWN
-//// external bar (`binance/kline.BinanceKline`, `ib/sourcebar.IbSourceBar`),
-//// not a `SourceBar` and not a `DataBar`. The caller already holds the
-//// `Interval` as the key of `Instrument.timeframes` (R23 / R37; owner:
-//// *"你的左手不知道他是左还是右"*). Each provider writes ONE whole
-//// standard `SourceBar` of the interval the caller selected. Binance serves
-//// all nine intervals and maps one-to-one with `kline.to_sourcebar`; IB's
-//// realtime stream serves ONLY five seconds, so
-//// `ib/sourcebar.five_second_to_*` accumulates ONE arriving bar at a time
-//// into ONE `growing_target_sourcebar` and emits a closed standard
-//// `SourceBar` when the UTC grid period is reached (owner 2026-11-13). That
-//// accumulation happens in `instrument.gleam` — the layer that holds the
-//// `Interval` key and reads / writes `Timeframe.growing_target_sourcebar`.
-//// The composition FUNCTIONS are defined in the module that owns IB's bar
-//// (R50); a call site is not an owner. `sourcebar.validate` refuses the
-//// closed `SourceBar` if unqualified
+//// BEFORE THIS FILE: what arrives at the system is already a standard
+//// `SourceBar`, never a data source's own bar (`binance/kline.BinanceKline`
+//// or `ib/sourcebar.IbSourceBar`). Owner 2026-11-30: "只有标准SourceBar的
+//// 变体可以进入instrument和timeframe等内部部门". Each provider transforms
+//// its own bar in ITS OWN module by `to_sourcebar` (R28). Binance serves all
+//// nine intervals and maps one-to-one with `kline.to_sourcebar`; IB's
+//// realtime stream serves only five seconds, so `ib/sourcebar` composes
+//// five-second IB bars into IB's OWN larger variants (`five_second_to_*`)
+//// and transforms the result with its own `to_sourcebar`. Both composition
+//// and transformation stay inside the data-source module (R50); no provider
+//// type reaches `instrument` or this module. `sourcebar.validate` refuses
+//// the closed `SourceBar` if unqualified
 //// (R8). The closed bar's variant is the ONE type source of its interval
 //// (owner 2026-11-21 二选一): `sourcebar_gate` takes only the `SourceBar`,
 //// not a second `interval` argument. No bar and no `Timeframe` stores an
@@ -100,11 +96,12 @@ import glibe/trading/signal
 /// source stream (owner 2026-11-13): `None → Some(bar) → None`, the same
 /// three states as `working_databar`. It is an `Option(SourceBar)`, so its
 /// target interval IS the bar's variant — this `Timeframe` still does not
-/// know its own name (R37). `Instrument` holds the `Interval` key and is
-/// the layer that reads / writes this field through
-/// `instrument.compose_ib_realtime_bar`; this module never composes and
-/// never reads an `Interval` here. A `SourceBar` that has not closed is
-/// never passed to `sourcebar_gate` (R39).
+/// know its own name (R37). It holds only standard `SourceBar`; as of
+/// 2026-11-30 the IB five-second composition that used to feed it happens
+/// inside `ib/sourcebar` (which produces IB variants and transforms them),
+/// and `instrument` no longer has a compose dispatch. This module never
+/// composes and never reads an `Interval` here. A `SourceBar` that has not
+/// closed is never passed to `sourcebar_gate` (R39).
 ///
 /// The four growing twins are the owner's "four twins" (R1); `YinBranch` /
 /// `YangBranch` are his words (R2), and R4 names `growing_yang_branch` and

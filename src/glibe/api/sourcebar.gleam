@@ -98,6 +98,7 @@
 //// `to_databar` (the birth of a `DataBar`, seeding every indicator field
 //// neutral). No `todo` remains here.
 
+import gleam/option.{type Option}
 import gleam/time/timestamp.{type Timestamp}
 import glibe/api/interval.{type Interval}
 import glibe/databar.{type DataBar, DataBar}
@@ -106,6 +107,20 @@ import glibe/trading/signal
 /// The internal standard bar. One variant per time span; the variant IS the
 /// period, so no field names one. Not any provider's native structure and
 /// not a union of their wire fields.
+///
+/// `closed` carries the ONE difference owner identified across sources
+/// (verbatim 2026-11-30): *"各门各派的类型再千变万化，基本要素一致，不同的
+/// 部分，是用来区别当前这个sourcebar是否已经走完的…标准SourceBar 仅需一个
+/// closed: option(Boolean) field, 即可提取数据源这类信息。并不是所有的数据源
+/// 都有明确的特别字段来判别，对于没有特别字段的，当然这个option就是没有啦"*.
+/// It is filled at the provider's conversion exit FROM THAT PROVIDER'S OWN
+/// FIELD, never invented here: `binance` has `close_time` and fills
+/// `Some(True)` when the exchange clock says the period ended
+/// (`rest.decode_klines` filters `close_time_ms <= exchange_now_ms`);
+/// `ib` has NO such field in its official eight (`time/open/high/low/close/
+/// volume/WAP/barCount`) so its `to_sourcebar` fills `None`. A `None` means
+/// "this provider does not tell us", not "unclosed" — the two are distinct
+/// because the type is `Option(Bool)`, not `Bool`.
 pub type SourceBar {
   SourceBarOneMinute(
     timestamp: Timestamp,
@@ -114,6 +129,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
   SourceBarThreeMinute(
     timestamp: Timestamp,
@@ -122,6 +138,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
   SourceBarFifteenMinute(
     timestamp: Timestamp,
@@ -130,6 +147,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
   SourceBarThirtyMinute(
     timestamp: Timestamp,
@@ -138,6 +156,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
   SourceBarOneHour(
     timestamp: Timestamp,
@@ -146,6 +165,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
   SourceBarFourHour(
     timestamp: Timestamp,
@@ -154,6 +174,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
   SourceBarOneDay(
     timestamp: Timestamp,
@@ -162,6 +183,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
   SourceBarOneWeek(
     timestamp: Timestamp,
@@ -170,6 +192,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
   SourceBarOneMonth(
     timestamp: Timestamp,
@@ -178,6 +201,7 @@ pub type SourceBar {
     low: Float,
     close: Float,
     volume: Int,
+    closed: Option(Bool),
   )
 }
 

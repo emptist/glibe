@@ -67,6 +67,7 @@ pub type Interval {
   IntervalOneMonth
 }
 
+/// <**human: 这里的 Interval 明显是一个多变体type呀，也就是其他语言的enum，为什么使用方要用到他的list？这不是头上长头吗？**>
 /// The closed set of all nine intervals, in `Interval`'s constructor order.
 /// This list is the one assertion about the system's interval set (glib
 /// `interval.gleam:84-86`); config's completeness check and the round-trip test
@@ -128,9 +129,10 @@ pub fn from_string(name: String) -> Result(Interval, Nil) {
 ///
 /// The readers are `ib/sourcebar.five_second_to_one_minute` and its eight
 /// siblings: each takes ONE arriving five-second bar and uses this grid to
-/// know whether a whole `SourceBar` of the target interval has closed.
-/// `instrument.compose_ib_realtime_bar` dispatches them by the key held
-/// here, which is why the boundary is a PERIOD and not a count of bars.
+/// know whether a whole bar of the target interval has closed. They live in
+/// the data-source module and build IB's OWN larger variant; the boundary is
+/// a PERIOD, not a count of bars. No `Interval` value is handed into them —
+/// each function's name fixes its target grade (R23 / R37).
 ///
 /// `sourcebar` names the one Type in this question and `closed` is the
 /// verb IN the name. A candle's `open` means open and its `close` means
