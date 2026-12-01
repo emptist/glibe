@@ -2,6 +2,11 @@
 //// `.planning/phases/14-binance-module-organization/14-00-PLAN.md` and the push
 //// parameters of `.planning/phases/13-realtime-feed-params/13-00-PLAN.md` (13-01).
 ////
+//// The module is named `realtime` as the WS push counterpart of `history`
+//// (owner 2026-12-01): HTTP download and real-time push are two acquisition
+//// boundaries. Binance's own provider noun stays `BinanceStream` — that is the
+//// closed set of streams a subscriber may ask Binance for, not a module name.
+////
 //// THIS FILE HOLDS ONLY the WS push facts (owner 2026-12-01: *"肯定要先把
 //// module划分好，然后才好改其他的东西"*). The HTTP download lives in
 //// `binance/history.gleam`; the WS kline shape and its transform live in

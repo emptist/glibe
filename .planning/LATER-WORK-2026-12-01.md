@@ -45,9 +45,9 @@
 
 ## 3. ✅ 已完成 — Phase 14 模块重组
 
-代码见 `src/glibe/binance/{history,stream}.gleam`，计划见 `.planning/phases/14-binance-module-organization/14-00-PLAN.md`。
+代码见 `src/glibe/binance/{history,realtime}.gleam`，计划见 `.planning/phases/14-binance-module-organization/14-00-PLAN.md`。
 
-- `rest.gleam` → `history.gleam`（HTTP 下载 + wire 解码）+ `stream.gleam`（WS 推送参数），
+- `rest.gleam` → `history.gleam`（HTTP 下载 + wire 解码）+ `realtime.gleam`（WS 推送参数），
   `rest.gleam` 删除；`RestError` → `FetchError`。
 - 测试 `binance_rest_test.gleam` → `binance_history_test.gleam`；活动代码 `rest` 命名零命中。
 - 两个 `to_sourcebar` 各归其原生类型：`kline`（REST `BinanceKline`）、`kline`（WS

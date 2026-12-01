@@ -4,7 +4,7 @@
 ////
 //// This module owns the HTTP download of historical klines and the decoding
 //// of its response body (owner 2026-12-01: *"肯定要先把module划分好，然后才好改
-//// 其他的东西"*). The WS push parameters live in `binance/stream.gleam`; the
+//// 其他的东西"*). The WS push parameters live in `binance/realtime.gleam`; the
 //// native typed kline `BinanceKline` and its ONE standardisation live in
 //// `binance/kline.gleam`. R80: one file, one ownership relation. The failure
 //// type is `FetchError` (R21).

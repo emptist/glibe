@@ -8,6 +8,10 @@
 > 收尾规则（owner 2026-11-30 逐字，见 `docs/PENDING_DECISIONS.md`）：
 > *"设计思路出来后，计划和代码中的文档写好之后，停止，让我看。"*
 > ⇒ 本轮只出 issue + design + plan 三份文档，停在 owner 看过之前，不进入实现。
+>
+> **owner 2026-12-01 后续纠正**：WS 推送模块定名 `realtime.gleam`，与 `history.gleam` 对举；
+> 下方第 2/3 节的模块名按纠正后的定名阅读。owner 逐字：*"the stream module should have been
+> named as realtime module (vs history)"*。
 
 ---
 
@@ -58,9 +62,9 @@ owner 指令 2 要求「分清哪些是类型、哪些是函数，放进组织�
 | `interval_to_binance_string` | 函数 | rest.gleam | `history.gleam` | HTTP URL 的 wire 编码 |
 | `RestError` → 改名 | 类型 | rest.gleam | `history.gleam` | HTTP 错误族；名字去 `rest` |
 | `KlineLimit` / `KlineLimitError` / `kline_limit` / `kline_limit_value` / 两个 limit 常量 | 类型+函数 | rest.gleam | `history.gleam` | HTTP 下载条数上限（官文 500/1000） |
-| `BinanceStream`（7 构造器） | 类型 | rest.gleam | `stream.gleam` | WS 推送流类型，非 HTTP |
-| `binance_stream_update_interval_ms` | 函数 | rest.gleam | `stream.gleam` | WS 推送间隔（1000/100ms） |
-| 5 个 `binance_*` WS 连接常量 | 常量 | rest.gleam | `stream.gleam` | WS 会话参数（24h/20s/60s/5 msg） |
+| `BinanceStream`（7 构造器） | 类型 | rest.gleam | `realtime.gleam` | WS 推送流类型，非 HTTP |
+| `binance_stream_update_interval_ms` | 函数 | rest.gleam | `realtime.gleam` | WS 推送间隔（1000/100ms） |
+| 5 个 `binance_*` WS 连接常量 | 常量 | rest.gleam | `realtime.gleam` | WS 会话参数（24h/20s/60s/5 msg） |
 
 ## 3. 新模块划分（owner 指令 2 的落地）
 
@@ -68,13 +72,13 @@ owner 指令 2 要求「分清哪些是类型、哪些是函数，放进组织�
 |---|---|---|
 | `binance/kline.gleam` | Binance 的原生 kline **形态** + 各自的标准化转化 | 2 个类型 + 2 个 `to_sourcebar` 函数 |
 | `binance/history.gleam`（新） | Binance HTTP **历史下载**边界 | wire 类型、HTTP 错误族、下载上限、全部 HTTP 解码/取数函数 |
-| `binance/stream.gleam`（新） | Binance WS **实时推送**边界 | `BinanceStream` 类型、推送间隔函数、5 个连接常量 |
+| `binance/realtime.gleam`（新） | Binance WS **实时推送**边界 | `BinanceStream` 类型、推送间隔函数、5 个连接常量 |
 
 `rest.gleam` 删除。改名规则：`RestError` → `FetchError`（"rest" → 描述 HTTP 取数的 `Fetch`，
 与构造器 `FetchBadUrl`/`FetchHttpFailed`/… 的前缀一致，避免裸 `rest`）。
 
-> 待 owner 看设计的命名点：`history.gleam` / `stream.gleam` / `FetchError` 三个新名字是否采用；
-> 若 owner 另有指定，按指定改，不自行定稿。
+> 命名点已定：`history.gleam` / `realtime.gleam` / `FetchError`；WS 模块名经 owner 2026-12-01
+> 后续纠正为 `realtime.gleam`，与 `history.gleam` 对举。
 
 ## 4. 不在本轮范围（避免过度扩张）
 

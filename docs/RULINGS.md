@@ -7515,3 +7515,13 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
 2. 唯一合法场合：本文件里 owner 逐字引用用于否决，以及历史日志/归档的原文。不得因为"写禁止项"而在活动文档里复活它。
 3. 与 R38 的关系：R38「no rewind」是针对时间倒流的具体裁定；本条把它的词法边界推广到一切「re-」前缀说法，并给出单向判据。R38 不作废；本条不新增设计，只封住一个被 AI 用来冒充设计的词。
 4. 每句话落盘前先问「这句话说的是系统里真实发生的事吗」。答不出就删掉重写成正面陈述；不许为了让句子自洽而扩大某个词的使用范围。
+
+## R84 — Binance provider 模块定名：history 与 realtime 成对（2026-12-01 owner 逐字）
+
+**owner 逐字**：*"the stream module should have been named as realtime module (vs history)"*。
+
+**裁定与判据**：
+1. `src/glibe/binance/` 下两条获取方式按 acquisition boundary 定名：HTTP 历史下载 = `history.gleam`，WebSocket 实时推送 = `realtime.gleam`。`realtime` 与 `history` 是同一维度的对举。
+2. Binance 自己的 provider 名词留在 provider 边界内：闭集仍叫 `BinanceStream`，推送间隔函数仍叫 `binance_stream_update_interval_ms`，连接常量仍以 `binance_stream_` 为前缀。它们描述 Binance 订阅的 stream 类型与会话参数，不是模块归属；R21 不要求改 provider 官文名词。
+3. 活动代码、测试、`.planning` 当前树与活动文档一律引用 `binance/realtime.gleam`；历史 issue / review 原文不追溯改写（R38），但须带本次纠正说明。
+4. 本条只定模块名，不改类型字段、转化语义，也不进 Phase 10 `databar_list`→`databar_dict`。

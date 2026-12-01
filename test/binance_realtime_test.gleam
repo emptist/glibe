@@ -1,5 +1,5 @@
 //// Tests for the Binance REAL-TIME acquisition parameters defined in
-//// `binance/stream.gleam` and the WS kline shape in `binance/kline.gleam`.
+//// `binance/realtime.gleam` and the WS kline shape in `binance/kline.gleam`.
 //// Implements `.planning/phases/13-realtime-feed-params/13-00-PLAN.md` (13-01).
 //// These are provider facts (push interval, stream type, close flag), defined
 //// in the binance module so a caller never guesses them (owner 2026-11-30).
@@ -8,20 +8,20 @@ import gleam/list
 import gleam/option
 import gleam/time/timestamp
 import glibe/binance/kline
-import glibe/binance/stream
+import glibe/binance/realtime
 
 /// The push-type set is CLOSED: every stream Binance spot market-data offers is
 /// one constructor, full names with the type prefix (R13 / R21). A call site
 /// cannot invent a stream spelling — the wire code lives only in the adapter.
 pub fn binance_stream_type_is_closed_test() {
   let all = [
-    stream.BinanceStreamKline,
-    stream.BinanceStreamAggregateTrade,
-    stream.BinanceStreamTrade,
-    stream.BinanceStreamMiniTicker,
-    stream.BinanceStreamTicker,
-    stream.BinanceStreamBookTicker,
-    stream.BinanceStreamPartialBookDepth,
+    realtime.BinanceStreamKline,
+    realtime.BinanceStreamAggregateTrade,
+    realtime.BinanceStreamTrade,
+    realtime.BinanceStreamMiniTicker,
+    realtime.BinanceStreamTicker,
+    realtime.BinanceStreamBookTicker,
+    realtime.BinanceStreamPartialBookDepth,
   ]
   assert list.length(all) == 7
   Nil
@@ -30,16 +30,16 @@ pub fn binance_stream_type_is_closed_test() {
 /// Push intervals are Binance's OWN facts, not user settings: kline stream is
 /// 1000ms, aggregate-trade is 100ms (official spot WS page, surveyed 2026-11-30).
 pub fn binance_stream_update_interval_ms_test() {
-  assert stream.binance_stream_update_interval_ms(stream.BinanceStreamKline)
+  assert realtime.binance_stream_update_interval_ms(realtime.BinanceStreamKline)
     == 1000
-  assert stream.binance_stream_update_interval_ms(
-      stream.BinanceStreamAggregateTrade,
+  assert realtime.binance_stream_update_interval_ms(
+      realtime.BinanceStreamAggregateTrade,
     )
     == 100
-  assert stream.binance_stream_update_interval_ms(stream.BinanceStreamTrade)
+  assert realtime.binance_stream_update_interval_ms(realtime.BinanceStreamTrade)
     == 1000
-  assert stream.binance_stream_update_interval_ms(
-      stream.BinanceStreamMiniTicker,
+  assert realtime.binance_stream_update_interval_ms(
+      realtime.BinanceStreamMiniTicker,
     )
     == 1000
   Nil
@@ -72,10 +72,10 @@ pub fn binance_realtime_kline_to_sourcebar_carries_closed_test() {
 /// config. A 24-hour connection lifetime and 20s PING are official spot WS page
 /// values (surveyed 2026-11-30).
 pub fn binance_websocket_session_constants_test() {
-  assert stream.binance_stream_connection_lifetime_hours == 24
-  assert stream.binance_stream_ping_interval_seconds == 20
-  assert stream.binance_stream_pong_timeout_seconds == 60
-  assert stream.binance_stream_max_messages_per_second == 5
+  assert realtime.binance_stream_connection_lifetime_hours == 24
+  assert realtime.binance_stream_ping_interval_seconds == 20
+  assert realtime.binance_stream_pong_timeout_seconds == 60
+  assert realtime.binance_stream_max_messages_per_second == 5
   Nil
 }
 
