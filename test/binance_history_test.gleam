@@ -164,37 +164,53 @@ pub fn kline_limit_rejects_zero_and_over_maximum_test() {
   Nil
 }
 
-/// ALL TWELVE official wire fields must survive decoding — none discarded,
-/// none filled with a fake default. Owner: "12的值应该都是有用的…要保留".
+/// ALL TWELVE official wire fields must survive decoding into the ONE native
+/// `BinanceKline` type — none discarded, none filled with a fake default,
+/// NO SECOND wire type. Owner: "12的值应该都是有用的…要保留" and
+/// "正确的类型设计了不用，用的是垃圾狗屎BinanceKlineWire".
 /// The five fields after close_time (7–11) were previously stuffed with ""
 /// and 0; this test pins their REAL captured values so the loss cannot recur.
-pub fn decode_kline_wires_preserves_all_twelve_official_fields_test() {
-  let assert Ok(wires) = history.decode_kline_wires(real_payload)
-  let assert [first, ..] = wires
-  assert first.open_time_ms == 1_795_543_680_000
-  assert first.open == "60127.99000000"
-  assert first.high == "60152.38000000"
-  assert first.low == "60090.92000000"
-  assert first.close == "60151.56000000"
-  assert first.volume == "6.90149000"
-  assert first.close_time_ms == 1_795_543_739_999
-  assert first.quote_asset_volume == "414869.40223180"
+pub fn decode_binance_klines_preserves_all_twelve_official_fields_test() {
+  let assert Ok(klines) =
+    history.decode_binance_klines(real_payload, IntervalOneMinute)
+  let assert [first, ..] = klines
+  assert first.open_time == timestamp.from_unix_seconds(1_795_543_680)
+  assert first.open == 60_127.99
+  assert first.high == 60_152.38
+  assert first.low == 60_090.92
+  assert first.close == 60_151.56
+  assert first.volume == 6.90149
+  assert first.close_time
+    == timestamp.from_unix_seconds_and_nanoseconds(1_795_543_739, 999_000_000)
+  assert first.quote_asset_volume == 414_869.4022318
   assert first.number_of_trades == 1642
-  assert first.taker_buy_base_asset_volume == "3.07468000"
-  assert first.taker_buy_quote_asset_volume == "184852.55052500"
+  assert first.taker_buy_base_asset_volume == 3.07468
+  assert first.taker_buy_quote_asset_volume == 184_852.550525
   assert first.ignore == "0"
   Nil
 }
 
 /// A wire row with fewer than 12 elements is NOT silently padded — it is
 /// refused. A partial field set must become a typed error, never fake zeros.
-pub fn decode_kline_wires_refuses_a_short_row_test() {
+pub fn decode_binance_klines_refuses_a_short_row_test() {
   let short =
     "[[1795543680000,\"60127.99000000\",\"60152.38000000\",\"60090.92000000\",\"60151.56000000\",\"6.90149000\",1795543739999]]"
-  case history.decode_kline_wires(short) {
+  case history.decode_binance_klines(short, IntervalOneMinute) {
     Error(_) -> Nil
     Ok(_) -> panic as "an 8-field row must be refused, not padded"
   }
+}
+
+/// A malformed numeric field names its WIRE INDEX (R13) — the error carries
+/// which of the twelve fields broke, so the boundary can diagnose it. The
+/// field at index 1 (open) is a decimal string; "not-a-number" must produce
+/// FetchBadNumber(1), NOT a flat FetchDecodeFailed that loses the location.
+pub fn decode_binance_klines_names_the_bad_field_index_test() {
+  let bad_open =
+    "[[1795543680000,\"not-a-number\",\"60152.38000000\",\"60090.92000000\",\"60151.56000000\",\"6.90149000\",1795543739999,\"414869.40223180\",1642,\"3.07468000\",\"184852.55052500\",\"0\"]]"
+  assert history.decode_binance_klines(bad_open, IntervalOneMinute)
+    == Error(history.FetchBadNumber(1))
+  Nil
 }
 
 /// The boundary values and the official default are legal.

@@ -95,8 +95,9 @@
 //// is filled and pinned by a test. No `todo` remains here.
 ////
 //// TWO NATIVE SHAPES, NOT ONE (owner 2026-11-30, phase 13): the historical
-//// array-of-arrays is decoded in `binance/history.gleam` into `BinanceKlineWire`;
-//// the WS kline
+//// array-of-arrays is decoded in `binance/history.gleam` straight into THIS
+//// module's `BinanceKline` — one native REST kline type, no second wire-shaped
+//// one (owner 2026-12-01: *"为什么一个类型弄出两套东西"*). The WS kline
 //// payload (`<symbol>@kline_<interval>`, official spot WS page surveyed
 //// 2026-11-30) is `BinanceRealtimeKline` below. Its `k.x` flag — "这根K线是否
 //// 完结" — is carried as `is_closed` and mapped by
