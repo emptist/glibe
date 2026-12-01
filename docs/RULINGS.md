@@ -7525,3 +7525,14 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
 2. Binance 自己的 provider 名词留在 provider 边界内：闭集仍叫 `BinanceStream`，推送间隔函数仍叫 `binance_stream_update_interval_ms`，连接常量仍以 `binance_stream_` 为前缀。它们描述 Binance 订阅的 stream 类型与会话参数，不是模块归属；R21 不要求改 provider 官文名词。
 3. 活动代码、测试、`.planning` 当前树与活动文档一律引用 `binance/realtime.gleam`；历史 issue / review 原文不追溯改写（R38），但须带本次纠正说明。
 4. 本条只定模块名，不改类型字段、转化语义，也不进 Phase 10 `databar_list`→`databar_dict`。
+
+## R85 — Account 不是通用 type：账户族按 provider 分开，依附 Broker（2026-12-01 owner 追问）
+
+**owner 逐字**：*"Account 我不是明确描述过属于那一个type 吗？"*；*"Account怎么可能是一个独立的type？"*；
+*"难道BinanceAccount以及她的若干变体，和IBAccount以及她的若干变体，两个账户可以通用？？？？"*。
+
+**裁定与判据**：
+1. **账户不通用**。`BinanceAccount` 及其变体、与 `IBAccount` 及其变体，是两条 provider 账户族；不能互换、不能塞进一个共用 `Account` 值里。这是 R28（provider 原生形态留在各自边界）与 R34（broker 就是 api provider 的另一角度）在账户上的具体化。
+2. **Account 依附 `Broker`，不是主干独立层**。R59 owner 逐字的位置是 `Desk → Broker → (at least one) Account + Instruments → Timeframes`；R37 逐字规定非主干 type *"依附于某一个type，但是不是隶属关系"*。所以 Account 属于 Broker 这一层，不能自称独立域 type。
+3. **当前代码的通用 `Account { Account }` 是占位/缺口，不是定案**：`src/glibe/account.gleam:27` 的空壳与 `src/glibe/broker.gleam:49` 的 `Dict(AccountId, Account)` 把两个 provider 的账户压成一个通用值，违背本条。R50 的 *"should be in its own file"* 只说明当时空壳的文件落位，不授权跨 provider 通用。
+4. **不擅改代码**：具体形状（provider 变体放哪、Bank/IB 各自变体集、读写函数归位、测试清单）必须先出 issue + design + plan，再按 GDLTDD 走；未着手前记为 `.planning/LATER-WORK-2026-12-01.md` 的开放项。

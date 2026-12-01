@@ -73,12 +73,23 @@
 - **现状**：开发期允许 WAE 红（3 条带标签 `Todo found` + 5 条骨架未用参数）；
   最终产品必须 WAE 绿。系统目前仅靠 Binance 运转，IB 无 `test/` 外调用方。
 
-## 6. 执行顺序（建议，未裁定）
+## 6. Account 按 provider 分族（owner 2026-12-01 追问；新发现缺口）
 
-1. §4 Phase 10 dict 化 —— 唯一的"正事"，排队最久、影响面最大，单独一轮。
+- **状态**：未着手；只记录 owner 裁定，未出 issue / design / plan。
+- **计划完整性**：**不完整** —— 缺 provider 变体集、Broker 形状、ID 归属、读写函数归位、测试清单。
+- **owner 逐字**：*"Account怎么可能是一个独立的type？"*；*"难道BinanceAccount以及她的若干变体，和IBAccount以及她的若干变体，两个账户可以通用？？？？"*。
+- **裁定落点**：`docs/RULINGS.md` R85。账户不通用；Account 依附 Broker（R59/R37），不是主干独立层。
+- **官文字段调研**：`docs/ISSUE-2026-12-01-account-provider-families.md`（Binance `GET /api/v3/account` 全字段；IB `reqAccountSummary` 29 tag + `reqAccountUpdates` / `updatePortfolio` 回调字段）。字段已知，Gleam 形状未设计。
+- **当前代码**：`src/glibe/account.gleam:27` 的 `Account { Account }` 与 `src/glibe/broker.gleam:49` 的 `Dict(AccountId, Account)` 只是通用空壳占位，不是定案。
+- **下一步**：先 plan 再 GDLTDD；不得直接把某个 provider 的变体塞进现有空壳。
+
+## 7. 执行顺序（建议，未裁定）
+
+1. §4 Phase 10 dict 化 —— 排队最久、影响面最大，单独一轮。
 2. §5 IB 骨架 —— 最终产品前填实。
+3. §6 Account provider-specific —— 新发现缺口，尚未设计；与 §4 的优先级未裁定，先停在计划前。
 
-## 7. 门禁记录（§1–§3 完成后）
+## 8. 门禁记录（§1–§3 完成后）
 
 `gleam format --check` / `check` / `docs build` / `export package-interface` 全绿；
 `gleam test` **130 passed, no failures**（127 + 3 新增字段测试）；
