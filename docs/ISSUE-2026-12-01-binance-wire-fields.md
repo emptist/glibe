@@ -49,19 +49,22 @@ Binance Spot API 官方 market-data 文档（developers.binance.com，查证 202
 
 ## 4. 处置
 
-### 4.1 本轮做（REST 12 字段这条线，owner 明确点名）
+### 4.1 ✅ 已完成（REST 12 字段这条线，owner 明确点名）
 
-- `KlineWire` → **`BinanceKlineWire`**（加 provider 前缀，消除多数据源混淆）。
-- `BinanceKlineWire` 从 7 字段补全为官文 **12 字段**，名字逐字用官文：
-  `open_time_ms` / `open` / `high` / `low` / `close` / `volume` / `close_time_ms` /
-  `quote_asset_volume` / `number_of_trades` / `taker_buy_base_asset_volume` /
-  `taker_buy_quote_asset_volume` / `ignore`。
-- 解码器 `kline_decoder` 用 `decode.list` + `one_of(int|string)` 按位置读全部 12 个，
-  **不丢失任何字段**；数字解析仍在 `to_sourcebar`，坏数字仍是带 wire index 的
-  `FetchBadNumber`。实测（2026-12-01）：12 个混合类型元素可被 `decode.list(one_of(...))`
-  完整读出。
-- 标准 `SourceBar` 转化只读它需要的字段；其余 5 个字段**保留在 provider 原生 type 里**，
-  符合 R28/R26"不丢信息，即便当前无消费方"。
+> 2026-12-01 后续修正：一度把 12 字段放进 `BinanceKlineWire`（第二个 wire 类型），
+> owner 定性为"一个类型弄出两套东西、正确的类型设计了不用"。已按
+> `docs/ISSUE-2026-12-01-binance-two-types.md` 清理——**只留 `BinanceKline` 一个原生
+> 类型**，`BinanceKlineWire`/`KlineCell` 删除。下面字段事实不变，承载类型改为唯一。
+
+- **一个官文 REST kline = 一个 Gleam 类型** `kline.BinanceKline`（9 变体各 12 字段，
+  强类型），官文 12 字段名逐字用全称：`open_time` / `open` / `high` / `low` /
+  `close` / `volume` / `close_time` / `quote_asset_volume` / `number_of_trades` /
+  `taker_buy_base_asset_volume` / `taker_buy_quote_asset_volume` / `ignore`。
+- 解码器 `history.decode_binance_klines` 用 `decode.list(of: decode.dynamic)` 读整行
+  （`decode.field(int,…)` 在 Erlang 只索引 Gleam List 前 8 个元素），逐位置转强类型，
+  **不丢失任何字段**；坏数字精确报 `FetchBadNumber(field_index)`。
+- 标准 `SourceBar` 转化走唯一出口 `kline.to_sourcebar`；其余 5 个字段**保留在
+  `BinanceKline` 里**，符合 R28/R26"不丢信息，即便当前无消费方"。
 
 ### 4.2 ✅ 已完成 — WS 17 字段这条线
 

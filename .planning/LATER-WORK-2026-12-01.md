@@ -9,22 +9,27 @@
 > 依据链：owner 逐字见 `docs/PENDING_DECISIONS.md`、`docs/ISSUE-2026-12-01-binance-wire-fields.md`；
 > 官文字段见后者 §3；模块归属见 `docs/DESIGN-2026-12-01-binance-module-organization.md`。
 
-## 1. ✅ 已完成 — Binance REST wire 12 字段（owner 点名）
+## 1. ✅ 已完成 — Binance REST 12 字段 → 唯一 `BinanceKline`
 
-官文事实与 owner 逐字已入库 `docs/ISSUE-2026-12-01-binance-wire-fields.md` §3.1。
+官文事实与 owner 逐字见 `docs/ISSUE-2026-12-01-binance-wire-fields.md` §3.1；
+"一个官文类型不许两套"的清理见 `docs/ISSUE-2026-12-01-binance-two-types.md`。
 
-- **type**：`KlineWire` → `BinanceKlineWire`，7 → 官文 12 字段，名字逐字用官文，
-  并设为 `pub`（provider 原生形态公开，供测试钉住字段）。
-- **解码器**：`kline_decoder` 用 `decode.list(of: kline_cell_decoder())` + `decode.then`
-  按位置读全 12 字段，不再塞假值；`KlineCell`(Int|String) `one_of` 处理 LONG/decimal
-  混合类型；字段数不足 12 或类型错位整体 `FetchDecodeFailed`。
-  `decode.field(int,…)` 在 Erlang 只索引 Gleam List 前 8 个元素，故不用它。
-- **公开出口**：新增 `decode_kline_wires(payload) -> Result(List(BinanceKlineWire), FetchError)`
-  （R47 命名读者）；`decode_klines` 复用它再转标准 `SourceBar`。
-- **测试**：`decode_kline_wires_preserves_all_twelve_official_fields_test` 钉住真实 payload
-  的 12 个字段真值（尤其后 5 个不再假值）；`decode_kline_wires_refuses_a_short_row_test`
-  钉住 8 字段行被拒。
-- **验证**：见 §7 门禁记录（130 passed）。
+- **type**：一个官文 REST kline = 一个 Gleam 类型 `kline.BinanceKline`（9 变体各
+  12 字段，强类型，interval 由变体承载）。曾短暂存在的 `BinanceKlineWire`/`KlineCell`
+  已删除——owner：*"为什么一个类型弄出两套东西，正确的类型设计了不用"*。
+- **解码器**：`history.decode_binance_klines` 用
+  `decode.list(of: decode.list(of: decode.dynamic))` 读原生行，逐位置转强类型：
+  LONG 字段 `decode.int`、decimal STRING 字段 `decode.string` + `float.parse`、
+  ms → `Timestamp`。`decode.field(int,…)` 在 Erlang 只索引 Gleam List 前 8 个元素，
+  故用 `decode.dynamic` 绕开（无索引上限）。
+- **错误**：坏字段精确实位 `FetchBadNumber(field_index)`（A 方案，不退化成
+  `FetchDecodeFailed`）；字段数不足 12 整体拒绝。
+- **出口**：`decode_klines` 解码 → 按 `close_time` 过滤闭仓 → 统一走
+  `kline.to_sourcebar`（全 provider 唯一的 REST 标准出口）。
+- **测试**：`decode_binance_klines_preserves_all_twelve_official_fields_test`
+  钉住真实 payload 的 12 个强类型字段真值；`..._refuses_a_short_row_test`；
+  `..._names_the_bad_field_index_test` 钉住 `FetchBadNumber(1)`。
+- **验证**：见 §7 门禁记录（131 passed）。
 
 ## 2. ✅ 已完成 — Binance WS 17 字段
 
@@ -42,10 +47,11 @@
 
 代码见 `src/glibe/binance/{history,stream}.gleam`，计划见 `.planning/phases/14-binance-module-organization/14-00-PLAN.md`。
 
-- `rest.gleam` → `history.gleam`（HTTP 下载）+ `stream.gleam`（WS 推送参数），`rest.gleam` 删除；
-  `RestError` → `FetchError`，`KlineWire` → `BinanceKlineWire`。
+- `rest.gleam` → `history.gleam`（HTTP 下载 + wire 解码）+ `stream.gleam`（WS 推送参数），
+  `rest.gleam` 删除；`RestError` → `FetchError`。
 - 测试 `binance_rest_test.gleam` → `binance_history_test.gleam`；活动代码 `rest` 命名零命中。
-- 三个 `to_sourcebar` 各归其类型：`history`（wire）、`kline`（REST 强类型）、`kline`（WS 实时）。
+- 两个 `to_sourcebar` 各归其原生类型：`kline`（REST `BinanceKline`）、`kline`（WS
+  `BinanceRealtimeKline`）。`history` 不再自持标准出口，只解码 + 过滤 + 调用前者。
 
 ## 4. Phase 10 — `databar_list` → `databar_dict`（排队最久的"正事"）
 
