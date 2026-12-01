@@ -2,10 +2,12 @@
 //// `Broker.accounts`. Implements
 //// `.planning/BRIEF.md`.
 ////
-//// WORK OF THIS MODULE: define the `Account` value. R50 (owner, verbatim):
-//// *"should be in its own file"*. Its identity is the `AccountId` KEY held
-//// by `Broker`, never a field of this value (R37). It has no level below
-//// it, so it is not a level of the main chain (R37).
+//// WORK OF THIS MODULE: hold the generic `Account` placeholder. R85: each
+//// provider's account type is defined in that provider's own file, so this
+//// generic value is not the final shape; the shape awaits issue + plan +
+//// GDLTDD. Its identity is the `AccountId` KEY held by `Broker`, never a
+//// field of this value (R37). It has no level below it, so it is not a level
+//// of the main chain (R37).
 ////
 //// WHO READS / WRITES IT: `broker.get_account` reads the value under a key
 //// of `Broker.accounts`; `broker.put_account` writes the recomputed value

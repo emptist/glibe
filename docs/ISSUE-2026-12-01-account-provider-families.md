@@ -8,6 +8,7 @@
 > *"Account怎么可能是一个独立的type？"*
 > *"难道BinanceAccount以及她的若干变体，和IBAccount以及她的若干变体，两个账户可以通用？？？？"*
 > *"难道BinanceAccount里面有什么，IBAccount里面有什么，你一无所知？"*
+> *"我说各经纪商账户的类型定义应该在她自己的文件里面，不应该在其他通用模块里面定义，难道 each in its own file 是你所说的独立的Account type的意思？"*
 
 ---
 
@@ -16,6 +17,7 @@
 - R59 owner 逐字：`Desk → (at least two values of) Broker → (at least one) Account + (at least 2 values of) Instrument → Timeframe`。Account 在 **Broker** 这一层里面，不是顶层独立层。
 - R37 owner 逐字：主干外的 type *"依附于某一个type，但是不是隶属关系"*。Account 依附 `Broker`，不插进主干上下级之间。
 - R28：provider 原生形态留在各自 provider 边界；R34：broker 就是 api provider 的另一角度。因此账户也按 provider 分族：**Binance 账户族**和 **IB 账户族**不是同一个东西。
+- **文件落位（owner 2026-12-01 逐字澄清）**：*"各经纪商账户的类型定义应该在她自己的文件里面，不应该在其他通用模块里面定义"*。`BinanceAccount` 及其变体的 type 定义落在 binance 侧文件，`IBAccount` 及其变体落在 ib 侧文件。R50 的 *"should be in its own file"* 指的是这件事，不是"一个独立通用 `Account` type 单独放 `account.gleam`"。因此 `src/glibe/account.gleam` 的通用 `Account { Account }` 与 "should be in its own file" 无关，是早期空壳。
 
 ## 2. Binance 官文：`GET /api/v3/account`
 

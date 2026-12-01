@@ -7529,10 +7529,12 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
 ## R85 — Account 不是通用 type：账户族按 provider 分开，依附 Broker（2026-12-01 owner 追问）
 
 **owner 逐字**：*"Account 我不是明确描述过属于那一个type 吗？"*；*"Account怎么可能是一个独立的type？"*；
-*"难道BinanceAccount以及她的若干变体，和IBAccount以及她的若干变体，两个账户可以通用？？？？"*。
+*"难道BinanceAccount以及她的若干变体，和IBAccount以及她的若干变体，两个账户可以通用？？？？"*；
+*"我说各经纪商账户的类型定义应该在她自己的文件里面，不应该在其他通用模块里面定义，难道 each in its own file 是你所说的独立的Account type的意思？"*。
 
 **裁定与判据**：
 1. **账户不通用**。`BinanceAccount` 及其变体、与 `IBAccount` 及其变体，是两条 provider 账户族；不能互换、不能塞进一个共用 `Account` 值里。这是 R28（provider 原生形态留在各自边界）与 R34（broker 就是 api provider 的另一角度）在账户上的具体化。
 2. **Account 依附 `Broker`，不是主干独立层**。R59 owner 逐字的位置是 `Desk → Broker → (at least one) Account + Instruments → Timeframes`；R37 逐字规定非主干 type *"依附于某一个type，但是不是隶属关系"*。所以 Account 属于 Broker 这一层，不能自称独立域 type。
-3. **当前代码的通用 `Account { Account }` 是占位/缺口，不是定案**：`src/glibe/account.gleam:27` 的空壳与 `src/glibe/broker.gleam:49` 的 `Dict(AccountId, Account)` 把两个 provider 的账户压成一个通用值，违背本条。R50 的 *"should be in its own file"* 只说明当时空壳的文件落位，不授权跨 provider 通用。
-4. **不擅改代码**：具体形状（provider 变体放哪、Bank/IB 各自变体集、读写函数归位、测试清单）必须先出 issue + design + plan，再按 GDLTDD 走；未着手前记为 `.planning/LATER-WORK-2026-12-01.md` 的开放项。
+3. **当前代码的通用 `Account { Account }` 是占位/缺口，不是定案**：`src/glibe/account.gleam:27` 的空壳与 `src/glibe/broker.gleam:49` 的 `Dict(AccountId, Account)` 把两个 provider 的账户压成一个通用值，违背本条。
+4. **"should be in its own file" 指每个 provider 自己的文件**：owner 2026-12-01 明确 R50 逐字 *"should be in its own file"* 的所指——各经纪商账户的**类型定义放在各自经纪商自己的文件里**，由该经纪商的模块持有；通用模块不持有具体账户 type 的定义。因此 `BinanceAccount` 类型定义落在 binance 侧文件、`IBAccount` 落在 ib 侧文件。AI 此前把它读成"存在一个独立通用 `Account` type、单独放 `account.gleam`"不符合 owner 本意，判据 3 里那句"只说明当时空壳的文件落位"据此作废。
+5. **不擅改代码**：具体形状（provider 变体放哪、Bank/IB 各自变体集、读写函数归位、测试清单）必须先出 issue + design + plan，再按 GDLTDD 走；未着手前记为 `.planning/LATER-WORK-2026-12-01.md` 的开放项。

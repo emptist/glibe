@@ -77,8 +77,9 @@
 
 - **状态**：未着手；只记录 owner 裁定，未出 issue / design / plan。
 - **计划完整性**：**不完整** —— 缺 provider 变体集、Broker 形状、ID 归属、读写函数归位、测试清单。
-- **owner 逐字**：*"Account怎么可能是一个独立的type？"*；*"难道BinanceAccount以及她的若干变体，和IBAccount以及她的若干变体，两个账户可以通用？？？？"*。
+- **owner 逐字**：*"Account怎么可能是一个独立的type？"*；*"难道BinanceAccount以及她的若干变体，和IBAccount以及她的若干变体，两个账户可以通用？？？？"*；*"我说各经纪商账户的类型定义应该在她自己的文件里面，不应该在其他通用模块里面定义，难道 each in its own file 是你所说的独立的Account type的意思？"*。
 - **裁定落点**：`docs/RULINGS.md` R85。账户不通用；Account 依附 Broker（R59/R37），不是主干独立层。
+- **文件落位**：R50 的 *"should be in its own file"* = 各经纪商账户的 type 定义落在各自 provider 自己的文件（BinanceAccount 在 binance 侧、IBAccount 在 ib 侧），不在通用模块；不是"独立通用 `Account` type 单独放 `account.gleam`"。
 - **官文字段调研**：`docs/ISSUE-2026-12-01-account-provider-families.md`（Binance `GET /api/v3/account` 全字段；IB `reqAccountSummary` 29 tag + `reqAccountUpdates` / `updatePortfolio` 回调字段）。字段已知，Gleam 形状未设计。
 - **当前代码**：`src/glibe/account.gleam:27` 的 `Account { Account }` 与 `src/glibe/broker.gleam:49` 的 `Dict(AccountId, Account)` 只是通用空壳占位，不是定案。
 - **下一步**：先 plan 再 GDLTDD；不得直接把某个 provider 的变体塞进现有空壳。
