@@ -93,12 +93,33 @@
 - **当前代码**：`src/glibe/broker.gleam:46-51` 的 `Broker` 只有两个 Dict；`src/glibe/desk.gleam:59` 装这个通用空壳。`BinanceBroker` / `IBBroker` 在活动树零命中。
 - **下一步**：先 plan 再 GDLTDD；provider Broker 类型落在各自 folder。禁止拿空壳冒充已实现。
 
+## 6c. sourcebar 类型与转换链核查 + 系统运行链缺口（owner 2026-12-01 指令；新登记 issue）
+
+- **状态**：类型与转换出口已核查为完整（详见该 issue §2）；运行链缺口全部**未着手**，未出 plan。
+- **性质**：owner 逐字 *"你现在只能写issues报告把这些先记下来…有关sourcebar类型，
+  以及数据源自定义类型向glibe标准类型的转换，是必须要做好的…整个系统根本无法跑，
+  如果能跑那只能是你瞎编瞎跑"*。本轮**只写 issue，未改代码、未进 Phase 10**。
+- **完整 issue**：`docs/ISSUE-2026-12-01-sourcebar-chain-runtime-gaps.md`。
+- **已做对（§2，可直接作 GDLTDD 起点，不必重做）**：标准 `SourceBar` 9 变体 × 7 字段无
+  todo；三 provider 原生类型（`BinanceKline` 9×12 / `BinanceRealtimeKline` 9×16 /
+  `IbSourceBar` 21×8）字段完整；三转换出口（REST/WS/IB）穷尽、interval 来自变体、
+  closed 来自 provider 判据、原生类型零进入内部层。
+- **缺口（§3，全部未着手）**：G1 运行时装配缺失（`main` 是 Hello world，`fetch_klines` /
+  `desk_ingest.feed` / WS 转换零生产调用方，131 passed 全是孤立测试）；G2 WS kline 无
+  wire→`BinanceRealtimeKline` 解码入口；G3 IB 数据无入口（三骨架 todo + 合成/转化零调用方）；
+  G4 REST `closed` 恒 `Some(True)` 的跨模块隐含契约；G5 volume `Float→Int` 截断丢小数。
+- **与 Phase 10 正交**：上述缺口在 provider 边界与装配层，Phase 10 改的是 `Timeframe`
+  内部容器，无共用读写点；互不阻塞。
+- **需裁决项**（只登记不自行定案）：G1 装配层归属与驱动方式、G2 解码函数归属、G4 closed
+  硬约束是否类型强制、G5 volume 是否改小数。先 plan 再 GDLTDD。
+
 ## 7. 执行顺序（建议，未裁定）
 
 1. §4 Phase 10 dict 化 —— 排队最久、影响面最大，单独一轮。
 2. §5 IB 骨架 —— 最终产品前填实。
 3. §6 Account provider-specific —— 新发现缺口，尚未设计；与 §4 的优先级未裁定，先停在计划前。
 4. §6b Broker provider-specific —— owner 看代码后新发现，空壳；尚未设计。
+5. §6c 运行链缺口 —— G1–G5；owner 强调 sourcebar 类型/转换已做对、但系统跑不起来，需先 plan。
 
 ## 8. 门禁记录（§1–§3 完成后）
 
