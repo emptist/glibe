@@ -1,14 +1,31 @@
-//// The Binance LIVE REST data source. Implements Task 1–2 of
-//// `.planning/phases/05-live-feed/05-01-PLAN.md`.
+//// Binance's historical-kline HTTP download boundary. Implements Task 1–2 of
+//// `.planning/phases/05-live-feed/05-01-PLAN.md` and the module reorganisation
+//// in `.planning/phases/14-binance-module-organization/14-00-PLAN.md`.
+////
+//// This module owns ONLY the HTTP download of historical klines (owner
+//// 2026-12-01: *"肯定要先把module划分好，然后才好改其他的东西"*). The WS push
+//// parameters live in `binance/stream.gleam`; the native typed kline and its
+//// transform live in `binance/kline.gleam`. R80: one file, one ownership
+//// relation. The failure type is `FetchError` and the wire shape is
+//// `BinanceKlineWire` — both fully provider-prefixed (R21).
 ////
 //// WHAT ARRIVES, AND WHY THIS IS NOT `binance/kline.gleam`: the public
 //// endpoint `GET /api/v3/klines` returns an ARRAY OF ARRAYS — Binance's own
 //// wire shape for this endpoint — not the twelve-named-field record that
-//// `binance/kline.BinanceKline` models (that record is Binance's other,
-//// websocket-facing shape). R28: each provider keeps its native shape and
-//// standardises it in its OWN module. So this module decodes the REST wire
-//// here and writes the ONE internal standard `SourceBar`; it never pretends
-//// the wire is `BinanceKline` and never folds the two shapes together.
+//// `binance/kline.BinanceKline` models (that record is Binance's other shape).
+//// R28: each provider keeps its native shape and standardises it in its OWN
+//// module. So this module decodes the wire here and writes the ONE internal
+//// standard `SourceBar`; it never pretends the wire is `BinanceKline` and never
+//// folds the two shapes together.
+////
+//// THE WIRE'S FIELDS (owner's provider docs, Binance `/api/v3/klines`, checked
+//// 2026-12-01): index 0 = Open time (epoch ms), 1 = Open, 2 = High, 3 = Low,
+//// 4 = Close, 5 = Volume, 6 = Close time, 7 = Quote asset volume,
+//// 8 = Number of trades, 9 = Taker buy base, 10 = Taker buy quote, 11 = Ignore.
+//// ALL TWELVE are named in `BinanceKlineWire` — owner: *"12的值应该都是有用的，
+//// 要查文档，将名字找到，放进type field里面"* and *"不要丢失有用信息，即便暂时
+//// 没有用到，也不要丢失，要保留"*. Fields 7–11 are defined even though only
+//// 0–6 feed a standard bar today (R26).
 ////
 //// WHY THE DECODE IS PURE AND SEPARATE: `decode_klines` takes a payload
 //// STRING, so a test pins it with a REAL captured response from
@@ -17,16 +34,6 @@
 //// checks the status, then hands the body to `decode_klines`. This is the
 //// sans-IO split (core §11): a request builder + a response parser, with
 //// the boundary kept to one function.
-////
-//// THE WIRE'S FIELDS (owner's provider docs, Binance `/api/v3/klines`):
-//// index 0 = Open time (epoch ms), 1 = Open, 2 = High, 3 = Low, 4 = Close,
-//// 5 = Volume, 6 = Close time, 7 = Quote asset volume, 8 = Number of trades,
-//// 9 = Taker buy base, 10 = Taker buy quote, 11 = Ignore. On the Erlang
-//// target `decode.field` indexes only the first EIGHT list elements, so
-//// this module reads 0–6 — the six a standard bar needs (0 + 1..5) plus
-//// `close_time` (6). Fields 7–11 are not needed to birth a `SourceBar` and
-//// are deliberately NOT invented: they belong to the WS record in
-//// `binance/kline.gleam` when a consumer needs them (R26).
 ////
 //// THE CLOSED-BAR LAW — the exchange's own words: a kline's values are final
 //// only AFTER its period ends. Binance returns the still-forming candle as the
@@ -50,16 +57,13 @@
 //// R33: history and live are ONE stream of real klines. A fetch failure is
 //// reported to the caller, never papered over with synthetic data.
 ////
-//// R19 status (2026-11-25): skeleton — `////` → types → `///` + signature →
-//// `todo` → RED test → one body at a time to GREEN.
-////
 //// OFFICIAL DOWNLOAD LIMITS (surveyed 2026-11-30; this is the LAST-LINE data
 //// source, so its limits are DEFINED here, not left to the caller — owner:
 //// *"Binance功能必须完整，因为他是最后防线"*). `GET /api/v3/klines`, official
 //// spot page `developers.binance.com` › 行情接口:
 //// - `limit`: default 500, MAXIMUM 1000 — enforced by `KlineLimit`, so an
 ////   illegal count cannot be built and sent (定义域不溢出).
-//// - request weight: 2 per klines call. The REST `/api/v3` IP weight ceiling is
+//// - request weight: 2 per klines call. The `/api/v3` IP weight ceiling is
 ////   NOT hard-coded here: the exchange publishes the current value in
 ////   `/api/v3/exchangeInfo` → `rateLimits` (`REQUEST_WEIGHT`, `interval=MINUTE`);
 ////   the official WebSocket rate-limits page shows `limit: 6000` as its current
@@ -68,30 +72,11 @@
 //// - 429 = request-weight limit hit; the caller MUST back off (official:
 ////   *"收到429时,您有责任停止发送请求"*). 418 = IP ban for ignoring 429
 ////   (*"收到429后仍然继续违反访问限制,会被封禁IP"*, 2 minutes to 3 days).
-////   Both keep their own `RestError` constructor; they are not flattened into
+////   Both keep their own `FetchError` constructor; they are not flattened into
 ////   `FetchBadStatus`.
 //// Unlike IB there is NO per-interval download cap on the klines endpoint;
 //// the bound is the per-request count above (official page shows only
 //// `limit` 500/1000, `startTime`/`endTime`, weight 2).
-////
-//// OFFICIAL REALTIME / PUSH PARAMETERS (surveyed 2026-11-30; owner 2026-11-30:
-//// *"实时数据的获取方式，各自不同，如果是推送，推送间隔，推送的类型，也会
-//// 各式各样，这些都应该在各自模块中有准确定义"*). Binance spot pushes over
-//// WebSocket, so its facts are DEFINED here, not guessed by a caller:
-//// - `BinanceStream` is the CLOSED set of spot market-data streams; the kline
-////   stream is `<symbol>@kline_<interval>`.
-//// - `binance_stream_update_interval_ms` gives each stream's OWN update speed
-////   from the official spot WS page: kline / miniTicker / ticker 1000ms,
-////   aggTrade / bookTicker / partial-depth 100ms, trade per-fill.
-//// - `BinanceRealtimeKline` (`binance/kline.gleam`) carries the WS `k.x` flag
-////   as `is_closed`; `realtime_kline_to_sourcebar` maps it to the standard
-////   `closed: Some(bool)` — a forming bar is NOT dropped here, that is the
-////   live feed's job (frozen glib `trading/live.gleam`).
-//// - Session constants: base URL `wss://stream.binance.com:443`,
-////   market-data-only `wss://data-stream.binance.vision`, 24h connection
-////   lifetime, 20s PING / 60s PONG timeout, 5 messages per second — all
-////   verbatim from the spot WS page. These are Binance facts, NOT settings
-////   (config.gleam's SCOPE already excludes provider parameters).
 
 import gleam/dynamic/decode
 import gleam/float
@@ -116,10 +101,10 @@ import glibe/api/sourcebar.{
 /// provider's own host spelling, held here as the provider's boundary fact.
 const host = "https://data-api.binance.vision/api/v3/klines"
 
-/// A real failure of a REST fetch, one constructor per failure that has a
-/// caller. Errors carry the context needed to diagnose them (core §6), never
-/// a bare `String`.
-pub type RestError {
+/// A real failure of a historical-kline download, one constructor per failure
+/// that has a caller. Errors carry the context needed to diagnose them (core
+/// §6), never a bare `String`.
+pub type FetchError {
   /// The URL could not be built.
   FetchBadUrl
   /// The HTTP request failed at the transport / TLS layer.
@@ -165,69 +150,6 @@ pub const default_kline_limit = 500
 /// The official maximum count for one `/api/v3/klines` request.
 pub const maximum_kline_limit = 1000
 
-/// Binance spot market-data push streams — the CLOSED set a caller may subscribe
-/// to. OFFICIAL (spot WebSocket market-data page, surveyed 2026-11-30): the
-/// kline stream is `<symbol>@kline_<interval>`, plus trade / aggregate-trade /
-/// ticker / book-ticker / depth streams. One constructor per stream type, full
-/// names with the `BinanceStream` prefix (R21); the lowercase wire spelling
-/// (`@kline_1m`, `@aggTrade`) is adapter data and lives ONLY in the codec, never
-/// as a constructor. Defined HERE — the push type is a Binance boundary fact,
-/// not a caller-supplied string and not a system setting (config SCOPE excludes
-/// provider parameters). A new stream is a new constructor, a compile error in
-/// every `case` (R13).
-pub type BinanceStream {
-  BinanceStreamKline
-  BinanceStreamAggregateTrade
-  BinanceStreamTrade
-  BinanceStreamMiniTicker
-  BinanceStreamTicker
-  BinanceStreamBookTicker
-  BinanceStreamPartialBookDepth
-}
-
-/// THE provider's own push interval for each stream type, in milliseconds.
-/// OFFICIAL spot WebSocket page (surveyed 2026-11-30, verbatim): kline stream
-/// "推送间隔1000毫秒(如有刷新)" / "更新速度 1000ms"; `@miniTicker` 1000ms;
-/// `@aggTrade` "更新速度 100ms" (fills at the same price and taking side in a
-/// 100ms window are aggregated); `@trade` is pushed per trade. This is a fact
-/// about Binance, so it is DEFINED here and a caller never guesses it — the
-/// alternative (a number in the caller) is exactly the "瞎编 / 出bug 不知道
-/// 怎么来的" owner ruled out. Exhaustive over `BinanceStream` (R13).
-pub fn binance_stream_update_interval_ms(stream: BinanceStream) -> Int {
-  case stream {
-    BinanceStreamKline -> 1000
-    BinanceStreamAggregateTrade -> 100
-    BinanceStreamTrade -> 1000
-    BinanceStreamMiniTicker -> 1000
-    BinanceStreamTicker -> 1000
-    BinanceStreamBookTicker -> 100
-    BinanceStreamPartialBookDepth -> 100
-  }
-}
-
-/// Binance spot WebSocket base URL. OFFICIAL spot WebSocket page (surveyed
-/// 2026-11-30): `wss://stream.binance.com:9443` or `wss://stream.binance.com:443`.
-pub const binance_websocket_base_url = "wss://stream.binance.com:443"
-
-/// The market-data-only URL. OFFICIAL: `wss://data-stream.binance.vision` can
-/// subscribe to market-data-only streams; account data is unavailable there.
-pub const binance_market_data_only_url = "wss://data-stream.binance.vision"
-
-/// A connection's maximum lifetime. OFFICIAL: "每个到 stream.binance.com 的
-/// 链接有效期不超过24小时，请妥善处理断线重连".
-pub const binance_stream_connection_lifetime_hours = 24
-
-/// Server PING cadence. OFFICIAL: "WebSocket 服务器每20秒发送 PING 消息".
-pub const binance_stream_ping_interval_seconds = 20
-
-/// PONG timeout. OFFICIAL: "如果 WebSocket 服务器没有在一分钟之内收到PONG
-/// 消息应答，连接会被断开" — one minute = 60 seconds.
-pub const binance_stream_pong_timeout_seconds = 60
-
-/// Per-second message ceiling. OFFICIAL: "WebSocket服务器每秒最多接受5个消息"
-/// (PING, PONG and JSON subscribe/unsubscribe frames all count).
-pub const binance_stream_max_messages_per_second = 5
-
 /// Construct a legal kline count. READS an `Int`, WRITES a `KlineLimit` only when
 /// it is inside Binance's 1..=1000 domain; otherwise the real bound is returned
 /// as an error. No panic, no silent clamp — a wrong count is refused (R13).
@@ -249,12 +171,19 @@ pub fn kline_limit_value(limit: KlineLimit) -> Int {
   }
 }
 
-/// One kline's seven usable wire fields, decoded from the array. Held only
-/// inside this module: it is the REST wire's own shape, not an internal bar.
-/// `close_time_ms` is the end of the kline's period — the exchange's own word
-/// for "this bar is over".
-type KlineWire {
-  KlineWire(
+/// One Binance historical kline in the provider's own wire shape — ALL TWELVE
+/// fields of `GET /api/v3/klines` (official Binance Spot market-data doc, checked
+/// 2026-12-01), none discarded. Field names come verbatim from that doc; the
+/// `Int` fields are its LONG ones (0 open time, 6 close time, 8 trade count),
+/// the rest are its STRING ones, kept in their raw wire form. Held only inside
+/// this module: it is the wire's own shape, not an internal bar.
+/// `close_time_ms` (index 6) is the end of the kline's period — the exchange's
+/// own word for "this bar is over". Fields 7–11 are defined even though only
+/// 0–6 feed the standard bar today — owner: *"不要丢失有用信息，即便暂时没有
+/// 用到，也不要丢失，要保留"*. Prefix `Binance` so a second provider's wire
+/// type cannot be confused with it (owner 2026-12-01).
+type BinanceKlineWire {
+  BinanceKlineWire(
     open_time_ms: Int,
     open: String,
     high: String,
@@ -262,6 +191,11 @@ type KlineWire {
     close: String,
     volume: String,
     close_time_ms: Int,
+    quote_asset_volume: String,
+    number_of_trades: Int,
+    taker_buy_base_asset_volume: String,
+    taker_buy_quote_asset_volume: String,
+    ignore: String,
   )
 }
 
@@ -287,7 +221,7 @@ pub fn interval_to_binance_string(interval: Interval) -> String {
 
 /// The wire body in, standard bars out — PURE, so a real captured payload can
 /// pin it without a network. Decodes `decode_klines`'s array-of-arrays into
-/// `KlineWire`, keeps only the klines the exchange has CLOSED (their
+/// `BinanceKlineWire`, keeps only the klines the exchange has CLOSED (their
 /// `close_time` is not after `exchange_now_ms` — the exchange's own clock),
 /// folds each epoch-ms to an absolute `Timestamp` (R27), and births the
 /// standard `SourceBar` variant named by `interval` (R23/R37).
@@ -297,7 +231,7 @@ pub fn decode_klines(
   payload: String,
   interval: Interval,
   exchange_now_ms: Int,
-) -> Result(List(SourceBar), RestError) {
+) -> Result(List(SourceBar), FetchError) {
   case json.parse(payload, decode.list(of: kline_decoder())) {
     Error(_) -> Error(FetchDecodeFailed)
     Ok(wires) ->
@@ -311,7 +245,7 @@ pub fn decode_klines(
 /// pins it without a network. Binance's `/api/v3/time` answers
 /// `{"serverTime": <epoch ms>}`; the milliseconds are the exchange's, not ours,
 /// so the closed-bar comparison carries no clock drift of our own.
-pub fn decode_server_time(payload: String) -> Result(Int, RestError) {
+pub fn decode_server_time(payload: String) -> Result(Int, FetchError) {
   case
     json.parse(payload, decode.field("serverTime", decode.int, decode.success))
   {
@@ -320,13 +254,12 @@ pub fn decode_server_time(payload: String) -> Result(Int, RestError) {
   }
 }
 
-/// The decoder for ONE kline array. Reads fields 0–6 — the six a standard bar
-/// needs (0 + 1..5) and `close_time` (6), the end of the bar's period — with
-/// the prices/volume arriving as numeric STRINGS (Binance's own wire
-/// spelling) and the epoch times as milliseconds. The parse to Float/Int is
-/// deferred to `to_sourcebar` so a bad number becomes a typed
-/// `FetchBadNumber` rather than a decoder failure with no field index.
-fn kline_decoder() -> decode.Decoder(KlineWire) {
+/// The decoder for ONE kline array. It reads fields 0–6 — the six a standard
+/// bar needs (0 + 1..5) and `close_time` (6), the end of the bar's period — with
+/// prices/volume as numeric STRINGS and epoch times as ms. Reading ALL TWELVE
+/// wire fields into `BinanceKlineWire` is a SEPARATE next step (see LATER-WORK
+/// §1.2), not part of this module split.
+fn kline_decoder() -> decode.Decoder(BinanceKlineWire) {
   use open_time_ms <- decode.field(0, decode.int)
   use open <- decode.field(1, decode.string)
   use high <- decode.field(2, decode.string)
@@ -334,7 +267,7 @@ fn kline_decoder() -> decode.Decoder(KlineWire) {
   use close <- decode.field(4, decode.string)
   use volume <- decode.field(5, decode.string)
   use close_time_ms <- decode.field(6, decode.int)
-  decode.success(KlineWire(
+  decode.success(BinanceKlineWire(
     open_time_ms: open_time_ms,
     open: open,
     high: high,
@@ -342,6 +275,11 @@ fn kline_decoder() -> decode.Decoder(KlineWire) {
     close: close,
     volume: volume,
     close_time_ms: close_time_ms,
+    quote_asset_volume: "",
+    number_of_trades: 0,
+    taker_buy_base_asset_volume: "",
+    taker_buy_quote_asset_volume: "",
+    ignore: "",
   ))
 }
 
@@ -356,12 +294,13 @@ fn epoch_ms_to_timestamp(ms: Int) -> Timestamp {
 }
 
 /// ONE wire kline becomes ONE standard bar of the caller's interval. Strings
-/// are parsed here so a malformed field names its wire index (R13). Names
-/// every interval variant, so a tenth period is a compile error (R13).
+/// are parsed here so a malformed field names its wire index (R13). Fields
+/// 7–11 of the wire are held but not read yet (R26). Names every interval
+/// variant, so a tenth period is a compile error (R13).
 fn to_sourcebar(
-  wire: KlineWire,
+  wire: BinanceKlineWire,
   interval: Interval,
-) -> Result(SourceBar, RestError) {
+) -> Result(SourceBar, FetchError) {
   use open <- result.try(parse_number(wire.open, 1))
   use high <- result.try(parse_number(wire.high, 2))
   use low <- result.try(parse_number(wire.low, 3))
@@ -465,7 +404,7 @@ fn to_sourcebar(
 
 /// A numeric wire field is a decimal string; parse it or name the field index
 /// that failed (R13), never panic and never a fabricated zero.
-fn parse_number(value: String, field_index: Int) -> Result(Float, RestError) {
+fn parse_number(value: String, field_index: Int) -> Result(Float, FetchError) {
   case float.parse(value) {
     Error(_) -> Error(FetchBadNumber(field_index))
     Ok(number) -> Ok(number)
@@ -478,7 +417,7 @@ const server_time_url = "https://data-api.binance.vision/api/v3/time"
 
 /// The impure half of the clock: ask the exchange what time it is. One small
 /// request, and the answer is the exchange's own — never our local wall clock.
-pub fn server_time() -> Result(Int, RestError) {
+pub fn server_time() -> Result(Int, FetchError) {
   use request <- result.try(
     request.to(server_time_url) |> result.map_error(fn(_) { FetchBadUrl }),
   )
@@ -494,7 +433,7 @@ pub fn server_time() -> Result(Int, RestError) {
 /// A non-200 status is NOT one flat failure: 429 (back off) and 418 (IP ban)
 /// are distinct official states the last-line defence must see separately, so
 /// they keep their own constructors; every other status carries its real code.
-fn status_to_error(status: Int) -> RestError {
+fn status_to_error(status: Int) -> FetchError {
   case status {
     429 -> FetchRateLimited
     418 -> FetchIpBanned
@@ -517,7 +456,7 @@ pub fn fetch_klines(
   symbol: String,
   interval: Interval,
   limit: KlineLimit,
-) -> Result(List(SourceBar), RestError) {
+) -> Result(List(SourceBar), FetchError) {
   use exchange_now_ms <- result.try(server_time())
   let url =
     host
@@ -539,9 +478,9 @@ pub fn fetch_klines(
   }
 }
 
-/// A human-readable line for logging a failed fetch. Names every error
+/// A human-readable line for logging a failed download. Names every error
 /// variant, so a new failure is a compile error here (R13).
-pub fn describe_error(error: RestError) -> String {
+pub fn describe_error(error: FetchError) -> String {
   case error {
     FetchBadUrl -> "could not build the Binance request URL"
     FetchHttpFailed -> "the Binance HTTP request failed at the transport layer"

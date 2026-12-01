@@ -116,7 +116,7 @@ import glibe/trading/signal
 /// It is filled at the provider's conversion exit FROM THAT PROVIDER'S OWN
 /// FIELD, never invented here: `binance` has `close_time` and fills
 /// `Some(True)` when the exchange clock says the period ended
-/// (`rest.decode_klines` filters `close_time_ms <= exchange_now_ms`);
+/// (`history.decode_klines` filters `close_time_ms <= exchange_now_ms`);
 /// `ib` has NO such field in its official eight (`time/open/high/low/close/
 /// volume/WAP/barCount`) so its `to_sourcebar` fills `None`. A `None` means
 /// "this provider does not tell us", not "unclosed" — the two are distinct

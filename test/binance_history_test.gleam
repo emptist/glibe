@@ -1,5 +1,6 @@
-//// RED→GREEN tests for the Binance LIVE REST data source. Implements
-//// Task 1 of `.planning/phases/05-live-feed/05-01-PLAN.md`.
+//// RED→GREEN tests for the Binance historical-kline HTTP download. Implements
+//// Task 1 of `.planning/phases/05-live-feed/05-01-PLAN.md` and the module split
+//// in `.planning/phases/14-binance-module-organization/14-00-PLAN.md`.
 ////
 //// The decoder is pinned with a REAL response captured from
 //// `data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=3`
@@ -11,7 +12,7 @@ import gleam/option.{Some}
 import gleam/time/timestamp
 import glibe/api/interval.{IntervalOneMinute}
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
-import glibe/binance/rest
+import glibe/binance/history
 
 /// A real captured kline window: three one-minute BTCUSDT sourcebars. Field order
 /// is Binance's own (open_time, open, high, low, close, volume, close_time,
@@ -23,7 +24,11 @@ const real_payload =
 /// A real three-sourcebar response decodes to exactly three standard sourcebars.
 pub fn decode_real_payload_yields_three_sourcebars_test() {
   let assert Ok(sourcebars) =
-    rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
+    history.decode_klines(
+      real_payload,
+      IntervalOneMinute,
+      exchange_now_later_ms,
+    )
   assert list.length(sourcebars) == 3
   Nil
 }
@@ -32,7 +37,11 @@ pub fn decode_real_payload_yields_three_sourcebars_test() {
 /// became the same absolute Timestamp. Volume is truncated to Int.
 pub fn decode_real_sourcebar_preserves_ohlcv_and_timestamp_test() {
   let assert Ok(sourcebars) =
-    rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
+    history.decode_klines(
+      real_payload,
+      IntervalOneMinute,
+      exchange_now_later_ms,
+    )
   let assert [sourcebar, ..] = sourcebars
   assert sourcebar
     == SourceBarOneMinute(
@@ -50,7 +59,11 @@ pub fn decode_real_sourcebar_preserves_ohlcv_and_timestamp_test() {
 /// Every decoded sourcebar is of the interval the caller asked for (R23/R37).
 pub fn decode_real_sourcebars_carry_the_requested_interval_test() {
   let assert Ok(sourcebars) =
-    rest.decode_klines(real_payload, IntervalOneMinute, exchange_now_later_ms)
+    history.decode_klines(
+      real_payload,
+      IntervalOneMinute,
+      exchange_now_later_ms,
+    )
   assert list.all(sourcebars, is_one_minute)
   Nil
 }
@@ -59,7 +72,7 @@ pub fn decode_real_sourcebars_carry_the_requested_interval_test() {
 /// crash and not an empty list silently taken as "no data".
 pub fn decode_garbage_returns_error_test() {
   case
-    rest.decode_klines("not-json", IntervalOneMinute, exchange_now_later_ms)
+    history.decode_klines("not-json", IntervalOneMinute, exchange_now_later_ms)
   {
     Error(_) -> Nil
     Ok(_) -> panic as "garbage payload must be refused"
@@ -68,7 +81,7 @@ pub fn decode_garbage_returns_error_test() {
 
 /// Binance's own interval spellings (wire codes, never constructors, R21).
 pub fn interval_wire_spellings_test() {
-  assert rest.interval_to_binance_string(IntervalOneMinute) == "1m"
+  assert history.interval_to_binance_string(IntervalOneMinute) == "1m"
   Nil
 }
 
@@ -99,7 +112,7 @@ const exchange_now_later_ms = 1_795_643_760_000
 /// partial sourcebar for good.
 pub fn decode_refuses_a_kline_the_exchange_has_not_closed_test() {
   let assert Ok(sourcebars) =
-    rest.decode_klines(forming_payload, IntervalOneMinute, exchange_now_ms)
+    history.decode_klines(forming_payload, IntervalOneMinute, exchange_now_ms)
   assert list.length(sourcebars) == 2
   Nil
 }
@@ -109,7 +122,7 @@ pub fn decode_refuses_a_kline_the_exchange_has_not_closed_test() {
 /// admitted. The refusal above is about the CLOCK, not about the payload.
 pub fn decode_admits_the_same_kline_once_its_period_has_ended_test() {
   let assert Ok(sourcebars) =
-    rest.decode_klines(
+    history.decode_klines(
       forming_payload,
       IntervalOneMinute,
       exchange_now_later_ms,
@@ -120,14 +133,14 @@ pub fn decode_admits_the_same_kline_once_its_period_has_ended_test() {
 
 /// The exchange's own clock is read from Binance's `serverTime` field.
 pub fn decode_server_time_reads_the_exchange_clock_test() {
-  assert rest.decode_server_time("{\"serverTime\":1795643702285}")
+  assert history.decode_server_time("{\"serverTime\":1795643702285}")
     == Ok(1_795_643_702_285)
   Nil
 }
 
 /// A clock body that is not the exchange's shape is refused, never guessed.
 pub fn decode_server_time_refuses_a_bad_body_test() {
-  case rest.decode_server_time("not-json") {
+  case history.decode_server_time("not-json") {
     Error(_) -> Nil
     Ok(_) -> panic as "a bad clock body must be refused"
   }
@@ -145,15 +158,16 @@ fn is_one_minute(sourcebar: SourceBar) -> Bool {
 /// binance module (owner: 参数在各自模块定义、定义域不溢出), not a bare Int the
 /// caller may set to anything and the download blindly sends.
 pub fn kline_limit_rejects_zero_and_over_maximum_test() {
-  assert rest.kline_limit(0) == Error(rest.KlineLimitBelowMinimum(0))
-  assert rest.kline_limit(1001) == Error(rest.KlineLimitAboveMaximum(1001))
+  assert history.kline_limit(0) == Error(history.KlineLimitBelowMinimum(0))
+  assert history.kline_limit(1001)
+    == Error(history.KlineLimitAboveMaximum(1001))
   Nil
 }
 
 /// The boundary values and the official default are legal.
 pub fn kline_limit_accepts_boundaries_and_default_test() {
-  assert rest.kline_limit(1) == Ok(rest.KlineLimit(1))
-  assert rest.kline_limit(1000) == Ok(rest.KlineLimit(1000))
-  assert rest.kline_limit(500) == Ok(rest.KlineLimit(500))
+  assert history.kline_limit(1) == Ok(history.KlineLimit(1))
+  assert history.kline_limit(1000) == Ok(history.KlineLimit(1000))
+  assert history.kline_limit(500) == Ok(history.KlineLimit(500))
   Nil
 }

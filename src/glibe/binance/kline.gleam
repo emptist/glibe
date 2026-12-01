@@ -94,8 +94,9 @@
 //// R19 status (2026-11-14): the one body of this module, `to_sourcebar`,
 //// is filled and pinned by a test. No `todo` remains here.
 ////
-//// TWO NATIVE SHAPES, NOT ONE (owner 2026-11-30, phase 13): the REST array-of-
-//// arrays is decoded in `binance/rest.gleam` into `KlineWire`; the WS kline
+//// TWO NATIVE SHAPES, NOT ONE (owner 2026-11-30, phase 13): the historical
+//// array-of-arrays is decoded in `binance/history.gleam` into `BinanceKlineWire`;
+//// the WS kline
 //// payload (`<symbol>@kline_<interval>`, official spot WS page surveyed
 //// 2026-11-30) is `BinanceRealtimeKline` below. Its `k.x` flag — "这根K线是否
 //// 完结" — is carried as `is_closed` and mapped by
