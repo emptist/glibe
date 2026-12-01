@@ -84,11 +84,21 @@
 - **当前代码**：`src/glibe/account.gleam:27` 的 `Account { Account }` 与 `src/glibe/broker.gleam:49` 的 `Dict(AccountId, Account)` 只是通用空壳占位，不是定案。
 - **下一步**：先 plan 再 GDLTDD；不得直接把某个 provider 的变体塞进现有空壳。
 
+## 6b. Broker 是 provider 身份，当前是空壳（owner 2026-12-01 看代码后指出；新发现缺口）
+
+- **状态**：未着手；只记录 owner 裁定，未出 issue / design / plan。
+- **计划完整性**：**不完整** —— 缺 provider Broker 变体集、字段、与 account/instrument/session 关系、读写归位、测试清单。
+- **owner 逐字**：*"broker也完全是空壳，BinanceBroker IBroker完全没有在各自的folder里面定义。难道你用一个抽象的Broker去做交易？"*。
+- **裁定落点**：`docs/RULINGS.md` R86。设计源 `glib/docs/reference/switch-home-2026-10-30.md:326` 写 `Broker = provider's identity itself … Binance | IB`。
+- **当前代码**：`src/glibe/broker.gleam:46-51` 的 `Broker` 只有两个 Dict；`src/glibe/desk.gleam:59` 装这个通用空壳。`BinanceBroker` / `IBBroker` 在活动树零命中。
+- **下一步**：先 plan 再 GDLTDD；provider Broker 类型落在各自 folder。禁止拿空壳冒充已实现。
+
 ## 7. 执行顺序（建议，未裁定）
 
 1. §4 Phase 10 dict 化 —— 排队最久、影响面最大，单独一轮。
 2. §5 IB 骨架 —— 最终产品前填实。
 3. §6 Account provider-specific —— 新发现缺口，尚未设计；与 §4 的优先级未裁定，先停在计划前。
+4. §6b Broker provider-specific —— owner 看代码后新发现，空壳；尚未设计。
 
 ## 8. 门禁记录（§1–§3 完成后）
 

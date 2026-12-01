@@ -7538,3 +7538,13 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
 3. **当前代码的通用 `Account { Account }` 是占位/缺口，不是定案**：`src/glibe/account.gleam:27` 的空壳与 `src/glibe/broker.gleam:49` 的 `Dict(AccountId, Account)` 把两个 provider 的账户压成一个通用值，违背本条。
 4. **"should be in its own file" 指每个 provider 自己的文件**：owner 2026-12-01 明确 R50 逐字 *"should be in its own file"* 的所指——各经纪商账户的**类型定义放在各自经纪商自己的文件里**，由该经纪商的模块持有；通用模块不持有具体账户 type 的定义。因此 `BinanceAccount` 类型定义落在 binance 侧文件、`IBAccount` 落在 ib 侧文件。AI 此前把它读成"存在一个独立通用 `Account` type、单独放 `account.gleam`"不符合 owner 本意，判据 3 里那句"只说明当时空壳的文件落位"据此作废。
 5. **不擅改代码**：具体形状（provider 变体放哪、Bank/IB 各自变体集、读写函数归位、测试清单）必须先出 issue + design + plan，再按 GDLTDD 走；未着手前记为 `.planning/LATER-WORK-2026-12-01.md` 的开放项。
+
+## R86 — Broker 是 provider 自身的身份，不是通用容器（2026-12-01 owner 看代码后指出）
+
+**owner 逐字**：*"我之前没有去看你的代码，一看才发现，你花了那多时间做的，仅仅是一个毫无用处的彻底错误的空壳，broker也完全是空壳，BinanceBroker IBroker完全没有在各自的folder里面定义。难道你用一个抽象的Broker去做交易？"*。
+
+**裁定与判据**：
+1. **Broker = provider 身份本身**。设计源 `glib/docs/reference/switch-home-2026-10-30.md:326`：*`Broker` — the provider's identity itself … `Binance | IB`*。这与 R34（broker 就是 api provider 的另一角度）一致：按 provider 分别定义，不是一个通用 `Broker` 值套两个 Dict。
+2. **当前 `Broker` 是空壳缺口，不是定案**：`src/glibe/broker.gleam:46-51` 只有 `instruments: Dict(Symbol, Instrument)` 与 `accounts: Dict(AccountId, Account)` 两个字段加读写函数；`src/glibe/desk.gleam:59` 的 `Desk(brokers: Dict(BrokerId, Broker))` 装的就是这个通用空壳。`BinanceBroker` / `IBBroker` 在活动树零命中，`src/glibe/binance/` 与 `src/glibe/ib/` 下没有 broker 类型定义。owner 逐字"用一个抽象的Broker去做交易"指出其不可行。
+3. **provider Broker 类型落在各自 folder**：按 R85 判据 4 的同一规则，`BinanceBroker` 类型定义落在 binance 侧、`IBBroker` 落在 ib 侧；通用模块不持有具体 provider 的 Broker 定义。
+4. **不擅改代码**：Broker 的具体形状（变体集、字段、与 account / instrument / session 的关系、读写归位、测试清单）必须先出 issue + design + plan，再按 GDLTDD 走；未着手前记为 `.planning/LATER-WORK-2026-12-01.md` 的开放项。禁止拿现有空壳冒充已实现。
