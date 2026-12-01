@@ -359,95 +359,188 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
 }
 
 /// A Binance spot WebSocket kline — the WS-facing shape, DISTINCT from the REST
-/// `BinanceKline` above. OFFICIAL (spot WebSocket market-data page, surveyed
-/// 2026-11-30): the `<symbol>@kline_<interval>` payload carries `k.o/k.h/k.l/
-/// k.c/k.v` and `k.x`, where "x = 这根K线是否完结(是否已经开始下一根K线)".
-/// That `x` flag is carried as `is_closed`. Nine variants, one per interval the
-/// system serves, all with the SAME seven fields so a reader writes
-/// `kline.is_closed` without matching (R21: full names, type prefix). This is a
-/// Binance boundary fact defined in the Binance module; the wire spelling
-/// (`@kline_1m`, `k.x`) stays in the adapter, never a constructor.
+/// `BinanceKline` above. OFFICIAL `<symbol>@kline_<interval>` `k` object (spot
+/// WebSocket market-data page, surveyed 2026-12-01): 17 fields
+/// `t,T,s,i,f,L,o,c,h,l,v,n,x,q,V,Q,B`. ALL are carried here, none discarded —
+/// owner: *"不要丢失有用信息，即便暂时没有用到，也不要丢失，要保留"*.
+/// Binance's single letters exist ONLY on the wire: they shrink the JSON
+/// payload. They are NOT copied into this type — where the full official name
+/// is known the field spells it out, so a reader never has to decode a letter
+/// (owner 2026-12-01; R21 full names). Mapping (ISSUE §3.2):
+/// `t`→`open_time`, `T`→`close_time`, `s`→`symbol`, `f`→`first_trade_id`,
+/// `L`→`last_trade_id`, `o/c/h/l/v`→OHLCV, `n`→`number_of_trades`,
+/// `x`→`is_closed`, `q`→`quote_asset_volume`,
+/// `V/Q`→`taker_buy_base/quote_asset_volume`, `B`→`ignore`. `i` (interval) is
+/// NOT a field: it is the VARIANT (R23/R37) — storing it as data could disagree
+/// with the type. That leaves 16 named fields + the interval variant = 17.
+/// Field types follow the REST `BinanceKline`: LONG→`Int`/`Timestamp`,
+/// decimal STRING→`Float`, symbol/ignore STRING→`String`.
+/// Nine variants, one per interval the system serves, all with the SAME fields
+/// so a reader writes `kline.is_closed` without matching (R21: full names,
+/// type prefix). This is a Binance boundary fact defined in the Binance module;
+/// the wire spelling (`@kline_1m`, `k.x`) stays in the adapter, never a ctor.
 pub type BinanceRealtimeKline {
   BinanceRealtimeKlineOneMinute(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
   BinanceRealtimeKlineThreeMinute(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
   BinanceRealtimeKlineFifteenMinute(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
   BinanceRealtimeKlineThirtyMinute(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
   BinanceRealtimeKlineOneHour(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
   BinanceRealtimeKlineFourHour(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
   BinanceRealtimeKlineOneDay(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
   BinanceRealtimeKlineOneWeek(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
   BinanceRealtimeKlineOneMonth(
     open_time: Timestamp,
+    close_time: Timestamp,
+    symbol: String,
+    first_trade_id: Int,
+    last_trade_id: Int,
     open: Float,
     high: Float,
     low: Float,
     close: Float,
     volume: Float,
+    number_of_trades: Int,
     is_closed: Bool,
+    quote_asset_volume: Float,
+    taker_buy_base_asset_volume: Float,
+    taker_buy_quote_asset_volume: Float,
+    ignore: String,
   )
 }
 

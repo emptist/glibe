@@ -182,7 +182,7 @@ pub fn kline_limit_value(limit: KlineLimit) -> Int {
 /// 0–6 feed the standard bar today — owner: *"不要丢失有用信息，即便暂时没有
 /// 用到，也不要丢失，要保留"*. Prefix `Binance` so a second provider's wire
 /// type cannot be confused with it (owner 2026-12-01).
-type BinanceKlineWire {
+pub type BinanceKlineWire {
   BinanceKlineWire(
     open_time_ms: Int,
     open: String,
@@ -197,6 +197,15 @@ type BinanceKlineWire {
     taker_buy_quote_asset_volume: String,
     ignore: String,
   )
+}
+
+/// One positional element of a raw kline array, before it is assigned to a
+/// named field. Binance's 12 fields alternate LONG (`Int`) and decimal STRING
+/// (`String`), so a row is decoded as a list of these tagged cells and then
+/// matched field-by-field. A private decoder detail — never leaves this module.
+type KlineCell {
+  KlineCellInt(Int)
+  KlineCellString(String)
 }
 
 /// Binance's own spelling of the interval for `GET /api/v3/klines`
@@ -254,33 +263,91 @@ pub fn decode_server_time(payload: String) -> Result(Int, FetchError) {
   }
 }
 
-/// The decoder for ONE kline array. It reads fields 0–6 — the six a standard
-/// bar needs (0 + 1..5) and `close_time` (6), the end of the bar's period — with
-/// prices/volume as numeric STRINGS and epoch times as ms. Reading ALL TWELVE
-/// wire fields into `BinanceKlineWire` is a SEPARATE next step (see LATER-WORK
-/// §1.2), not part of this module split.
+/// Decode the raw array-of-arrays into the provider's OWN wire shape, all
+/// twelve official fields per row, nothing discarded — owner: *"12的值应该
+/// 都是有用的…要保留"*. PURE: a captured payload pins it with no network.
+/// Public so a test can assert the wire fields survive (R47: name the reader);
+/// `decode_klines` is the reader that turns these into standard `SourceBar`s.
+/// A row that is not exactly twelve well-typed fields is refused as a whole —
+/// no silent padding with fake zeros (R13).
+pub fn decode_kline_wires(
+  payload: String,
+) -> Result(List(BinanceKlineWire), FetchError) {
+  case json.parse(payload, decode.list(of: kline_decoder())) {
+    Error(_) -> Error(FetchDecodeFailed)
+    Ok(wires) -> Ok(wires)
+  }
+}
+
+/// The decoder for ONE kline array. Binance sends a twelve-element array whose
+/// LONG fields (0 open time, 6 close time, 8 trade count) are JSON integers and
+/// whose other nine are decimal STRINGS. `decode.field(int, …)` on Erlang
+/// indexes only the first eight elements of a Gleam List, so the whole row is
+/// read with `decode.list` (no index cap, measured 2026-12-01) into tagged
+/// `KlineCell`s, then matched position-by-position into `BinanceKlineWire`.
+/// Exactly twelve cells are required; a short/long row or a wrong-typed cell
+/// fails the decoder and becomes `FetchDecodeFailed` — never a fake default.
 fn kline_decoder() -> decode.Decoder(BinanceKlineWire) {
-  use open_time_ms <- decode.field(0, decode.int)
-  use open <- decode.field(1, decode.string)
-  use high <- decode.field(2, decode.string)
-  use low <- decode.field(3, decode.string)
-  use close <- decode.field(4, decode.string)
-  use volume <- decode.field(5, decode.string)
-  use close_time_ms <- decode.field(6, decode.int)
-  decode.success(BinanceKlineWire(
-    open_time_ms: open_time_ms,
-    open: open,
-    high: high,
-    low: low,
-    close: close,
-    volume: volume,
-    close_time_ms: close_time_ms,
+  decode.list(of: kline_cell_decoder())
+  |> decode.then(fn(cells) {
+    case cells {
+      [
+        KlineCellInt(open_time_ms),
+        KlineCellString(open),
+        KlineCellString(high),
+        KlineCellString(low),
+        KlineCellString(close),
+        KlineCellString(volume),
+        KlineCellInt(close_time_ms),
+        KlineCellString(quote_asset_volume),
+        KlineCellInt(number_of_trades),
+        KlineCellString(taker_buy_base_asset_volume),
+        KlineCellString(taker_buy_quote_asset_volume),
+        KlineCellString(ignore),
+      ] ->
+        decode.success(BinanceKlineWire(
+          open_time_ms: open_time_ms,
+          open: open,
+          high: high,
+          low: low,
+          close: close,
+          volume: volume,
+          close_time_ms: close_time_ms,
+          quote_asset_volume: quote_asset_volume,
+          number_of_trades: number_of_trades,
+          taker_buy_base_asset_volume: taker_buy_base_asset_volume,
+          taker_buy_quote_asset_volume: taker_buy_quote_asset_volume,
+          ignore: ignore,
+        ))
+      _ -> decode.failure(binance_kline_wire_placeholder, "12-field kline row")
+    }
+  })
+}
+
+/// A placeholder for a failed decode. Never returned — `decode.failure` only
+/// uses it to carry the expected-type name in the error (stdlib contract).
+const binance_kline_wire_placeholder =
+  BinanceKlineWire(
+    open_time_ms: 0,
+    open: "",
+    high: "",
+    low: "",
+    close: "",
+    volume: "",
+    close_time_ms: 0,
     quote_asset_volume: "",
     number_of_trades: 0,
     taker_buy_base_asset_volume: "",
     taker_buy_quote_asset_volume: "",
     ignore: "",
-  ))
+  )
+
+/// One positional cell of a kline row: Binance's LONG fields are JSON ints,
+/// the rest decimal strings. `one_of` first tries int, then string.
+fn kline_cell_decoder() -> decode.Decoder(KlineCell) {
+  decode.one_of(decode.int |> decode.map(KlineCellInt), [
+    decode.string |> decode.map(KlineCellString),
+  ])
 }
 
 /// Fold the wire's epoch milliseconds into one absolute `Timestamp` (R27),

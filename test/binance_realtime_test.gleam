@@ -50,27 +50,9 @@ pub fn binance_stream_update_interval_ms_test() {
 /// bar's `closed: Some(bool)` — not a local clock, not a猜.
 pub fn binance_realtime_kline_closed_flag_test() {
   let at = timestamp.from_unix_seconds(1_700_000_000)
-  let ws_kline =
-    kline.BinanceRealtimeKlineOneMinute(
-      open_time: at,
-      open: 1.0,
-      high: 2.0,
-      low: 0.5,
-      close: 1.5,
-      volume: 10.0,
-      is_closed: True,
-    )
+  let ws_kline = one_minute_kline(at, True)
   assert ws_kline.is_closed == True
-  let forming =
-    kline.BinanceRealtimeKlineOneMinute(
-      open_time: at,
-      open: 1.0,
-      high: 2.0,
-      low: 0.5,
-      close: 1.5,
-      volume: 10.0,
-      is_closed: False,
-    )
+  let forming = one_minute_kline(at, False)
   assert forming.is_closed == False
   Nil
 }
@@ -80,16 +62,7 @@ pub fn binance_realtime_kline_closed_flag_test() {
 /// transform (R28), done here in the provider module — not in the standard layer.
 pub fn binance_realtime_kline_to_sourcebar_carries_closed_test() {
   let at = timestamp.from_unix_seconds(1_700_000_000)
-  let ws_kline =
-    kline.BinanceRealtimeKlineOneMinute(
-      open_time: at,
-      open: 1.0,
-      high: 2.0,
-      low: 0.5,
-      close: 1.5,
-      volume: 10.0,
-      is_closed: True,
-    )
+  let ws_kline = one_minute_kline(at, True)
   let assert Ok(sourcebar) = kline.realtime_kline_to_sourcebar(ws_kline)
   assert sourcebar.closed == option.Some(True)
   Nil
@@ -103,5 +76,50 @@ pub fn binance_websocket_session_constants_test() {
   assert stream.binance_stream_ping_interval_seconds == 20
   assert stream.binance_stream_pong_timeout_seconds == 60
   assert stream.binance_stream_max_messages_per_second == 5
+  Nil
+}
+
+/// Build one WS kline with ALL 16 official fields (interval `i` is the variant).
+/// Field values mirror the official `k` object (ISSUE §3.2) so the shape test
+/// below can prove none of them are discarded.
+fn one_minute_kline(
+  open_time: timestamp.Timestamp,
+  is_closed: Bool,
+) -> kline.BinanceRealtimeKline {
+  kline.BinanceRealtimeKlineOneMinute(
+    open_time: open_time,
+    close_time: timestamp.from_unix_seconds(1_700_000_060),
+    symbol: "BTCUSDT",
+    first_trade_id: 100,
+    last_trade_id: 199,
+    open: 1.0,
+    high: 2.0,
+    low: 0.5,
+    close: 1.5,
+    volume: 10.0,
+    number_of_trades: 42,
+    is_closed: is_closed,
+    quote_asset_volume: 1234.5,
+    taker_buy_base_asset_volume: 6.0,
+    taker_buy_quote_asset_volume: 700.25,
+    ignore: "0",
+  )
+}
+
+/// ALL 17 official WS `k` fields survive on the type — 16 named fields plus
+/// `i` (interval) carried by the variant. Owner: "不要丢失有用信息…要保留".
+/// Pins the nine fields that were previously absent (T/s/f/L/n/q/V/Q/B).
+pub fn binance_realtime_kline_preserves_all_official_fields_test() {
+  let at = timestamp.from_unix_seconds(1_700_000_000)
+  let k = one_minute_kline(at, True)
+  assert k.close_time == timestamp.from_unix_seconds(1_700_000_060)
+  assert k.symbol == "BTCUSDT"
+  assert k.first_trade_id == 100
+  assert k.last_trade_id == 199
+  assert k.number_of_trades == 42
+  assert k.quote_asset_volume == 1234.5
+  assert k.taker_buy_base_asset_volume == 6.0
+  assert k.taker_buy_quote_asset_volume == 700.25
+  assert k.ignore == "0"
   Nil
 }
