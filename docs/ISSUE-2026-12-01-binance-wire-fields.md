@@ -63,12 +63,19 @@ Binance Spot API 官方 market-data 文档（developers.binance.com，查证 202
 - 标准 `SourceBar` 转化只读它需要的字段；其余 5 个字段**保留在 provider 原生 type 里**，
   符合 R28/R26"不丢信息，即便当前无消费方"。
 
-### 4.2 记录但不擅自扩张（WS 17 字段这条线）
+### 4.2 ✅ 已完成 — WS 17 字段这条线
 
-`BinanceRealtimeKline`（`kline.gleam:369`）当前只有 7 字段，官文 `k` 对象有 17 字段。
-owner 本轮点名的是"12 字段"（REST），未点名 WS。WS 补全属同一原则的**，但改变其字段集
-会牵动 9 变体构造点与 `realtime_kline_to_sourcebar`，范围覆盖更大。记为下一步独立项，
-待 owner 确认后做，不在本轮顺手改——避免又一次"自作主张"。
+owner 2026-12-01 后续逐字："这部分的工作，尤其是 Binance 的数据源自定义类型，必须定义完整，
+不留死角"——明确把 WS 也纳入。`BinanceRealtimeKline` 9 变体各 7 → 16 字段，补全
+`T/s/f/L/n/q/V/Q/B`；`i`(interval) 由变体承载（R23/R37），16 + 1 = 17。
+
+**命名原则（owner 2026-12-01）**：Binance 的单字母 `T/s/f/L/n/q/V/Q/B` 是 wire 传输层
+为减小 JSON 体积的缩写，**不照搬进 Gleam type**；已知全称的字段一律用全称
+（`close_time`/`symbol`/`first_trade_id`/`last_trade_id`/`number_of_trades`/
+`quote_asset_volume`/`taker_buy_base_asset_volume`/`taker_buy_quote_asset_volume`/`ignore`），
+一目了然（R21）。单字母仅出现在文档映射行，说明官文 wire 出处。
+
+测试 `binance_realtime_kline_preserves_all_official_fields_test` 钉住后 9 字段真值。
 
 ## 5. 认知锚点（防止再绕）
 

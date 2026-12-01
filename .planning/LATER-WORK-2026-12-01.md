@@ -1,83 +1,51 @@
-# 后期事项清单（未着手）— 2026-12-01
+# 事项清单 — 2026-12-01（§1–§3 已完成，§4–§5 未着手）
 
-> 把当前**已知但还没做**的工作集中写在这里。每条标注两件事：
-> - **状态**：未着手 = 代码/测试没有任何改动（唯一例外见 §0 当前工作区）。
-> - **计划完整性**：不完整 = 步骤、验收或设计尚未写全，后续补；**不伪装成完备计划**。
+> 每条标注状态与计划完整性。**已完成**项保留落地记录（做了什么、验证结果），
+> 便于后续会话确认，不伪装成未做。**未着手**项注明缺什么。
 >
-> 本文件**不是待裁决项**：`docs/PENDING_DECISIONS.md` 决策区仍为 **0 项**。下列全部是
+> 本文件**不是待裁决项**：`docs/PENDING_DECISIONS.md` 决策区仍为 **0 项**。全部是
 > "按已定规则继续做"的实现工作，不设选择题、不推给 owner。
 >
 > 依据链：owner 逐字见 `docs/PENDING_DECISIONS.md`、`docs/ISSUE-2026-12-01-binance-wire-fields.md`；
 > 官文字段见后者 §3；模块归属见 `docs/DESIGN-2026-12-01-binance-module-organization.md`。
 
-## 0. 当前工作区（唯一已动的地方）
+## 1. ✅ 已完成 — Binance REST wire 12 字段（owner 点名）
 
-- `src/glibe/binance/rest.gleam`：只改了 **type 定义** —— `KlineWire` → `BinanceKlineWire`，
-  字段 7 → 官文 12（§1.1）。函数一行未动。
-- 因此 `gleam check` 当前 **RED**：`kline_decoder` / `to_sourcebar` 仍引用旧 `KlineWire`。
-  这是 GDLTDD 的 RED 起点，属预期。
-- 解码实验探针（`decode_*_probe_test.gleam`）已全部删除，工作区无残留。
-- 代码未提交。
+官文事实与 owner 逐字已入库 `docs/ISSUE-2026-12-01-binance-wire-fields.md` §3.1。
 
-## 1. Binance REST wire 收尾（owner 2026-12-01 点名的那条线）
+- **type**：`KlineWire` → `BinanceKlineWire`，7 → 官文 12 字段，名字逐字用官文，
+  并设为 `pub`（provider 原生形态公开，供测试钉住字段）。
+- **解码器**：`kline_decoder` 用 `decode.list(of: kline_cell_decoder())` + `decode.then`
+  按位置读全 12 字段，不再塞假值；`KlineCell`(Int|String) `one_of` 处理 LONG/decimal
+  混合类型；字段数不足 12 或类型错位整体 `FetchDecodeFailed`。
+  `decode.field(int,…)` 在 Erlang 只索引 Gleam List 前 8 个元素，故不用它。
+- **公开出口**：新增 `decode_kline_wires(payload) -> Result(List(BinanceKlineWire), FetchError)`
+  （R47 命名读者）；`decode_klines` 复用它再转标准 `SourceBar`。
+- **测试**：`decode_kline_wires_preserves_all_twelve_official_fields_test` 钉住真实 payload
+  的 12 个字段真值（尤其后 5 个不再假值）；`decode_kline_wires_refuses_a_short_row_test`
+  钉住 8 字段行被拒。
+- **验证**：见 §7 门禁记录（130 passed）。
 
-官文事实与 owner 逐字已入库 `docs/ISSUE-2026-12-01-binance-wire-fields.md`。
-方案已实测可行：**未着手**（只写了 type，没写测试、没填体）。
+## 2. ✅ 已完成 — Binance WS 17 字段
 
-### 1.1 ✅ 已做 — type 定义
-`KlineWire` → `BinanceKlineWire`，7 → 12 字段，名字逐字用官文。状态：已改，未提交。
+官文 `k` 对象 17 字段 `t,T,s,i,f,L,o,c,h,l,v,n,x,q,V,Q,B` 见 ISSUE §3.2。
 
-### 1.2 未着手 — 解码器读全 12 字段
-- **状态**：未着手。
-- **计划完整性**：**部分** —— 方案已实测（`decode.list` + `one_of(int|string)` 按位置组装，
-  12 个混合类型元素可读全，探针 2026-12-01 跑过），但**测试 RED 未写、body 未填、验收未定**。
-- **要做**：`kline_decoder` 从 7 字段改为读全 12；坏字段仍产出带 wire index 的
-  `FetchBadNumber`/`FetchDecodeFailed`，不丢字段。
-- **缺**：RED 测试用例（12 字段 wire 的完整构造断言、坏字段断言）、边界（字段数不足 12）。
+- **type**：`BinanceRealtimeKline` 9 个变体各 7 → 16 字段，补 `T/s/f/L/n/q/V/Q/B`，
+  名字用全称（`close_time`/`symbol`/`first_trade_id`/`last_trade_id`/`number_of_trades`/
+  `quote_asset_volume`/`taker_buy_base_asset_volume`/`taker_buy_quote_asset_volume`/`ignore`）。
+  **单字母只留在 wire 传输层**（为减小 JSON 体积），不进 Gleam type（owner 2026-12-01；
+  R21 全称）。`i`(interval) 由变体承载，不入字段（R23/R37）——16 字段 + interval 变体 = 17。
+- **测试**：`one_minute_kline` 辅助构造 16 字段；`binance_realtime_kline_preserves_all_official_fields_test`
+  钉住后 9 字段真值；`closed` 转化测试复用辅助函数。
 
-### 1.3 未着手 — 转化函数签名同步
-- **状态**：未着手。
-- **计划完整性**：**完整**（机械改名，无设计分叉）。
-- **要做**：私有 `to_sourcebar(wire: KlineWire, …)` → `BinanceKlineWire`；
-  `decode_klines` 的 `///` 里 `KlineWire` 字样同步。
+## 3. ✅ 已完成 — Phase 14 模块重组
 
-### 1.4 未着手 — 模块头错误描述修正
-- **状态**：未着手。
-- **计划完整性**：**完整**（事实纠错，非设计）。
-- **要做**：`rest.gleam` 模块头把 `BinanceKline` 误称 "websocket-facing shape" 改正
-  （WS 形态实为 `BinanceRealtimeKline`）；字段 7–11 "属于 WS 记录" 的错误说法删除。
-  该文件若被 Phase 14 删除，则此条并入 Phase 14 的新模块文档，不重复做。
+代码见 `src/glibe/binance/{history,stream}.gleam`，计划见 `.planning/phases/14-binance-module-organization/14-00-PLAN.md`。
 
-### 1.5 未着手 — 六门禁与提交
-- **状态**：未着手。
-- **计划完整性**：**部分** —— 门禁清单明确，但 `BinanceKlineWire` 的完整构造断言
-  要补进哪些测试文件尚未逐一定位（grep 显示 `KlineWire` 还在 `kline.gleam:98`
-  注释、旧审计文档多处）；历史文档按 R38 不动，只改活动代码与活动文档。
-
-## 2. Binance WS 17 字段补全（未在 owner 本轮点名范围）
-
-- **状态**：未着手。
-- **计划完整性**：**不完整** —— 官文 17 字段已查齐（`t,T,s,i,f,L,o,c,h,l,v,n,x,q,V,Q,B`，
-  见 ISSUE §3.2），但**字段集改动牵动 9 个变体构造点与 `realtime_kline_to_sourcebar`，
-  逐一映射的设计、测试、验收全部未写**。
-- **要做**：`BinanceRealtimeKline`（`kline.gleam:369`，现 7 字段）补到官文 17 字段；
-  按 owner "不要丢失有用信息"逐项保留。
-- **缺**：9 变体 × 17 字段的构造点清单、`realtime_kline_to_sourcebar` 的取值映射表、
-  RED/GREEN 测试、与 Phase 13 实时推送参数的衔接。
-- **注**：owner 本轮点名的是 REST 12 字段，这条**未点名**；列在这里是"已知后期事项"，
-  不是把它塞进本轮。
-
-## 3. Phase 14 — Binance 模块重组（`history.gleam` / `stream.gleam`）
-
-- **状态**：未着手（设计文档完成，代码零改动；`14-00-PLAN.md` 标"待放行"）。
-- **计划完整性**：**部分且已过时** —— Task 1–4 步骤齐全，但计划写在 §1 改名之前，
-  `14-00-PLAN.md:11` 仍写 `KlineWire`(私有)，`docs/DESIGN…module-organization.md` §25/37/38/41、
-  `docs/ISSUE…module-organization.md` §23/39/55 也仍写 `KlineWire`。**这些符号名须先同步为
-  `BinanceKlineWire`，否则照旧计划执行会失败。**
-- **要做**：`rest.gleam` 拆为 `history.gleam`（HTTP 下载）+ `stream.gleam`（WS 推送参数），
-  `RestError` → `FetchError`，删除 `rest.gleam`，更新全部 import 与测试。
-- **缺**：与 §1（wire 12 字段）、§2（WS 17 字段）的**执行顺序**未定 —— 先补全字段再搬模块，
-  还是先搬再补，会影响冲突面。三条线不宜并行改同一文件。
+- `rest.gleam` → `history.gleam`（HTTP 下载）+ `stream.gleam`（WS 推送参数），`rest.gleam` 删除；
+  `RestError` → `FetchError`，`KlineWire` → `BinanceKlineWire`。
+- 测试 `binance_rest_test.gleam` → `binance_history_test.gleam`；活动代码 `rest` 命名零命中。
+- 三个 `to_sourcebar` 各归其类型：`history`（wire）、`kline`（REST 强类型）、`kline`（WS 实时）。
 
 ## 4. Phase 10 — `databar_list` → `databar_dict`（排队最久的"正事"）
 
@@ -87,7 +55,7 @@
   逐项核对**，不能直接照搬计划执行。
 - **要做**：S1 = `databar_list` → `databar_dict: Dict(Int, DataBar)`，保持行为等价
   （dict 按 idx 寻址 vs list 按 head 寻址），影响面最大。
-- **缺**：当前实际符号名对照表、S2 及以后阶段的细化、与 §1–§3 的先后顺序。
+- **缺**：当前实际符号名对照表、S2 及以后阶段的细化。
 
 ## 5. IB 三个骨架填充（最终产品必须做）
 
@@ -99,13 +67,13 @@
 - **现状**：开发期允许 WAE 红（3 条带标签 `Todo found` + 5 条骨架未用参数）；
   最终产品必须 WAE 绿。系统目前仅靠 Binance 运转，IB 无 `test/` 外调用方。
 
-## 6. 执行顺序（建议，未定）
+## 6. 执行顺序（建议，未裁定）
 
-1. §1 REST wire 收尾 —— 当前 check RED 就是它造成的，先闭合。
-2. §3 Phase 14 重组 —— 搬模块时带上已补全的 `BinanceKlineWire`（先同步计划符号名）。
-3. §2 WS 17 字段 —— 与 Phase 13 实时推送参数衔接。
-4. §4 Phase 10 dict 化 —— 排队最久、影响面最大，单独一轮。
-5. §5 IB 骨架 —— 最终产品前填实。
+1. §4 Phase 10 dict 化 —— 唯一的"正事"，排队最久、影响面最大，单独一轮。
+2. §5 IB 骨架 —— 最终产品前填实。
 
-> 这个顺序是**建议，不是已裁定**；owner 可调整。无论顺序如何，
-> §3 计划里的旧符号名必须先同步，否则按计划执行会 RED。
+## 7. 门禁记录（§1–§3 完成后）
+
+`gleam format --check` / `check` / `docs build` / `export package-interface` 全绿；
+`gleam test` **130 passed, no failures**（127 + 3 新增字段测试）；
+WAE 红仅因 IB 三处 `SKELETON` 骨架 warning + 5 条骨架未用参数，无 `Unused imported module` 真错误。
