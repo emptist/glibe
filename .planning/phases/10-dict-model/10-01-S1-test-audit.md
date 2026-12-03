@@ -26,7 +26,7 @@ dict 化后不成立——这是测试红的唯一根因，不是实现 bug。
 | `test/glibe_test.gleam` | `bars_listed_*` | 签名断言→`fn(Dict(Int,DataBar))->Int`；期望 size 0/1/2（非旧 idx+1=42） | `bars_listed = dict.size`，O(1) |
 | `test/glibe_test.gleam` | `leaf_cma_recurrence` | `[]`→`dict.new()`、`[prev]`→`dict.from_list([#(9,prev)])`；λ 写 `databar` | cma_recurrence 读 `dict.get(idx-1)`；N=1 期望 15.0 |
 | `test/glibe_test.gleam` | `timeframe_archived_*` | 改名 `*_inserts_by_idx_test`；断言改 `dict.get(dict,41)==Ok(working)`、size 1 | 归档 = dict.insert(key=idx)，不再 prepend list |
-| `test/desk_ingest_test.gleam` | `feed_archives_*` | `databar_list`→`databar_dict`；head 比较→`dict.get(dict, archived.idx)==Ok(archived)` | feed 返回归档 bar，按 idx 寻址 |
+| `test/desk_ingest_test.gleam` | `feed_archives_*` | `databar_list`→`databar_dict`；head 比较→`dict.get(dict, archived.idx)==Ok(archived)` | feed 从 gate 后的 `working_databar.idx` 取键、归档后按该键读回最终 bar；不从 dict 猜 max_idx |
 | `test/domain_steps_test.gleam` | `tf_working` helper | list→`dict.from_list(list.map(...#(idx,bar)))`；参数名 `working_databar`/`settled_databars` | 调用点仍传 list（可读），内部转 dict；idx 按 bar 自带 |
 | `test/domain_steps_test.gleam` | 3 个 leaves 测试 | settled `last` idx=2（=working_databar.idx-1）；working idx=3；reborn 断言 idx=3 | previous=`dict.get(idx-1)`；叶子 end=last_bar(idx2)、size 2 |
 | `test/timeframe_steps_test.gleam` | `with_working` helper | 同上 list→dict 转换 | 调用点传 list，内部转 dict |
