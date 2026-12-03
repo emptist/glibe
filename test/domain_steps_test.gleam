@@ -22,6 +22,7 @@
 //// the field/value it expects, not merely "does not crash".
 
 import fixture
+import gleam/dict
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp
@@ -188,7 +189,7 @@ pub fn leaves_settle_and_reborn_on_death_test() {
   let start = databar_at(1, 100.0)
   let previous_databar = databar_at(2, 99.0)
   let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
-  let working_databar = databar_at(4, 101.0)
+  let working_databar = databar_at(3, 101.0)
   let timeframe =
     timeframe.Timeframe(
       ..tf_working(working_databar, [previous_databar]),
@@ -198,10 +199,11 @@ pub fn leaves_settle_and_reborn_on_death_test() {
   let assert Some(settled) = out.yin_leaf_settled
   assert leaf.start_bar(settled).idx == 1
   let assert Some(end) = leaf.end_bar(settled)
-  // last_bar is the HEAD of databar_list (idx 2), not the killing bar (idx 4).
+  // Phase 10 S1: the previous databar is key idx-1 = 2 in databar_dict,
+  // not the killing bar (idx 3).
   assert end.idx == 2
   let assert Some(reborn) = out.growing_yin_leaf
-  assert leaf.start_bar(reborn).idx == 4
+  assert leaf.start_bar(reborn).idx == 3
   Nil
 }
 
@@ -213,7 +215,7 @@ pub fn leaves_records_settled_leaf_in_lists_test() {
   let start = databar_at(1, 100.0)
   let previous_databar = databar_at(2, 99.0)
   let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
-  let working_databar = databar_at(4, 101.0)
+  let working_databar = databar_at(3, 101.0)
   let timeframe =
     timeframe.Timeframe(
       ..tf_working(working_databar, [previous_databar]),
@@ -236,7 +238,7 @@ pub fn leaves_records_significant_leaf_in_both_lists_test() {
   let start = databar_at(1, 100.0)
   let previous_databar = databar_at(2, 99.0)
   let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
-  let working_databar = databar_at(4, 101.0)
+  let working_databar = databar_at(3, 101.0)
   let timeframe =
     timeframe.Timeframe(
       ..tf_working(working_databar, [previous_databar]),
@@ -271,7 +273,7 @@ pub fn bar_admitted_refuses_out_of_order_bands_test() {
   assert indicator.single_bar_test(broken) != Ok(Nil)
   let out = timeframe.bar_admitted(fixture.timeframe_with(Some(broken), []))
   assert out.working_databar == None
-  assert out.databar_list == []
+  assert out.databar_dict == dict.new()
   Nil
 }
 

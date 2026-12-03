@@ -7,10 +7,11 @@
 //// centre, all seven Bollinger lines, KDJ with M, the cached-extreme recurrences,
 //// and the runtime band-order test. Owner 2026-11-23: *"所有技术指标，glib有的，
 //// 你不能残缺不全"* — nothing glib computes may be omitted. Also pinned: the pipe
-//// contract (identity and `databar_list` unchanged; only the working_databar's own
+//// contract (identity and `databar_dict` unchanged; only the working_databar's own
 //// fields move). Numbers are hand-computable with the small windows in `settings`.
 
 import fixture
+import gleam/dict
 import gleam/option
 import gleam/time/timestamp
 import gleeunit
@@ -169,13 +170,14 @@ pub fn indicator_sigma_and_band_first_bar_test() {
 }
 
 /// The step changes ONLY the working_databar's computed fields: identity (idx,
-/// timestamp, signal) and the archived `databar_list` are untouched.
+/// timestamp, signal) and the archived `databar_dict` are untouched.
 pub fn indicator_preserves_identity_and_list_test() {
   let previous_databar = databar_at(1, 20.0, 21.0, 19.0, 20.0)
   let working_databar = databar_at(2, 30.0, 35.0, 25.0, 0.0)
   let timeframe = with_working(working_databar, [previous_databar])
   let out = timeframe.indicator(timeframe, settings())
-  assert out.databar_list == [previous_databar]
+  assert dict.get(out.databar_dict, previous_databar.idx)
+    == Ok(previous_databar)
   let assert option.Some(result) = out.working_databar
   assert result.idx == working_databar.idx
   assert result.timestamp == working_databar.timestamp
@@ -192,9 +194,9 @@ pub fn leaf_cma_reads_twin_and_selected_ma_test() {
   let start = databar_at(10, 100.0, 101.0, 99.0, 100.0)
   let yin = leaf.YinLeaf(start, option.None, start)
   let yang = leaf.YangLeaf(start, option.None, start)
-  // born this bar: N=0 -> the bar's own sma_tiny
-  assert leaf.leaf_cma(start, [], yin) == 100.0
-  assert leaf.leaf_cma(start, [], yang) == 100.0
+  // born this bar: N=0 -> the bar's own sma_tiny; the dict is irrelevant
+  assert leaf.leaf_cma(start, dict.new(), yin) == 100.0
+  assert leaf.leaf_cma(start, dict.new(), yang) == 100.0
   // second bar: N=1, previous CMA 100, this bar's sma_tiny 80 -> 90
   let previous_databar =
     databar.DataBar(
@@ -203,9 +205,11 @@ pub fn leaf_cma_reads_twin_and_selected_ma_test() {
       yang_leaf_cma: 60.0,
     )
   let cur = databar_at(11, 80.0, 81.0, 79.0, 80.0)
-  assert leaf.leaf_cma(cur, [previous_databar], yin) == 90.0
+  // Phase 10 S1: the previous databar is keyed by its own idx (10 = cur.idx - 1).
+  let settled = dict.from_list([#(previous_databar.idx, previous_databar)])
+  assert leaf.leaf_cma(cur, settled, yin) == 90.0
   // yang uses ITS twin: previous yang_leaf_cma 60, raw 80 -> 70
-  assert leaf.leaf_cma(cur, [previous_databar], yang) == 70.0
+  assert leaf.leaf_cma(cur, settled, yang) == 70.0
   Nil
 }
 

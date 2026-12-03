@@ -29,6 +29,7 @@
 //// list is spelled out for tests, not because production lacks a birth point.
 
 import gleam/dict
+import gleam/list
 import gleam/option.{type Option, None}
 import glibe/api/interval.{IntervalOneMinute}
 import glibe/api/symbol
@@ -41,19 +42,26 @@ import glibe/timeframe
 
 /// A Timeframe carrying the bar being worked and the history already archived.
 /// `working_databar` is `None` for a record that has never been worked, and
-/// `databar_list` is the archived history — `timeframe_with(None, [])` is the
-/// empty holder.
+/// `databar_dict` is the archived history keyed by each bar's own `idx` —
+/// `timeframe_with(None, [])` is the empty holder.
+///
+/// TEST-ONLY convenience: callers pass a readable newest-first list of
+/// already-settled databars; this fixture keys it by `DataBar.idx`. Phase 10
+/// S1 requires those idx to be continuous from 0 with no gaps
+/// (`DICT-REFACTOR-ANALYSIS:49-58`; `10-01-S1-test-audit.md` §7).
 ///
 /// The record is written **here, directly** — no `new`, no wrapper that hides
 /// the constructor (owner 2026-11-23).
 pub fn timeframe_with(
   working_databar: Option(DataBar),
-  databar_list: List(DataBar),
+  settled_databars: List(DataBar),
 ) -> timeframe.Timeframe {
   timeframe.Timeframe(
     growing_target_sourcebar: None,
     working_databar: working_databar,
-    databar_list: databar_list,
+    databar_dict: dict.from_list(
+      list.map(settled_databars, fn(databar) { #(databar.idx, databar) }),
+    ),
     growing_yin_leaf: None,
     growing_yang_leaf: None,
     yin_leaf_list: [],

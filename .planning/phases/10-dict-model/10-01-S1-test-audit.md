@@ -35,11 +35,11 @@ dict 化后不成立——这是测试红的唯一根因，不是实现 bug。
 
 ## 审查结论栏（逐条打勾后才算完成）
 
-- [ ] grep 全 test/：`databar_list` 零命中（除 verbatim owner 引用）
-- [ ] grep 全 test/：缩写 `bar:`/`fn(b)`/`Ok(b)` 数据条零命中
-- [ ] grep 全 src/：同上；按 `working_databar.idx` 与 `databar_dict` 计算的 idx 表达式全部一致
-- [ ] 六门禁全绿，115 passed
-- [ ] docs 全量核对 `databar_list` / list 语义（编译器不检查 docs，重点）
+- [x] grep 全 test/：`databar_list` 零命中（除 verbatim owner 引用）
+- [x] grep 全 test/：缩写 `bar:`/`fn(b)`/`Ok(b)` 数据条零命中
+- [x] grep 全 src/：同上；按 `working_databar.idx` 与 `databar_dict` 计算的 idx 表达式全部一致
+- [x] 六门禁：format/check/docs/export/test 全 0，**131 passed**；WAE 仅 IB SKELETON 的 8 条 warning（与 S1 前一致）
+- [x] docs 全量核对：活动模块文档已改为 dict 语义；`config.gleam` 中 `databar_list` 是 glib 冻结签名逐字引用，保留
 
 ## 验收
 - 本清单每条与代码一致；测试绿是必要非充分（绿了也要确认期望值仍测原语义，未被"改期望值凑绿"）。

@@ -6,6 +6,7 @@
 //// grade fails to compile.
 
 import fixture
+import gleam/dict
 import gleam/option.{None}
 import gleam/time/timestamp
 import glibe/api/interval
@@ -45,22 +46,18 @@ pub fn feed_archives_and_returns_databar_test() {
     broker.get_instrument(updated_broker, symbol)
   let assert Ok(timeframe) =
     instrument.get_timeframe(updated_instrument, interval)
-  assert timeframe.bars_listed(timeframe.databar_list) == 1
-  // The returned databar IS the one archived (same idx as the head).
-  case timeframe.databar_list {
-    [databar, ..] -> {
-      assert archived_databar.idx == databar.idx
-      Nil
-    }
-    [] -> panic as "a fed sourcebar must archive one databar"
-  }
+  assert timeframe.bars_listed(timeframe.databar_dict) == 1
+  // Phase 10 S1: the returned databar IS the one archived at its own idx.
+  let assert Ok(archived_in_dict) =
+    dict.get(timeframe.databar_dict, archived_databar.idx)
+  assert archived_databar.idx == archived_in_dict.idx
   // The source Desk is unchanged: a write returns a new Value.
   let assert Ok(original_broker) = desk.get_broker(desk, broker_id)
   let assert Ok(original_instrument) =
     broker.get_instrument(original_broker, symbol)
   let assert Ok(original_timeframe) =
     instrument.get_timeframe(original_instrument, interval)
-  assert timeframe.bars_listed(original_timeframe.databar_list) == 0
+  assert timeframe.bars_listed(original_timeframe.databar_dict) == 0
 }
 
 /// An unqualified sourcebar (negative volume) is refused; no Desk change.

@@ -10,7 +10,8 @@
 //// READS: `Desk`, the three identity types, `SourceBar`, the interval settings.
 //// WRITES: a new `Desk`; readers/writers named on each `///` (R47).
 
-import gleam/list
+import gleam/dict
+import gleam/option.{None, Some}
 import gleam/result
 import glibe/api/interval.{type Interval}
 import glibe/api/sourcebar.{type SourceBar}
@@ -26,9 +27,12 @@ import glibe/timeframe
 /// Feed ONE qualified SourceBar into the Desk at the identity
 /// `(broker_id, symbol, interval)`. Runs the single domain door and processing
 /// line, writes the recomputed Timeframe back up through Instrument → Broker →
-/// Desk, and returns the archived databar at the head.
+/// Desk, and returns the archived databar.
 /// READS: `desk` and its three owner Dicts; WRITES: a new `Desk`.
-/// `Error(Nil)` on a rejected bar, missing settings, or an empty processed list.
+/// Phase 10 S1: the returned bar's key comes from the gate's `working_databar.idx`
+/// (the single source of truth), then `databar_dict` is read BY that key —
+/// no `max_idx` / `dict.size - 1` guessing. `Error(Nil)` on a rejected bar,
+/// missing settings, or a missing archived bar.
 pub fn feed(
   desk: Desk,
   broker_id: BrokerId,
@@ -47,9 +51,16 @@ pub fn feed(
       Nil
     }),
   )
+  // `working_databar` after the gate is THE bar in flight: its idx is the key
+  // the archive step uses (Phase 10 S1, 10-00-PLAN §2). Read the final bar
+  // back by that key, never by guessing the largest key in the dict.
+  use working_databar <- result.try(case gated_timeframe.working_databar {
+    Some(working_databar) -> Ok(working_databar)
+    None -> Error(Nil)
+  })
   let processed_timeframe =
     timeframe.databar_processing(gated_timeframe, settings)
-  case list.first(processed_timeframe.databar_list) {
+  case dict.get(processed_timeframe.databar_dict, working_databar.idx) {
     Error(_) -> Error(Nil)
     Ok(databar) -> {
       let updated_instrument =

@@ -19,10 +19,16 @@
 ////
 //// R19 status: bodies moved verbatim from `timeframe.gleam` (2026-11-23) —
 //// the arithmetic is unchanged, only the module changed.
+////
+//// PHASE 10 / S1 (owner 2026-11-28, `DICT-REFACTOR-ANALYSIS:60-65`): the
+//// settled bars are `Dict(Int, DataBar)` keyed by `DataBar.idx`. Welford's
+//// state still comes from the previous bar at `working_databar.idx - 1`, and
+//// the observation removed from the window is the bar at
+//// `working_databar.idx - window_size`. No σ arithmetic changed.
 
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
-import gleam/list
 import gleam/result
 import glibe/databar.{type DataBar, DataBar}
 
@@ -31,12 +37,18 @@ import glibe/databar.{type DataBar, DataBar}
 /// (glib `bollinger.gleam:160-186`). `sigma_add` then the inverse
 /// `sigma_remove` keeps the window sliding in O(1) without materialising it
 /// (UC-63).
+/// Phase 10 S1: `databar_dict` is keyed by idx; the carried Welford state is
+/// read from `working_databar.idx - 1` (the old list head) and the leaving
+/// observation from `working_databar.idx - window_size` (the old
+/// `list.drop(..., window_size - 1) |> list.first`). DICT-REFACTOR-ANALYSIS:60,62.
 pub fn sigma_stream(
   working_databar: DataBar,
-  databar_list: List(DataBar),
+  databar_dict: Dict(Int, DataBar),
   window_size: Int,
 ) -> #(Float, #(Int, Float, Float)) {
-  let #(sigma_n, sigma_mean, sigma_m2) = case list.first(databar_list) {
+  let #(sigma_n, sigma_mean, sigma_m2) = case
+    dict.get(databar_dict, working_databar.idx - 1)
+  {
     Ok(databar) -> #(databar.sigma_n, databar.sigma_mean, databar.sigma_m2)
     Error(_) -> #(0, 0.0, 0.0)
   }
@@ -44,8 +56,10 @@ pub fn sigma_stream(
     sigma_add(sigma_n, sigma_mean, sigma_m2, working_databar.close)
   let sigma_state = case sigma_n >= window_size {
     True -> {
+      // Unreachable-miss fallback mirrors the old `Error` arm; under the
+      // continuous-idx invariant the key always exists when sigma_n >= size.
       let leaving_databar_close = case
-        list.drop(databar_list, window_size - 1) |> list.first
+        dict.get(databar_dict, working_databar.idx - window_size)
       {
         Ok(databar) -> databar.close
         Error(_) -> working_databar.close

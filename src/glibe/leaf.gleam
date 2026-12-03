@@ -37,7 +37,13 @@
 //// `next_yang_leaf` need the leaf-death/turn criterion that this skeleton's
 //// `///` does not specify — a registered open point in
 //// `docs/PENDING_DECISIONS.md` R.5, NOT invented here.
+////
+//// PHASE 10 / S1 (owner 2026-11-28, `DICT-REFACTOR-ANALYSIS:60`): the settled
+//// bars are `Dict(Int, DataBar)` keyed by `DataBar.idx`. `cma_recurrence` reads
+//// the previous databar at `working_databar.idx - 1` (the old list head); the
+//// N_old = idx - start_idx arithmetic (R3) is unchanged.
 
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/option.{type Option, None, Some}
 import glibe/databar.{type DataBar, DataBar}
@@ -102,7 +108,7 @@ pub fn corner_bar(leaf: DataLeaf) -> DataBar {
 pub fn leaf_size(leaf: DataLeaf, databar: DataBar) -> Int {
   // R6: a length test, never a price test; two idx subtracted, both ends
   // included. A growing leaf has no end_bar (R1), so the bar in hand is its
-  // last bar. No walk of databar_list.
+  // last bar. No walk of databar_dict.
   let DataBar(idx: start_idx, ..) = start_bar(leaf)
   let end_bar_idx = case end_bar(leaf) {
     Some(end_databar) -> {
@@ -137,29 +143,29 @@ pub fn leaf_depth(leaf: DataLeaf) -> Float {
 }
 
 /// One step of a leaf's running mean (R3). `leaf_cma` calls it with the
-/// leaf's `start_bar.idx` and two field readers. READS `databar.idx` and
-/// the previous databar's mean off the HEAD of `databar_list` (newest first,
-/// O(1)); WRITES one `Float`. The List is never walked. A leaf born this
-/// bar returns that bar's own raw value, never a zero sentinel (R3).
+/// leaf's `start_bar.idx` and two field readers. READS `databar.idx` and the
+/// previous databar's mean at `idx - 1` (Phase 10 S1: the dict key replacing
+/// the old newest-first list head); WRITES one `Float`. No walk of the dict.
+/// A leaf born this bar returns that bar's own raw value, never a zero sentinel (R3).
 pub fn cma_recurrence(
   databar: DataBar,
-  databar_list: List(DataBar),
+  databar_dict: Dict(Int, DataBar),
   start_idx: Int,
   cma_of_previous_databar: fn(DataBar) -> Float,
   raw_of: fn(DataBar) -> Float,
 ) -> Float {
   // R3: N_old = idx - start_idx is the number of bars already held. Born on
   // this bar (N_old = 0) returns its own raw value, never 0.0. Otherwise the
-  // previous mean is read off the HEAD of the newest-first list (O(1)); the
-  // list is never walked.
+  // previous mean is read from `idx - 1` (DICT-REFACTOR-ANALYSIS:60) — the
+  // same bar the list head held.
   let DataBar(idx: idx, ..) = databar
   let held = idx - start_idx
   case held {
     0 -> raw_of(databar)
     _ ->
-      case databar_list {
-        [] -> raw_of(databar)
-        [previous_databar, ..] -> {
+      case dict.get(databar_dict, idx - 1) {
+        Error(_) -> raw_of(databar)
+        Ok(previous_databar) -> {
           let numerator =
             cma_of_previous_databar(previous_databar)
             *. int.to_float(held)
@@ -178,20 +184,21 @@ pub fn cma_recurrence(
 /// step, with `leaf.start_bar.idx` as `start_idx`.
 pub fn leaf_cma(
   databar: DataBar,
-  databar_list: List(DataBar),
+  databar_dict: Dict(Int, DataBar),
   leaf: DataLeaf,
 ) -> Float {
   // R3: the twin of the SAME polarity carries the previous mean; the raw
   // value averaged is the selected MA (sma_tiny), never the price. Ported from
   // the frozen glib leaf.gleam:147-159. cma_recurrence reads the previous twin
-  // off the newest-first head in O(1); a leaf born this bar returns its own MA.
+  // at `working_databar.idx - 1` (Phase 10 S1); a leaf born this bar returns
+  // its own MA.
   let cma_of_previous_databar: fn(DataBar) -> Float = case leaf {
     YinLeaf(_, _, _) -> fn(databar: DataBar) { databar.yin_leaf_cma }
     YangLeaf(_, _, _) -> fn(databar: DataBar) { databar.yang_leaf_cma }
   }
   cma_recurrence(
     databar,
-    databar_list,
+    databar_dict,
     start_bar(leaf).idx,
     cma_of_previous_databar,
     fn(databar) { databar.sma_tiny },

@@ -4,15 +4,16 @@
 //// The real `DataBar` is used: `sma.sma_of`/`set_sma_of` ARE the accessors
 //// `sma_stream` is written against, and `close` is the raw value.
 
+import gleam/dict
 import gleam/time/timestamp
 import glibe/config.{SmaTiny}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 import glibe/trading/signal
 
-fn databar(close: Float, sma_tiny: Float) -> DataBar {
+fn databar(idx: Int, close: Float, sma_tiny: Float) -> DataBar {
   DataBar(
-    idx: 0,
+    idx: idx,
     timestamp: timestamp.from_unix_seconds(1_499_040_000),
     open: 0.0,
     high: 0.0,
@@ -59,8 +60,8 @@ fn write_mean(databar: DataBar, sma_value: Float) -> DataBar {
 pub fn sma_stream_empty_settled_is_own_value_test() {
   let computed_databar =
     sma.sma_stream(
-      databar(5.0, 0.0),
-      [],
+      databar(0, 5.0, 0.0),
+      dict.new(),
       3,
       databar_close,
       read_mean,
@@ -70,12 +71,13 @@ pub fn sma_stream_empty_settled_is_own_value_test() {
 }
 
 pub fn sma_stream_partial_window_averages_held_test() {
-  // One settled databar with carried sma_tiny 4.0; size 3; arriving 6.0 → (4+6)/2 = 5.0.
-  let databar_list = [databar(4.0, 4.0)]
+  // Phase 10 S1: one settled databar at idx 0 with carried sma_tiny 4.0;
+  // working idx 1; size 3; arriving 6.0 → (4+6)/2 = 5.0.
+  let databar_dict = dict.from_list([#(0, databar(0, 4.0, 4.0))])
   let computed_databar =
     sma.sma_stream(
-      databar(6.0, 0.0),
-      databar_list,
+      databar(1, 6.0, 0.0),
+      databar_dict,
       3,
       databar_close,
       read_mean,
@@ -85,13 +87,15 @@ pub fn sma_stream_partial_window_averages_held_test() {
 }
 
 pub fn sma_stream_full_window_subtracts_leaving_databar_test() {
-  // Two databar_list bars (head first): head carried sma_tiny 9.0; the one leaving at
-  // index size-1 has close 4.0; size 2; arriving 6.0 → (2*9 + 6 - 4)/2 = 10.0.
-  let databar_list = [databar(12.0, 9.0), databar(4.0, 6.0)]
+  // Phase 10 S1: settled idx 1 (head, carried sma_tiny 9.0) and idx 0
+  // (close 4.0). Working idx 2; size 2; leaving idx = 2 - 2 = 0;
+  // arriving 6.0 → (2*9 + 6 - 4)/2 = 10.0.
+  let databar_dict =
+    dict.from_list([#(1, databar(1, 12.0, 9.0)), #(0, databar(0, 4.0, 6.0))])
   let computed_databar =
     sma.sma_stream(
-      databar(6.0, 0.0),
-      databar_list,
+      databar(2, 6.0, 0.0),
+      databar_dict,
       2,
       databar_close,
       read_mean,

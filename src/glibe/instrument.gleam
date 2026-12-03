@@ -105,7 +105,9 @@ pub fn timeframe_at(instrument: Instrument, interval: Interval) -> Timeframe {
       Timeframe(
         growing_target_sourcebar: None,
         working_databar: None,
-        databar_list: [],
+        // Phase 10 S1: settled bars are a Dict keyed by DataBar.idx; the empty
+        // holder is `dict.new()` (DICT-REFACTOR-ANALYSIS:48-51).
+        databar_dict: dict.new(),
         growing_yin_leaf: None,
         growing_yang_leaf: None,
         yin_leaf_list: [],

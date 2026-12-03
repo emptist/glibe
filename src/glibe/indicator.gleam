@@ -26,7 +26,14 @@
 ////
 //// R19 status: bodies moved verbatim from `timeframe.gleam` (2026-11-23) —
 //// the arithmetic is unchanged, only the module and the shape changed.
+////
+//// PHASE 10 / S1 (owner 2026-11-28, `DICT-REFACTOR-ANALYSIS:60-65`): the
+//// settled bars arrive as `Dict(Int, DataBar)` keyed by `DataBar.idx`, not a
+//// newest-first List. No arithmetic changes: the five SMA series, Welford σ
+//// and KDJ still read the previous bar at `working_databar.idx - 1` and the
+//// bar leaving a window of `size` at `working_databar.idx - size`.
 
+import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
@@ -39,8 +46,8 @@ import glibe/kdj
 import glibe/sma
 
 /// One call per indicator, in one order. `databar` is the bar just closed;
-/// `databar_list` is the settled bars, which do **not** yet contain it — it is
-/// computed against them, and the archive step joins it last.
+/// `databar_dict` is the settled bars, keyed by idx, which do **not** yet
+/// contain it — it is computed against them, and the archive step joins it last.
 ///
 /// The COMPLETE frozen-glib indicator set (owner 2026-11-23: *"所有技术指标，
 /// glib有的，你不能残缺不全"*), in the exact order of glib
@@ -60,20 +67,20 @@ import glibe/sma
 /// No `Σx²−(Σx)²/n`, no per-databar window walk.
 pub fn compute_bar(
   databar: DataBar,
-  databar_list: List(DataBar),
+  databar_dict: Dict(Int, DataBar),
   settings: IntervalSettings,
 ) -> DataBar {
   // 1. All five SMA series — each an O(1) add-arriving / subtract-leaving
   //    recurrence carried on its own field (glib indicator.gleam:40-44).
-  let working_databar = sma.sma_series(databar, databar_list, settings, SmaTiny)
+  let working_databar = sma.sma_series(databar, databar_dict, settings, SmaTiny)
   let working_databar =
-    sma.sma_series(working_databar, databar_list, settings, SmaSmall)
+    sma.sma_series(working_databar, databar_dict, settings, SmaSmall)
   let working_databar =
-    sma.sma_series(working_databar, databar_list, settings, SmaMedium)
+    sma.sma_series(working_databar, databar_dict, settings, SmaMedium)
   let working_databar =
-    sma.sma_series(working_databar, databar_list, settings, SmaLarge)
+    sma.sma_series(working_databar, databar_dict, settings, SmaLarge)
   let working_databar =
-    sma.sma_series(working_databar, databar_list, settings, SmaHuge)
+    sma.sma_series(working_databar, databar_dict, settings, SmaHuge)
   // 2. bb_m is the SELECTED centre, never recomputed (glib
   //    indicator.gleam:45). σ spans that centre's own window (glib
   //    bollinger.gleam:165): week/month select small/tiny, now possible
@@ -82,7 +89,7 @@ pub fn compute_bar(
   let #(sigma, sigma_state) =
     bollinger.sigma_stream(
       working_databar,
-      databar_list,
+      databar_dict,
       sma.size_of(settings, settings.sma_for_bbm),
     )
   // 3. All seven Bollinger lines, lower edge floored then interpolated.
@@ -90,7 +97,7 @@ pub fn compute_bar(
   let working_databar =
     bollinger.write_band(working_databar, lines, sigma_state)
   // 4. KDJ — cached-extreme RSV, K/D/J and the O(1) rolling mean M.
-  kdj.kdj_stream(working_databar, databar_list, settings)
+  kdj.kdj_stream(working_databar, databar_dict, settings)
 }
 
 /// Why `single_bar_test` refused a bar — glib `indicator.gleam:80-82`. Names

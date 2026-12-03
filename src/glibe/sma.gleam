@@ -44,9 +44,14 @@
 //// `app_shape_test.from_event` todo). Every mutation run cleared `build/dev`
 //// first — an incremental build served a stale binary once and nearly made a
 //// mutation look like a false pass.
+////
+//// PHASE 10 / S1 (owner 2026-11-28, `DICT-REFACTOR-ANALYSIS:60-65`): the
+//// settled bars are `Dict(Int, DataBar)` keyed by `DataBar.idx`. The O(1)
+//// recurrence is unchanged — the previous mean is read at `working_databar.idx - 1`
+//// and the leaving value at `working_databar.idx - size`.
 
+import gleam/dict.{type Dict}
 import gleam/int
-import gleam/list
 import glibe/config.{
   type IntervalSettings, type SmaSeries, SmaHuge, SmaLarge, SmaMedium, SmaSmall,
   SmaTiny,
@@ -118,43 +123,63 @@ pub fn size_of(settings: IntervalSettings, name: SmaSeries) -> Int {
 /// `read_mean` of an array, no walk over the window.
 ///
 /// Used by the five SMA series (raw = close) and by KDJ's M (raw = k), so one
-/// function does both. A `databar` carries the carried mean; the list is read
-/// only for the single databar that leaves the span, by `list.split`.
+/// function does both. A `databar` carries the carried mean; the dict is read
+/// only for the two bars the recurrence needs — the previous one and, on a
+/// full window, the one leaving.
 ///
-/// `databar_list` is newest-first and does NOT include `working_databar`;
-/// `size` includes the databar in hand.
+/// Phase 10 S1: `databar_dict` holds the settled bars keyed by idx and does NOT
+/// include `working_databar`; `size` includes the databar in hand.
+/// The previous bar is `working_databar.idx - 1`; the leaving bar is
+/// `working_databar.idx - size` (DICT-REFACTOR-ANALYSIS:60,62). Both idx
+/// expressions are exactly the list version's head / split-tail positions.
 pub fn sma_stream(
   working_databar: DataBar,
-  databar_list: List(DataBar),
+  databar_dict: Dict(Int, DataBar),
   size: Int,
   raw_of: fn(DataBar) -> Float,
   read_mean: fn(DataBar) -> Float,
   write_mean: fn(DataBar, Float) -> DataBar,
 ) -> DataBar {
   let arriving_close = raw_of(working_databar)
-  case list.split(databar_list, size - 1) {
+  case dict.get(databar_dict, working_databar.idx - 1) {
     // Nothing settled (or a span of one): the mean is the databar's own value.
-    #([], _) -> write_mean(working_databar, arriving_close)
-    // Fewer settled than the span: none has left; divide by databars held.
-    #([databar, ..] as held, []) -> {
-      let divisor = int.to_float(list.length(held))
-      let mean =
-        { divisor *. read_mean(databar) +. arriving_close }
-        /. { divisor +. 1.0 }
-      write_mean(working_databar, mean)
-    }
-    // Full window: add the arriving value, subtract the one that left.
-    #([databar, ..], [leaving_databar, ..]) -> {
-      let divisor = int.to_float(size)
-      let mean =
-        {
-          divisor
-          *. read_mean(databar)
-          +. arriving_close
-          -. raw_of(leaving_databar)
+    Error(_) -> write_mean(working_databar, arriving_close)
+    Ok(previous_databar) -> {
+      let held = dict.size(databar_dict)
+      case held >= size {
+        // Fewer settled than the span: none has left; divide by databars held.
+        // `held` replaces `list.length(held)`; O(1) in both carriers.
+        False -> {
+          let divisor = int.to_float(held)
+          let mean =
+            { divisor *. read_mean(previous_databar) +. arriving_close }
+            /. { divisor +. 1.0 }
+          write_mean(working_databar, mean)
         }
-        /. divisor
-      write_mean(working_databar, mean)
+        // Full window: add the arriving value, subtract the one that left.
+        True -> {
+          let divisor = int.to_float(size)
+          let leaving_value = case
+            dict.get(databar_dict, working_databar.idx - size)
+          {
+            Ok(leaving_databar) -> raw_of(leaving_databar)
+            // Unreachable while idx is continuous from 0 with no gaps and
+            // every archived bar is keyed by its own idx. Keeping the
+            // previous bar as the fallback avoids a panic (core §7) and
+            // makes a broken invariant show up as a wrong mean, not a crash.
+            Error(_) -> read_mean(previous_databar)
+          }
+          let mean =
+            {
+              divisor
+              *. read_mean(previous_databar)
+              +. arriving_close
+              -. leaving_value
+            }
+            /. divisor
+          write_mean(working_databar, mean)
+        }
+      }
     }
   }
 }
@@ -166,13 +191,13 @@ pub fn sma_stream(
 /// WRITER: `indicator.indicator` — once per bar, once per series (five calls).
 pub fn sma_series(
   working_databar: DataBar,
-  databar_list: List(DataBar),
+  databar_dict: Dict(Int, DataBar),
   settings: IntervalSettings,
   name: SmaSeries,
 ) -> DataBar {
   sma_stream(
     working_databar,
-    databar_list,
+    databar_dict,
     size_of(settings, name),
     fn(databar) { databar.close },
     fn(databar) { sma_of(databar, name) },

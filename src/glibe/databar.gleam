@@ -88,7 +88,8 @@ pub type DataBar {
     /// `move.move_between` read it off the two bars a structure names. All
     /// five are WRITTEN by `timeframe.indicator` (O(1) add-arriving /
     /// subtract-leaving, glib `sma.gleam:60-108`); each is READ back on the next
-    /// bar off the head of `databar_list` as the carried mean of its own window.
+    /// bar at key `working_databar.idx - 1` in `databar_dict` as the carried
+    /// mean of its own window (Phase 10 S1).
     /// `bb_m` selects one of the five via `config.sma_for_bbm`. R46 deleted the
     /// WINDOW-SIZE settings, not these fields. `sourcebar.to_databar` seeds all
     /// five at birth with a neutral 0.0.
@@ -123,7 +124,8 @@ pub type DataBar {
     /// `timeframe.indicator` updates it in O(1) (glib `bollinger.gleam:69-71`;
     /// R26/R32 — the indicator step is its real consumer). WRITER:
     /// `timeframe.indicator` on this bar; READER: `timeframe.indicator` on the
-    /// next bar, off the HEAD of `databar_list` (never a full-window fold).
+    /// next bar at key `working_databar.idx - 1` in `databar_dict` (never a
+    /// full-window fold).
     /// Born neutral at `sourcebar.to_databar` and never read by the chart.
     sigma_n: Int,
     /// See `sigma_n` — the running mean of the closes in the σ window.
@@ -134,8 +136,9 @@ pub type DataBar {
     /// WRITER: `timeframe.indicator` (RSV from cached extremes, one alpha for
     /// K/D, J = 3K−2D, M the rolling mean of K — glib `kdj.gleam:15-72`).
     /// K/D/J are READ by the chart through `mutate.to_chart_bar`;
-    /// M is the carried mean of K, read off the head of `databar_list` on the
-    /// next bar for the O(1) `sma_stream` recurrence. Born 0.0.
+    /// M is the carried mean of K, read at key `working_databar.idx - 1` in
+    /// `databar_dict` on the next bar for the O(1) `sma_stream` recurrence.
+    /// Born 0.0.
     k: Float,
     d: Float,
     j: Float,
@@ -166,10 +169,11 @@ pub type DataBar {
 }
 
 /// `DataBar.idx`. `leaf.leaf_size` and `branch.recognised_this_bar` read it
-/// (R1 / R4); `timeframe.bars_listed` reads this value off the HEAD bar of
-/// `databar_list` and returns `idx + 1` off its head — it does not count the
-/// List (R39; `timeframe.bars_listed:568-575`). This module only reads the
-/// value; the count-from-head rule lives with its reader.
+/// (R1 / R4). Phase 10 S1: `timeframe.bars_listed` now reads the SIZE of
+/// `databar_dict` (O(1) `maps:size`) to produce the next bar's idx — the dict
+/// equivalent of the list's O(1) `head.idx + 1`, never an O(n) `list.length`
+/// and never a parallel counter. This module only reads the value; the rule
+/// lives with its reader.
 pub fn idx(databar: DataBar) -> Int {
   let DataBar(idx:, ..) = databar
   idx

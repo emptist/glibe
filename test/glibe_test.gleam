@@ -13,7 +13,7 @@
 ////
 //// R19 status: nineteen real-assertion tests live —
 //// `binance_kline_to_sourcebar_test` (2026-11-14),
-//// `bars_listed_reads_head_idx_test` (2026-11-15), `symbol_codec_shape_test`
+//// `bars_listed_counts_archived_databars_test` (Phase 10 S1), `symbol_codec_shape_test`
 //// round-trip (2026-11-17), three `ib_composition_*` tests (start / accumulate /
 //// close, pinning the nine `five_second_to_*` bodies), two `instrument_*` tests
 //// (Dict round-trip; compose dispatch writing growing back), three `leaf_*`
@@ -103,10 +103,10 @@ pub fn price_checker_shape_test() {
   Nil
 }
 
-/// R39: `bars_listed` reads the HEAD of the archived list, not an
-/// "accepted" set and not a count of the List's cells.
+/// Phase 10 S1: `bars_listed` reads the SIZE of the archived dict (O(1)),
+/// not an "accepted" set and not a walk of a list.
 pub fn bars_listed_shape_test() {
-  let _listed: fn(List(DataBar)) -> Int = timeframe.bars_listed
+  let _listed: fn(dict.Dict(Int, DataBar)) -> Int = timeframe.bars_listed
   Nil
 }
 
@@ -377,7 +377,10 @@ pub fn whole_chain_by_identity_keys_test() {
   let one_day_interval = IntervalOneDay
   let timeframe_one_hour = empty_timeframe()
   let timeframe_one_day =
-    Timeframe(..empty_timeframe(), databar_list: [listed_databar(7)])
+    Timeframe(
+      ..empty_timeframe(),
+      databar_dict: dict.from_list([#(7, listed_databar(7))]),
+    )
 
   // Write down: Instrument.timeframes → Broker.instruments → Desk.brokers.
   let stored_instrument =
@@ -521,18 +524,24 @@ pub fn signal_codec_test() {
     as "a word outside the closed set is refused"
 }
 
-/// Owner 2026-11-15 in-code review: `bars_listed` is NOT a count of the
-/// List. `databar_list` is newest-first by design, so the head bar's
-/// `idx + 1` IS the number of bars listed, reachable in O(1); a Gleam
-/// `List` is a linked list, and `list.length` would walk every cell.
-/// Two cells with head `idx: 41` must answer 42, not 2.
-pub fn bars_listed_reads_head_idx_test() {
-  let newest = listed_databar(41)
-  let older = listed_databar(40)
-  assert timeframe.bars_listed([]) == 0 as "no bar listed yet"
-  assert timeframe.bars_listed([newest]) == 42 as "one cell, head idx 41 -> 42"
-  assert timeframe.bars_listed([newest, older]) == 42
-    as "two cells: head idx + 1, not the List's length"
+/// Phase 10 S1 (owner 2026-11-28; DICT-REFACTOR-ANALYSIS:53-58,97-98):
+/// `bars_listed = dict.size`, O(1) (`maps:size`), the dict counterpart of the
+/// list's O(1) `head.idx + 1`. The 2026-11-15 test deliberately used a gapped
+/// head idx (41) with two cells to forbid `list.length`; a dict of settled
+/// bars must instead have continuous idx 0..n-1, so the equivalent fixtures
+/// are 0 / 1 / 2 bars with keys 0 / 0..1. No parallel counter is introduced.
+pub fn bars_listed_counts_archived_databars_test() {
+  assert timeframe.bars_listed(dict.new()) == 0 as "no bar archived yet"
+  assert timeframe.bars_listed(dict.from_list([#(0, listed_databar(0))])) == 1
+    as "one archived bar"
+  assert timeframe.bars_listed(
+      dict.from_list([
+        #(1, listed_databar(1)),
+        #(0, listed_databar(0)),
+      ]),
+    )
+    == 2
+    as "two archived bars: size, never head.idx + 1"
 }
 
 /// R42 / R50: EACH level owns the read / write pair of the ONE Dict it
@@ -778,7 +787,7 @@ pub fn leaf_birth_and_readers_test() {
 }
 
 /// R6 / R1: leaf_size is idx arithmetic, both ends included, NEVER a price
-/// test and never a walk of databar_list. A growing leaf has no end_bar, so
+/// test and never a walk of databar_dict. A growing leaf has no end_bar, so
 /// the bar in hand is its last bar: start idx 10, bar idx 15 -> 6 bars.
 pub fn leaf_size_idx_arithmetic_test() {
   let start = listed_databar(10)
@@ -789,20 +798,26 @@ pub fn leaf_size_idx_arithmetic_test() {
   Nil
 }
 
-/// R3 2026-11-17: cma_recurrence is ONE forward step, `(previous_databar*N + raw)/(N+1)`
-/// with `N = idx - start_idx`, reading the previous mean off the HEAD of the
-/// newest-first list (O(1), never walked). A leaf born this bar (N=0) returns
-/// its own raw value, never a zero sentinel. Readers are injected here so the
-/// step is tested without a real moving-average field on DataBar (R26).
+/// R3 2026-11-17; Phase 10 S1: cma_recurrence is ONE forward step,
+/// `(previous_databar*N + raw)/(N+1)` with `N = idx - start_idx`, reading the
+/// previous mean at `idx - 1` in `databar_dict` (the old list head). A leaf
+/// born this bar (N=0) returns its own raw value, never a zero sentinel.
 pub fn leaf_cma_recurrence_test() {
   let raw = fn(bar: databar.DataBar) -> Float { bar.close }
-  // born this bar: N = 0 -> raw, list is irrelevant
+  // born this bar: N = 0 -> raw, the dict is irrelevant
   let born = listed_databar(10)
-  assert leaf.cma_recurrence(born, [], 10, raw, raw) == born.close
-  // second bar: N = 1, previous_databar mean from HEAD = 10.0, raw of current = 20.0
+  assert leaf.cma_recurrence(born, dict.new(), 10, raw, raw) == born.close
+  // second bar: N = 1, previous mean from key idx-1 = 9 → 10.0, raw = 20.0
   let previous_databar = databar.DataBar(..listed_databar(9), close: 10.0)
   let cur = databar.DataBar(..listed_databar(10), close: 20.0)
-  assert leaf.cma_recurrence(cur, [previous_databar], 9, raw, raw) == 15.0
+  assert leaf.cma_recurrence(
+      cur,
+      dict.from_list([#(9, previous_databar)]),
+      9,
+      raw,
+      raw,
+    )
+    == 15.0
   Nil
 }
 
@@ -922,16 +937,17 @@ pub fn timeframe_sourcebar_gate_test() {
   Nil
 }
 
-/// R39 / R41: archiving takes the ONE working_databar, prepends it to the HEAD of
-/// databar_list (O(1), newest stays first) and clears working_databar back to None.
-/// It takes no bar argument — the bar archived is the one in the field.
-pub fn timeframe_archived_prepends_test() {
+/// R39 / R41; Phase 10 S1: archiving takes the ONE working_databar, inserts it
+/// under ITS OWN idx (key 41 here proves the key is the bar's idx, not a
+/// derived size) and clears working_databar back to None. No bar argument.
+pub fn timeframe_archived_inserts_by_idx_test() {
   let working_databar = listed_databar(41)
   let timeframe =
     Timeframe(..empty_timeframe(), working_databar: Some(working_databar))
   let updated = timeframe.working_databar_archived(timeframe)
   assert updated.working_databar == None
-  assert updated.databar_list == [working_databar]
-  assert timeframe.bars_listed(updated.databar_list) == 42
+  assert dict.get(updated.databar_dict, 41) == Ok(working_databar)
+  // bars_listed is the dict size, not the bar's idx + 1.
+  assert timeframe.bars_listed(updated.databar_dict) == 1
   Nil
 }

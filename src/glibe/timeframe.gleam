@@ -67,17 +67,29 @@
 //// straight line (R33): a batch is just this same pair of entry points run
 //// n times. R33: no actor, scheduler, clock, poll or heartbeat.
 ////
-//// R19 status (2026-11-17): filled — `bars_listed` (owner 2026-11-15),
+//// R19 status: filled — `bars_listed` (owner 2026-11-15; Phase 10 reads
+//// `dict.size` instead of the list head, same contiguous idx),
 //// `sourcebar_gate` (the ONE door: validate -> born whole into
-//// working_databar), `working_databar_archived` (prepend to list head, clear
-//// `working_databar`), and `databar_processing` (the single pipe shape,
-//// R40/R41).
+//// working_databar), `working_databar_archived` (insert by `working_databar.idx`
+//// into `databar_dict`, clear `working_databar`), and `databar_processing`
+//// (the single pipe shape, R40/R41).
 //// Four remain: `indicator` / `leaves` / `branches` / `strategy` — every one
 //// needs a value the current skeleton holds back (a measurement series on
 //// DataBar, the leaf-death criterion, the branch_exit_leaf_size, the decision
 //// rule), all recorded in `docs/PENDING_DECISIONS.md` R.5. None invented.
+////
+//// PHASE 10 / S1 (owner 2026-11-28; `docs/DICT-REFACTOR-ANALYSIS-2026-11-28.md:48-67`,
+//// `docs/HANDOFF.md:131-133`, `.planning/phases/10-dict-model/10-00-PLAN.md` §2):
+//// `databar_list` is now `databar_dict: Dict(Int, DataBar)`. The key is
+//// `DataBar.idx`; `working_databar_archived` inserts at `working_databar.idx`.
+//// `bars_listed(dict) = dict.size(dict)` is O(1) (`maps:size`) and replaces the
+//// list's `head.idx + 1` — both count the archived bars and agree only because
+//// idx starts at 0 and is continuous with no gaps. No parallel counter is added.
+//// A settled predecessor is read at `working_databar.idx - 1`; the databar leaving
+//// a window of `size` is at `working_databar.idx - size`. Those idx expressions
+//// are unchanged from the list form: only the carrier changed (analysis §2.1).
 
-import gleam/list
+import gleam/dict.{type Dict}
 import gleam/option.{type Option, None, Some}
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection} as sb
 import glibe/branch.{type DataBranch}
@@ -88,9 +100,10 @@ import glibe/leaf.{type DataLeaf}
 import glibe/trading/signal
 
 /// One symbol at one interval — but it stores NEITHER as a name.
-/// `working_databar` is the bar being dealt with; `databar_list` holds the
-/// settled bars, newest first. R46: no settings field — a parameter
-/// arrives only with its real consumer (R26 / R32).
+/// `working_databar` is the bar being dealt with; `databar_dict` holds the
+/// settled bars keyed by their own `idx` (Phase 10 S1, `DICT-REFACTOR-ANALYSIS:48-67`).
+/// R46: no settings field — a parameter arrives only with its real consumer
+/// (R26 / R32).
 ///
 /// `growing_target_sourcebar` is the ONE bar being composed from a finer
 /// source stream (owner 2026-11-13): `None → Some(bar) → None`, the same
@@ -117,7 +130,9 @@ pub type Timeframe {
   Timeframe(
     growing_target_sourcebar: Option(SourceBar),
     working_databar: Option(DataBar),
-    databar_list: List(DataBar),
+    /// Settled databars, keyed by `DataBar.idx`. Phase 10 S1: the key is the
+    /// bar's own idx, continuous from 0 (DICT-REFACTOR-ANALYSIS:49-58).
+    databar_dict: Dict(Int, DataBar),
     growing_yin_leaf: Option(DataLeaf),
     growing_yang_leaf: Option(DataLeaf),
     /// Every settled YinLeaf of `leaf_size >= 2`, newest first (R68; frozen
@@ -175,21 +190,25 @@ pub type Timeframe {
 /// ended upstream, so this sourcebar_gate receives ONE closed `SourceBar` and never
 /// accumulates one: owner 2026-11-13 *"等到了 databar_processing 你按到手的
 /// 都是弄好的 databar"*. `bars_listed` supplies the index of the next bar
-/// from `databar_list` (R39).
+/// from `databar_dict` — `dict.size`, O(1), equal to the old list's head.idx+1
+/// because idx is continuous (Phase 10 S1; DICT-REFACTOR-ANALYSIS:53-58).
 pub fn sourcebar_gate(
   timeframe: Timeframe,
   sourcebar: SourceBar,
 ) -> Result(Timeframe, SourceBarRejection) {
   // R8 / R39: the ONE door. validate rejects (never repairs); a qualified bar
-  // is born whole as working_databar with idx from bars_listed (the head's
-  // idx + 1, O(1), never a list count). The ONE interval is carried by the bar's
-  // closed variant (2026-11-21 二选一): no separate `interval` argument — that
-  // was a dead param (WAE Unused) and a second encoding of the same fact.
+  // is born whole as working_databar with idx from bars_listed. Phase 10 S1:
+  // bars_listed reads dict.size (O(1)); in the list carrier it read head.idx+1.
+  // Both count archived bars and agree under the continuous-idx invariant;
+  // no parallel counter is introduced (DICT-REFACTOR-ANALYSIS:53-58,97-98).
+  // The ONE interval is carried by the bar's closed variant (2026-11-21 二选一):
+  // no separate `interval` argument — that was a dead param (WAE Unused) and a
+  // second encoding of the same fact.
   case sb.validate(sourcebar) {
     Error(rejection) -> Error(rejection)
     Ok(qualified) -> {
       let working_databar =
-        sb.to_databar(qualified, bars_listed(timeframe.databar_list))
+        sb.to_databar(qualified, bars_listed(timeframe.databar_dict))
       Ok(Timeframe(..timeframe, working_databar: Some(working_databar)))
     }
   }
@@ -275,7 +294,7 @@ pub fn indicator(
         ..timeframe,
         working_databar: Some(indicator.compute_bar(
           working_databar,
-          timeframe.databar_list,
+          timeframe.databar_dict,
           settings,
         )),
       )
@@ -294,12 +313,13 @@ pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
     None -> timeframe
     Some(working_databar) -> {
       // Frozen glib timeframe.gleam:515-535: born on this bar when the growing
-      // twin is None; otherwise next_*_leaf settles / reborns. The previous
-      // databar is the HEAD of databar_list (the bar before this one, not yet
-      // archived) — a growing leaf implies a prior bar, so this head exists;
-      // match it explicitly (no library let assert, core §7) and carry the
-      // leaf unchanged if not.
-      let previous_databar = list.first(timeframe.databar_list)
+      // twin is None; otherwise next_*_leaf settles / reborns. Phase 10 S1:
+      // the previous databar is at key `working_databar.idx - 1` — the same
+      // bar the list head held (DICT-REFACTOR-ANALYSIS:60). A growing leaf
+      // implies a prior bar; match explicitly (core §7) and carry the leaf
+      // unchanged if it is absent.
+      let previous_databar =
+        dict.get(timeframe.databar_dict, working_databar.idx - 1)
       let #(yin_leaf_settled, growing_yin_leaf) = case
         timeframe.growing_yin_leaf
       {
@@ -324,19 +344,20 @@ pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
       }
       // Frozen glib timeframe.gleam:542-545: the CMA is written onto the bar
       // carried by the GROWING twin after this bar's growth (on a death bar,
-      // the newborn). leaf_cma reads the previous twin's CMA off the head in
-      // O(1); a bar born this bar returns its own sma_tiny.
+      // the newborn). leaf_cma reads the previous twin's CMA at
+      // `working_databar.idx - 1` (O(log n) dict lookup); a bar born this bar
+      // returns its own sma_tiny.
       let computed_databar =
         databar.DataBar(
           ..working_databar,
           yin_leaf_cma: leaf.leaf_cma(
             working_databar,
-            timeframe.databar_list,
+            timeframe.databar_dict,
             growing_yin_leaf,
           ),
           yang_leaf_cma: leaf.leaf_cma(
             working_databar,
-            timeframe.databar_list,
+            timeframe.databar_dict,
             growing_yang_leaf,
           ),
         )
@@ -569,33 +590,44 @@ fn manual_signal(recognised_yang: Bool, exited_yang: Bool) -> signal.Signal {
   }
 }
 
-/// Archive the working databar into `databar_list`. Takes NO bar argument:
+/// Archive the working databar into `databar_dict`. Takes NO bar argument:
 /// the bar archived is the one in the field (R39 / R41).
 pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
-  // R39 / R41: take the ONE databar in the field (no argument), prepend it to
-  // the HEAD of databar_list (O(1), newest stays first — bars_listed reads that
-  // head), and clear working_databar back to None. No databar is copied or
-  // walked.
+  // R39 / R41: take the ONE databar in the field (no argument). Phase 10 S1:
+  // key it by THAT bar's own idx — working_databar is the single source of
+  // truth, no `dict.size - 1` / max-idx guessing — and clear the field back
+  // to None (DICT-REFACTOR-ANALYSIS:50-51; 10-00-PLAN §2).
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) ->
-      Timeframe(..timeframe, working_databar: None, databar_list: [
-        working_databar,
-        ..timeframe.databar_list
-      ])
+      Timeframe(
+        ..timeframe,
+        working_databar: None,
+        databar_dict: dict.insert(
+          timeframe.databar_dict,
+          working_databar.idx,
+          working_databar,
+        ),
+      )
   }
 }
 
 /// The number of bars listed. R39 fixes this name — *"`bars_accepted` 不是
 /// `bars_listed`"* — and R43 traced it to `glib/src/glib/timeframe.gleam:827`.
 ///
-/// READS `idx` off the FIRST `DataBar` of `databar_list` (newest first:
-/// `working_databar_archived` prepends). WRITES one `Int`, that `idx + 1`,
-/// or `0` when the List is empty — the `idx` of the next bar, handed to
-/// `sourcebar.to_databar`. The head is O(1); `list.length` is not called.
-pub fn bars_listed(databar_list: List(DataBar)) -> Int {
-  case databar_list {
-    [] -> 0
-    [databar, ..] -> databar.idx + 1
-  }
+/// Phase 10 S1: READS the size of `databar_dict`; WRITES that `Int` as the idx
+/// of the next bar, handed to `sourcebar.to_databar`.
+///
+/// WHY NOT `working_databar.idx`: this function is called INSIDE `sourcebar_gate`,
+/// before the arriving `SourceBar` becomes `working_databar`. At that moment
+/// the field is `None` — the between-bars state of R39 — so its idx does not
+/// exist yet. Keeping a `last_idx` would add the parallel counter owner ruled
+/// out on 2026-11-28.
+///
+/// `dict.size` is O(1) (`maps:size` on BEAM): the same constant-time cost as
+/// the list's O(1) `head.idx + 1`. What R39 banned was `list.length`, an O(n)
+/// walk. The two values agree because idx starts at 0 and is continuous with
+/// no gaps (DICT-REFACTOR-ANALYSIS:53-58,97-98; HANDOFF:131-133).
+pub fn bars_listed(databar_dict: Dict(Int, DataBar)) -> Int {
+  dict.size(databar_dict)
 }
