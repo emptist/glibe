@@ -7584,3 +7584,27 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
 8. **实测验收（2026-12-05）**：六门禁全 0；`137 passed`（原 133 + 4 个 S4 测试）；
    WAE 8 条全部来自 `ib/sourcebar.gleam` 的 SKELETON todo，与 S4 零关。ETF 逐根
    term（纳秒 Timestamp + Float + 9 变体）round-trip 全保真，4 字节帧头切分正确。
+
+## R90 — 转换函数命名：x_to_y / y_to_x，不用 from(..)（2026-12-05 owner 逐字）
+
+**owner 逐字**：*"function names: use x_to_y, y_to_x, don't use from(..), stupid name"*。
+
+**裁定与判据**：
+1. **成对转换函数的名字就是类型方向**：`x_to_y` 与 `y_to_x` 对称；`from(..)` 是蠢名字，禁用。
+   这一规则针对**函数命名**，与模块名无关（模块名给不出方向，`interval.from_string`
+   的 `from_` 才是被否的对象）。
+2. **本次范围（owner 2026-12-05 限缩）**：今天只改今天写的 S4 四个函数——
+   `to_etf` → `sourcebar_to_etf`、`from_etf` → `etf_to_sourcebar`、
+   `to_term` → `term_to_binary`、`from_term` → `binary_to_term`。
+   后两个同时与 Erlang BIF 同名，方向由名字自带。
+3. **其余模块的同类命名登记下次改**（不是豁免，是 owner 明确"其他的先记下来，下次改"）：
+   `api/interval` to_string/from_string、`api/symbol` to_string、`trading/signal`
+   to_string/from_string、`api/sourcebar` to_databar、`binance/kline` 与 `ib/sourcebar`
+   的 to_sourcebar。清单在 `.workbuddy/memory/2026-12-05.md`；届时改完 grep 全仓
+   `fn to_` / `fn from_` 应为零。
+4. **既有正确先例不动**：`string_to_symbol` / `string_to_broker_id` /
+   `string_to_account_id` / `broker_id_to_string` / `account_id_to_string` /
+   `interval_to_binance_string` / `five_second_to_*` / `epoch_ms_to_timestamp` /
+   `status_to_error` / `realtime_kline_to_sourcebar` / `row_to_binance_kline` /
+   `build_binance_kline` / `decode_klines` 已是 x_to_y 方向，保留。
+5. **实测**：改名后六门禁全绿、137 passed；WAE 8 条仍全是 IB SKELETON，与本次无关。

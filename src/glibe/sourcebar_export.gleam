@@ -56,20 +56,20 @@ pub type EtfError {
 
 /// One framed ETF term: 4-byte big-endian byte length, then the term.
 @external(erlang, "erlang", "term_to_binary")
-fn to_term(term: a) -> BitArray
+fn term_to_binary(term: a) -> BitArray
 
 /// The term inside one frame. Gleam checks the Gleam-side use; the runtime
 /// checks that the bytes really are a term (`binary_to_term` errors on junk).
 @external(erlang, "erlang", "binary_to_term")
-fn from_term(bits: BitArray) -> a
+fn binary_to_term(bits: BitArray) -> a
 
 /// Encode ONE SourceBar into ONE framed ETF term. The grade is its variant,
 /// the date is an absolute nanosecond `Timestamp`, the prices are `Float`s —
 /// all three are carried by the term itself, so no wire code, no field and no
 /// decoder is needed to tell them apart (R13/R21/R27). The 4-byte header is a
 /// boundary marker, not an encoding of the bar.
-pub fn to_etf(sourcebar: SourceBar) -> BitArray {
-  let body = to_term(sourcebar)
+pub fn sourcebar_to_etf(sourcebar: SourceBar) -> BitArray {
+  let body = term_to_binary(sourcebar)
   let size = bit_array.byte_size(body)
   <<size:size(32)-big, body:bits>>
 }
@@ -80,10 +80,12 @@ pub fn to_etf(sourcebar: SourceBar) -> BitArray {
 /// `Error(EtfTruncatedFrame)` when the header overruns the available bits.
 /// The body is decoded by the runtime `binary_to_term`; it is written by this
 /// module, so a non-SourceBar term is not a case the file can produce (R26).
-pub fn from_etf(frame: BitArray) -> Result(#(SourceBar, BitArray), EtfError) {
+pub fn etf_to_sourcebar(
+  frame: BitArray,
+) -> Result(#(SourceBar, BitArray), EtfError) {
   case frame {
     <<size:size(32)-big, body:bits-size(size * 8), rest:bits>> ->
-      Ok(#(from_term(body), rest))
+      Ok(#(binary_to_term(body), rest))
     _ -> Error(EtfTruncatedFrame)
   }
 }
@@ -111,7 +113,7 @@ fn append_each(
   case bars {
     [] -> Ok(Nil)
     [bar, ..rest] ->
-      case simplifile.append_bits(to: path, bits: to_etf(bar)) {
+      case simplifile.append_bits(to: path, bits: sourcebar_to_etf(bar)) {
         Error(_) -> Error(EtfFileError)
         Ok(Nil) -> append_each(rest, to: path)
       }
@@ -137,7 +139,7 @@ fn read_each(
   case bits {
     <<>> -> Ok(acc)
     _ ->
-      case from_etf(bits) {
+      case etf_to_sourcebar(bits) {
         Error(e) -> Error(e)
         Ok(#(bar, rest)) -> read_each(rest, [bar, ..acc])
       }

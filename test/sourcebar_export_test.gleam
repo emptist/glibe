@@ -56,8 +56,8 @@ fn check_each(bars: List(SourceBar)) -> Nil {
   case bars {
     [] -> Nil
     [bar, ..rest] -> {
-      let frame = sourcebar_export.to_etf(bar)
-      let assert Ok(#(back, tail)) = sourcebar_export.from_etf(frame)
+      let frame = sourcebar_export.sourcebar_to_etf(bar)
+      let assert Ok(#(back, tail)) = sourcebar_export.etf_to_sourcebar(frame)
       assert tail == <<>>
       assert back == bar
       check_each(rest)
@@ -75,7 +75,8 @@ pub fn concatenated_frames_split_back_in_order_test() {
 fn frames_blob(bars: List(SourceBar), acc: List(BitArray)) -> BitArray {
   case bars {
     [] -> bit_array.concat(acc)
-    [bar, ..rest] -> frames_blob(rest, [sourcebar_export.to_etf(bar), ..acc])
+    [bar, ..rest] ->
+      frames_blob(rest, [sourcebar_export.sourcebar_to_etf(bar), ..acc])
   }
 }
 
@@ -83,7 +84,7 @@ fn split_all(bits: BitArray, acc: List(SourceBar)) -> List(SourceBar) {
   case bits {
     <<>> -> acc
     _ -> {
-      let assert Ok(#(bar, rest)) = sourcebar_export.from_etf(bits)
+      let assert Ok(#(bar, rest)) = sourcebar_export.etf_to_sourcebar(bits)
       split_all(rest, [bar, ..acc])
     }
   }
@@ -92,9 +93,9 @@ fn split_all(bits: BitArray, acc: List(SourceBar)) -> List(SourceBar) {
 /// A header that claims more bytes than the frame holds is a typed refusal,
 /// not a crash deep inside `binary_to_term` (R13).
 pub fn truncated_frame_is_an_error_test() {
-  let frame = sourcebar_export.to_etf(first_bar())
+  let frame = sourcebar_export.sourcebar_to_etf(first_bar())
   let assert Ok(cut) = bit_array.slice(frame, 0, bit_array.byte_size(frame) - 1)
-  assert sourcebar_export.from_etf(cut)
+  assert sourcebar_export.etf_to_sourcebar(cut)
     == Error(sourcebar_export.EtfTruncatedFrame)
 }
 
