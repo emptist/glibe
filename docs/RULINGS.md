@@ -7548,3 +7548,39 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
 2. **当前 `Broker` 是空壳缺口，不是定案**：`src/glibe/broker.gleam:46-51` 只有 `instruments: Dict(Symbol, Instrument)` 与 `accounts: Dict(AccountId, Account)` 两个字段加读写函数；`src/glibe/desk.gleam:59` 的 `Desk(brokers: Dict(BrokerId, Broker))` 装的就是这个通用空壳。`BinanceBroker` / `IBBroker` 在活动树零命中，`src/glibe/binance/` 与 `src/glibe/ib/` 下没有 broker 类型定义。owner 逐字"用一个抽象的Broker去做交易"指出其不可行。
 3. **provider Broker 类型落在各自 folder**：按 R85 判据 4 的同一规则，`BinanceBroker` 类型定义落在 binance 侧、`IBBroker` 落在 ib 侧；通用模块不持有具体 provider 的 Broker 定义。
 4. **不擅改代码**：Broker 的具体形状（变体集、字段、与 account / instrument / session 的关系、读写归位、测试清单）必须先出 issue + design + plan，再按 GDLTDD 走；未着手前记为 `.planning/LATER-WORK-2026-12-01.md` 的开放项。禁止拿现有空壳冒充已实现。
+
+## R89 — S4 ETF 导出：消费方就是离线测试，退出时一次性写（2026-12-05 owner 逐字）
+
+**owner 逐字**：*"赶紧写啊，怎么没使用者，你不看glib吗？离线数据在频繁测试中当然要用到的"*；
+*"现在 glibe要用 ETF 导出，跟glib json文件不一样"*；
+*"ETF格式导出你是计划采用跟随sourcebar_gate() 逐个导出？不是最后系统退出时一次性导出？"*。
+
+**裁定与判据**：
+1. **消费方早就在**：`glib/test/sourcebar_export_test.gleam:57-151` 三代 vault 文件 `read_payload`
+   回读 → `feed_all`，离线反复测试一直在使用导出数据。AI 把 `RULINGS:4566-4567` 的"落码等真实
+   离线导出消费方出现"误读成"等一个新业务模块"，据此拖延落码，是编造的理由，撤销。
+2. **格式严格区分**：glib 用 JSON positional array + 三代 codec 兜底；glibe 用 ETF
+   `term_to_binary` 逐根一个 term（RULINGS:4457/4470），零 codec、grade 变体 + 纳秒
+   `Timestamp` + `Float` 原样保真。不照抄 glib 的 `to_json` / `read_payload` / 三代 dispatch。
+3. **写时机 = 系统退出时一次性导出**，不随 `sourcebar_gate()` 逐根写。gate 是纯 domain 门
+   （R33/R39），写文件是 IO 副作用；`sourcebar_list` 只是 gate 里 cons 的记录
+   （RULINGS:4562-4565 "saving for potential offline use"）。RULINGS:4457 "逐根一个 term"
+   是**文件格式定义**（每根 bar 一个独立 ETF term），不是写时机。
+4. **文件 IO 边界**：退出时一次性 `write_bits`；读侧 `read_bits` 后按 4 字节 big-endian
+   长度头逐根切分、`binary_to_term`，逐根 prepend 顺成 oldest-first。帧头只标记边界、
+   不动 term 内部字节（符合 RULINGS:4460-4464 "零 codec"）。输出侧不 reverse、不排序
+   （RULINGS:4475-4476）。
+5. **落码**：`src/glibe/sourcebar_export.gleam`，按 GDLTDD 走；计划见
+   `.planning/phases/10-dict-model/10-00-PLAN.md` §S4。
+6. **list 遍历形态 —— owner 当场追问 *"为什么用list.map????"***：S4 的 round-trip
+   测试与 `read`/`append_each` 一律尾递归 prepend，**不用 `list.map`**（内部隐含
+   reverse、且多造一整个中间 list）、不用 `reverse`、不用 `list.append`。这与 R38
+   §5 的 prepend 流风格一致；`list.map` 只在非流的小投影里合法（如 `config.gleam`
+   把 interval 列表转字符串），不用于 SourceBar 流的逐根遍历。
+7. **EtfError 只留真实消费者**：落码时删去 AI 臆造的 `EtfNotASourceBar`（R26）——
+   writer 是本模块、文件自产自销，"外来 term"不是这个文件能产生的 case；只留
+   `EtfTruncatedFrame`（帧头越界）与 `EtfFileError`（IO 失败）。`from_term` 的非法
+   term 在 `binary_to_term` 运行时即报错，不需要自定义构造器去兜一个不存在的输入。
+8. **实测验收（2026-12-05）**：六门禁全 0；`137 passed`（原 133 + 4 个 S4 测试）；
+   WAE 8 条全部来自 `ib/sourcebar.gleam` 的 SKELETON todo，与 S4 零关。ETF 逐根
+   term（纳秒 Timestamp + Float + 9 变体）round-trip 全保真，4 字节帧头切分正确。
