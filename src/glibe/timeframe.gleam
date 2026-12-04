@@ -67,11 +67,10 @@
 //// straight line (R33): a batch is just this same pair of entry points run
 //// n times. R33: no actor, scheduler, clock, poll or heartbeat.
 ////
-//// R19 status: filled — `bars_listed` (owner 2026-11-15; Phase 10 reads
-//// `dict.size` instead of the list head, same contiguous idx),
-//// `sourcebar_gate` (the ONE door: validate -> born whole into
-//// working_databar), `working_databar_archived` (insert by `working_databar.idx`
-//// into `databar_dict`, clear `working_databar`), and `databar_processing`
+//// R19 status: filled — `sourcebar_gate` (the ONE door: validate -> born whole
+//// into working_databar; idx passed in from `Timeframe.next_idx` since owner 2026-12-05),
+//// `working_databar_archived` (insert by `working_databar.idx` into
+//// `databar_dict`, clear `working_databar`), and `databar_processing`
 //// (the single pipe shape, R40/R41).
 //// Four remain: `indicator` / `leaves` / `branches` / `strategy` — every one
 //// needs a value the current skeleton holds back (a measurement series on
@@ -82,10 +81,10 @@
 //// `docs/HANDOFF.md:131-133`, `.planning/phases/10-dict-model/10-00-PLAN.md` §2):
 //// `databar_list` is now `databar_dict: Dict(Int, DataBar)`. The key is
 //// `DataBar.idx`; `working_databar_archived` inserts at `working_databar.idx`.
-//// `bars_listed(dict) = dict.size(dict)` is O(1) (`maps:size`) and replaces the
-//// list's `head.idx + 1` — both count the archived bars and agree only because
-//// idx starts at 0 and is continuous with no gaps. No parallel counter is added.
-//// A settled predecessor is read at `working_databar.idx - 1`; the databar leaving
+//// The next bar's idx is `Timeframe.next_idx` (initial 0, written by
+//// `working_databar_archived`; owner 2026-12-05); the gate passes it into
+//// `to_databar`, so the old `bars_listed` / `dict.size` are deleted. A settled predecessor is read at
+//// `working_databar.idx - 1`; the databar leaving
 //// a window of `size` is at `working_databar.idx - size`. Those idx expressions
 //// are unchanged from the list form: only the carrier changed (analysis §2.1).
 
@@ -129,34 +128,42 @@ import glibe/trading/signal
 pub type Timeframe {
   Timeframe(
     growing_target_sourcebar: Option(SourceBar),
+    /// The ordinal for the NEXT bar born by `sourcebar_gate`. Initial 0;
+    /// WRITER `working_databar_archived` sets it to `working_databar.idx + 1`
+    /// on each archived bar (owner 2026-12-05, 分析文档 §5.2). NOT a parallel
+    /// counter: its value is derived from the archived bar, not incremented
+    /// independently; a rejected bar never advances it. READER `sourcebar_gate`.
+    next_idx: Int,
     working_databar: Option(DataBar),
     /// Settled databars, keyed by `DataBar.idx`. Phase 10 S1: the key is the
     /// bar's own idx, continuous from 0 (DICT-REFACTOR-ANALYSIS:49-58).
     databar_dict: Dict(Int, DataBar),
     growing_yin_leaf: Option(DataLeaf),
     growing_yang_leaf: Option(DataLeaf),
-    /// Every settled YinLeaf of `leaf_size >= 2`, newest first (R68; frozen
-    /// glib's historical `yin_leaf_list`, restored for traceability research).
-    /// A RECORD, not a mechanism: `branches` does NOT read it and must not
-    /// (glib `timeframe.gleam:120-127` measured that reading a branch off a
-    /// leaf list drops branches). WRITER: `leaves`. READER: research (a test
-    /// today). Single-bar leaves are never listed (glib leaf law 4).
-    yin_leaf_list: List(DataLeaf),
-    /// The settled YangLeaf mirror of `yin_leaf_list` (R68). WRITER `leaves`,
-    /// READER research; `branches` must not read it.
-    yang_leaf_list: List(DataLeaf),
+    /// Every settled YinLeaf of `leaf_size >= 2`, keyed by its OWN
+    /// `start_bar` (the whole DataBar, not its idx — owner 2026-12-05:
+    /// "databar 自身做 key"; `dict.gleam:3-6` allows any key type). A RECORD,
+    /// not a mechanism: `branches` does NOT read it and must not (glib
+    /// `timeframe.gleam:120-127`). WRITER `leaves`, READER research (a test).
+    /// Single-bar leaves are never inserted (glib leaf law 4).
+    yin_leaf_dict: Dict(DataBar, DataLeaf),
+    /// The settled YangLeaf mirror of `yin_leaf_dict` (R68).
+    yang_leaf_dict: Dict(DataBar, DataLeaf),
     /// Settled YinLeaves whose `leaf_size >= settings.branch_exit_leaf_size`,
-    /// newest first (R68; glib `signif_yin_leaf_list`). A record for research,
-    /// not the source of a branch's start (that is `yin_leaf_settled`, R66 §1).
-    /// WRITER: `leaves`. READER: research (a test today).
-    signif_yin_leaf_list: List(DataLeaf),
-    /// The settled YangLeaf mirror of `signif_yin_leaf_list` (R68). WRITER
-    /// `leaves`, READER research.
-    signif_yang_leaf_list: List(DataLeaf),
+    /// keyed by `start_bar` (R68; glib `signif_yin_leaf_list`). A record for
+    /// research, not the source of a branch's start (that is `yin_leaf_settled`).
+    /// WRITER `leaves`, READER research (a test).
+    signif_yin_leaf_dict: Dict(DataBar, DataLeaf),
+    /// The settled YangLeaf mirror of `signif_yin_leaf_dict` (R68).
+    signif_yang_leaf_dict: Dict(DataBar, DataLeaf),
     growing_yin_branch: Option(DataBranch),
     growing_yang_branch: Option(DataBranch),
-    yin_branch_list: List(DataBranch),
-    yang_branch_list: List(DataBranch),
+    /// Exited branches keyed by the working bar they were found dead on —
+    /// `working_databar`, which IS `branch.exit_bar` (branch.gleam:326).
+    /// `strategy` looks up `dict.get(dict, working_databar)` to detect an exit
+    /// on this bar (owner 2026-12-05 "读者手上有什么就用什么做 key").
+    yin_branch_dict: Dict(DataBar, DataBranch),
+    yang_branch_dict: Dict(DataBar, DataBranch),
     /// The leaf that settled **ON THIS BAR** — `Some` only on the bar the
     /// leaf dies, `None` on every other bar (glib `timeframe.gleam:133-141`:
     /// *"the leaf that just settled is a fact about this bar"*).
@@ -189,26 +196,30 @@ pub type Timeframe {
 /// not know its own name, and no bar carries a period field. Composition
 /// ended upstream, so this sourcebar_gate receives ONE closed `SourceBar` and never
 /// accumulates one: owner 2026-11-13 *"等到了 databar_processing 你按到手的
-/// 都是弄好的 databar"*. `bars_listed` supplies the index of the next bar
-/// from `databar_dict` — `dict.size`, O(1), equal to the old list's head.idx+1
-/// because idx is continuous (Phase 10 S1; DICT-REFACTOR-ANALYSIS:53-58).
+/// 都是弄好的 databar"*. The next bar's `idx` comes from THIS Timeframe's
+/// `next_idx` field (initial 0, written by the previous
+/// `working_databar_archived`) — owner 2026-12-05: "idx 在 sourcebar 转化为
+/// databar 前完成". The gate reads its OWN field, never the downstream
+/// `databar_dict` (no 篡位 reading the container born later). `desk_ingest.feed`
+/// does not touch idx at all.
 pub fn sourcebar_gate(
   timeframe: Timeframe,
   sourcebar: SourceBar,
 ) -> Result(Timeframe, SourceBarRejection) {
   // R8 / R39: the ONE door. validate rejects (never repairs); a qualified bar
-  // is born whole as working_databar with idx from bars_listed. Phase 10 S1:
-  // bars_listed reads dict.size (O(1)); in the list carrier it read head.idx+1.
-  // Both count archived bars and agree under the continuous-idx invariant;
-  // no parallel counter is introduced (DICT-REFACTOR-ANALYSIS:53-58,97-98).
+  // is born whole as working_databar. Owner 2026-12-05: SourceBar has NO idx;
+  // the ordinal comes from THIS Timeframe's `next_idx` field, written by the
+  // previous `working_databar_archived` — "idx 在 sourcebar 转化为 databar 前
+  // 完成". Reading own `next_idx` is NOT 篡位 reading the downstream
+  // `databar_dict` (owner's ban). Composition of smaller→larger spans already
+  // happened in the source's own module (ib/sourcebar.gleam five_second_to_*).
   // The ONE interval is carried by the bar's closed variant (2026-11-21 二选一):
   // no separate `interval` argument — that was a dead param (WAE Unused) and a
   // second encoding of the same fact.
   case sb.validate(sourcebar) {
     Error(rejection) -> Error(rejection)
     Ok(qualified) -> {
-      let working_databar =
-        sb.to_databar(qualified, bars_listed(timeframe.databar_dict))
+      let working_databar = sb.to_databar(qualified, timeframe.next_idx)
       Ok(Timeframe(..timeframe, working_databar: Some(working_databar)))
     }
   }
@@ -361,39 +372,37 @@ pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
             growing_yang_leaf,
           ),
         )
-      // R68: record the settled leaves. The complete list takes a leaf of
-      // size >= 2 (a one-bar leaf is never listed, glib leaf law 4); the
-      // significant list takes one that also reached the branch's own number.
-      // Both cons onto the head (newest first, O(1)). These are research
-      // RECORDS — `branches` reads the settled FIELD above, never these lists
-      // (glib timeframe.gleam:120-127 measured that reading a branch off a
-      // list drops branches).
+      // R68 + owner 2026-12-05: record settled leaves in Dicts keyed by the
+      // leaf's OWN start_bar (the whole DataBar, not its idx). Complete dict
+      // takes size >= 2 (glib law 4); significant dict also needs the branch's
+      // count. These are research RECORDS — `branches` reads the settled FIELD
+      // above, never these dicts (glib timeframe.gleam:120-127).
       let branch_exit_leaf_size = settings.branch_exit_leaf_size
-      let yin_leaf_list =
-        cons_if_listed(
+      let yin_leaf_dict =
+        insert_if_listed(
           yin_leaf_settled,
           computed_databar,
-          timeframe.yin_leaf_list,
+          timeframe.yin_leaf_dict,
         )
-      let yang_leaf_list =
-        cons_if_listed(
+      let yang_leaf_dict =
+        insert_if_listed(
           yang_leaf_settled,
           computed_databar,
-          timeframe.yang_leaf_list,
+          timeframe.yang_leaf_dict,
         )
-      let signif_yin_leaf_list =
-        cons_if_significant(
+      let signif_yin_leaf_dict =
+        insert_if_significant(
           yin_leaf_settled,
           computed_databar,
           branch_exit_leaf_size,
-          timeframe.signif_yin_leaf_list,
+          timeframe.signif_yin_leaf_dict,
         )
-      let signif_yang_leaf_list =
-        cons_if_significant(
+      let signif_yang_leaf_dict =
+        insert_if_significant(
           yang_leaf_settled,
           computed_databar,
           branch_exit_leaf_size,
-          timeframe.signif_yang_leaf_list,
+          timeframe.signif_yang_leaf_dict,
         )
       // R40/R42: settled leaves are FIELDS, not a tuple handed to branches;
       // every step takes and returns only Timeframe.
@@ -404,54 +413,51 @@ pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
         growing_yang_leaf: Some(growing_yang_leaf),
         yin_leaf_settled: yin_leaf_settled,
         yang_leaf_settled: yang_leaf_settled,
-        yin_leaf_list: yin_leaf_list,
-        yang_leaf_list: yang_leaf_list,
-        signif_yin_leaf_list: signif_yin_leaf_list,
-        signif_yang_leaf_list: signif_yang_leaf_list,
+        yin_leaf_dict: yin_leaf_dict,
+        yang_leaf_dict: yang_leaf_dict,
+        signif_yin_leaf_dict: signif_yin_leaf_dict,
+        signif_yang_leaf_dict: signif_yang_leaf_dict,
       )
     }
   }
 }
 
-/// R68: prepend a settled leaf to the complete list iff it spans >= 2 bars
-/// (frozen glib `listed_leaf`, timeframe.gleam:457-469). "Settled" is what
-/// happened to the leaf; "listed" is only whether it goes in the record. A
-/// one-bar leaf settles and is not listed. No price is read — this is the
-/// same idx arithmetic as `leaf.leaf_size` (R6).
-fn cons_if_listed(
+/// R68 + owner 2026-12-05: insert a settled leaf into the complete dict iff
+/// it spans >= 2 bars (frozen glib `listed_leaf`, :457-469). KEY = the leaf's
+/// OWN `start_bar` (whole DataBar, read as a field — R88). A one-bar leaf
+/// settles and is not inserted. `leaf.leaf_size` is the same idx arithmetic (R6).
+fn insert_if_listed(
   data_leaf_settled: Option(DataLeaf),
   working_databar: DataBar,
-  data_leaf_list: List(DataLeaf),
-) -> List(DataLeaf) {
+  data_leaf_dict: Dict(DataBar, DataLeaf),
+) -> Dict(DataBar, DataLeaf) {
   case data_leaf_settled {
     Some(data_leaf) ->
       case leaf.leaf_size(data_leaf, working_databar) >= 2 {
-        True -> [data_leaf, ..data_leaf_list]
-        False -> data_leaf_list
+        True -> dict.insert(data_leaf_dict, data_leaf.start_bar, data_leaf)
+        False -> data_leaf_dict
       }
-    None -> data_leaf_list
+    None -> data_leaf_dict
   }
 }
 
-/// R68: prepend a settled leaf to the significant list iff it reached the
-/// branch's own closing number (frozen glib `significant_leaf`,
-/// timeframe.gleam:574-593). That number belongs to the branch (UC-51), so it
-/// arrives from `settings`, not from the leaf. Separate from `cons_if_listed`:
-/// one is the list's own rule, the other a branch number (glib's own reason for
-/// keeping two functions).
-fn cons_if_significant(
+/// R68 + owner 2026-12-05: insert a settled leaf into the significant dict iff
+/// it reached the branch's own closing number (frozen glib `significant_leaf`,
+/// :574-593). That number belongs to the branch (UC-51), so it arrives from
+/// `settings`. KEY = `data_leaf.start_bar`, same as the complete dict.
+fn insert_if_significant(
   data_leaf_settled: Option(DataLeaf),
   working_databar: DataBar,
   branch_exit_leaf_size: Int,
-  data_leaf_list: List(DataLeaf),
-) -> List(DataLeaf) {
+  data_leaf_dict: Dict(DataBar, DataLeaf),
+) -> Dict(DataBar, DataLeaf) {
   case data_leaf_settled {
     Some(data_leaf) ->
       case leaf.leaf_size(data_leaf, working_databar) >= branch_exit_leaf_size {
-        True -> [data_leaf, ..data_leaf_list]
-        False -> data_leaf_list
+        True -> dict.insert(data_leaf_dict, data_leaf.start_bar, data_leaf)
+        False -> data_leaf_dict
       }
-    None -> data_leaf_list
+    None -> data_leaf_dict
   }
 }
 
@@ -514,22 +520,29 @@ pub fn branches(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
           )
         None -> #(None, timeframe.growing_yin_branch)
       }
-      // An exited branch is prepended newest-first, O(1) (R39); none leaves
-      // the list unchanged. Growing branches are carried, never rebuilt.
-      let yang_branch_list = case yang_exited {
-        Some(exited_branch) -> [exited_branch, ..timeframe.yang_branch_list]
-        None -> timeframe.yang_branch_list
+      // Owner 2026-12-05: an exited branch is inserted keyed by the working
+      // bar it was found dead on — `working_databar`, which IS `exit_bar`
+      // (branch.gleam:326). Growing branches are carried, never rebuilt.
+      let yang_branch_dict = case yang_exited {
+        Some(exited_branch) ->
+          dict.insert(
+            timeframe.yang_branch_dict,
+            working_databar,
+            exited_branch,
+          )
+        None -> timeframe.yang_branch_dict
       }
-      let yin_branch_list = case yin_exited {
-        Some(exited_branch) -> [exited_branch, ..timeframe.yin_branch_list]
-        None -> timeframe.yin_branch_list
+      let yin_branch_dict = case yin_exited {
+        Some(exited_branch) ->
+          dict.insert(timeframe.yin_branch_dict, working_databar, exited_branch)
+        None -> timeframe.yin_branch_dict
       }
       Timeframe(
         ..timeframe,
         growing_yang_branch: growing_yang_branch,
         growing_yin_branch: growing_yin_branch,
-        yang_branch_list: yang_branch_list,
-        yin_branch_list: yin_branch_list,
+        yang_branch_dict: yang_branch_dict,
+        yin_branch_dict: yin_branch_dict,
       )
     }
   }
@@ -538,7 +551,7 @@ pub fn branches(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
 /// The idx of a leaf's `start_bar` — R4's one recognition comparison. Reads
 /// one field off the bar the leaf already holds; no list walk (R39).
 fn start_idx_of_leaf(data_leaf: DataLeaf) -> Int {
-  leaf.start_bar(data_leaf).idx
+  data_leaf.start_bar.idx
 }
 
 /// Step: the strategy decision, written as a `Signal` ON the `working_databar`
@@ -551,18 +564,20 @@ pub fn strategy(timeframe: Timeframe) -> Timeframe {
       // manual strategy trades ONLY the YangBranch: a yin branch's death is a
       // branch-observer fact, not an action (a second strategy would be short
       // selling, which UC-62 rules out). Recognition = its enter_bar is this
-      // bar; exit = the newest ended yang branch (list head) was found dead on
-      // this bar. Both readers are head/O(1), never a list search (R39).
+      // bar; exit = a yang branch was found dead on THIS bar — owner 2026-12-05:
+      // the dict is keyed by that bar, so `dict.get(dict, working_databar)`
+      // is the O(1) answer (no list head, no idx comparison).
       let recognised_yang =
         branch.recognised_this_bar(
           timeframe.growing_yang_branch,
           working_databar.idx,
         )
-      let exited_yang =
-        option.is_some(branch.exited_branch(
-          timeframe.yang_branch_list,
-          working_databar.idx,
-        ))
+      let exited_yang = case
+        dict.get(timeframe.yang_branch_dict, working_databar)
+      {
+        Ok(_) -> True
+        Error(_) -> False
+      }
       let signal = manual_signal(recognised_yang, exited_yang)
       // R39/R41: the signal is written onto the `working_databar` — a databar
       // is what gets archived and published; a signal left on Timeframe no
@@ -603,6 +618,10 @@ pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
       Timeframe(
         ..timeframe,
         working_databar: None,
+        // Owner 2026-12-05: the ONLY writer of next_idx. Derived from the bar
+          // just archived (idx + 1), NOT an independently incremented counter;
+          // a rejected bar never reaches here so idx does not advance.
+          next_idx: working_databar.idx + 1,
         databar_dict: dict.insert(
           timeframe.databar_dict,
           working_databar.idx,
@@ -611,23 +630,6 @@ pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
       )
   }
 }
-
-/// The number of bars listed. R39 fixes this name — *"`bars_accepted` 不是
-/// `bars_listed`"* — and R43 traced it to `glib/src/glib/timeframe.gleam:827`.
-///
-/// Phase 10 S1: READS the size of `databar_dict`; WRITES that `Int` as the idx
-/// of the next bar, handed to `sourcebar.to_databar`.
-///
-/// WHY NOT `working_databar.idx`: this function is called INSIDE `sourcebar_gate`,
-/// before the arriving `SourceBar` becomes `working_databar`. At that moment
-/// the field is `None` — the between-bars state of R39 — so its idx does not
-/// exist yet. Keeping a `last_idx` would add the parallel counter owner ruled
-/// out on 2026-11-28.
-///
-/// `dict.size` is O(1) (`maps:size` on BEAM): the same constant-time cost as
-/// the list's O(1) `head.idx + 1`. What R39 banned was `list.length`, an O(n)
-/// walk. The two values agree because idx starts at 0 and is continuous with
-/// no gaps (DICT-REFACTOR-ANALYSIS:53-58,97-98; HANDOFF:131-133).
-pub fn bars_listed(databar_dict: Dict(Int, DataBar)) -> Int {
-  dict.size(databar_dict)
-}
+/// (owner 2026-12-05: the former `bars_listed` is gone. The next bar's idx
+/// is `Timeframe.next_idx`, written here by this archive step and read by
+/// `sourcebar_gate`; no function reads the archived count for an index.)

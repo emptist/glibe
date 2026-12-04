@@ -256,7 +256,9 @@ pub type BinanceKline {
 /// exit carries it across unchanged instead of folding an epoch a second
 /// time. `volume` arrives as a `Float` while the standard bar holds an `Int`,
 /// so the exit truncates it here — R28 puts every conversion at this exit
-/// only. This function names every interval, so a tenth span becomes an
+/// only. SourceBar has NO ordinal field (owner 2026-12-05): the global count
+/// lives on `Timeframe.next_idx` and is passed into `to_databar` at the gate.
+/// This function names every interval, so a tenth span becomes an
 /// `Inexhaustive patterns` error here (R13).
 pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
   let open_time = kline.open_time
@@ -554,6 +556,8 @@ pub type BinanceRealtimeKline {
 /// kline the exchange has not closed"*), not this transform's. No local clock
 /// is consulted (R30). Names all nine variants, so a tenth is a compile error
 /// (R13). `float.truncate` puts the volume conversion at this exit only (R28).
+/// SourceBar has NO ordinal field (owner 2026-12-05): the WS payload has none
+/// either; the global count lives on `Timeframe.next_idx`.
 pub fn realtime_kline_to_sourcebar(
   kline: BinanceRealtimeKline,
 ) -> Result(SourceBar, Nil) {

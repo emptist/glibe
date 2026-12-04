@@ -70,13 +70,13 @@ pub fn next_yin_leaf_dies_on_new_high_test() {
   let #(yin_leaf_settled, growing_yin_leaf) =
     leaf.next_yin_leaf(databar, yin_leaf, previous_databar)
   let assert option.Some(data_leaf) = yin_leaf_settled
-  assert leaf.end_bar(data_leaf) == option.Some(previous_databar)
-  assert leaf.start_bar(data_leaf) == start_bar
-  assert leaf.corner_bar(data_leaf) == corner_bar
+  assert data_leaf.end_bar == option.Some(previous_databar)
+  assert data_leaf.start_bar == start_bar
+  assert data_leaf.corner_bar == corner_bar
   // newborn starts and corners on the killing bar, no end
-  assert leaf.start_bar(growing_yin_leaf) == databar
-  assert leaf.corner_bar(growing_yin_leaf) == databar
-  assert leaf.end_bar(growing_yin_leaf) == option.None
+  assert growing_yin_leaf.start_bar == databar
+  assert growing_yin_leaf.corner_bar == databar
+  assert growing_yin_leaf.end_bar == option.None
   Nil
 }
 
@@ -90,9 +90,9 @@ pub fn next_yin_leaf_moves_corner_on_new_low_test() {
   let #(yin_leaf_settled, growing_yin_leaf) =
     leaf.next_yin_leaf(databar, yin_leaf, databar_at(1, 9.0))
   assert yin_leaf_settled == option.None
-  assert leaf.start_bar(growing_yin_leaf) == start_bar
-  assert leaf.corner_bar(growing_yin_leaf) == databar
-  assert leaf.end_bar(growing_yin_leaf) == option.None
+  assert growing_yin_leaf.start_bar == start_bar
+  assert growing_yin_leaf.corner_bar == databar
+  assert growing_yin_leaf.end_bar == option.None
   Nil
 }
 
@@ -106,8 +106,8 @@ pub fn next_yin_leaf_holds_when_no_extreme_test() {
   let #(yin_leaf_settled, growing_yin_leaf) =
     leaf.next_yin_leaf(databar, yin_leaf, databar_at(1, 9.0))
   assert yin_leaf_settled == option.None
-  assert leaf.start_bar(growing_yin_leaf) == start_bar
-  assert leaf.corner_bar(growing_yin_leaf) == corner_bar
+  assert growing_yin_leaf.start_bar == start_bar
+  assert growing_yin_leaf.corner_bar == corner_bar
   Nil
 }
 
@@ -122,12 +122,12 @@ pub fn next_yang_leaf_dies_on_new_low_test() {
   let #(yin_leaf_settled, growing_yin_leaf) =
     leaf.next_yang_leaf(databar, yang_leaf, previous_databar)
   let assert option.Some(data_leaf) = yin_leaf_settled
-  assert leaf.end_bar(data_leaf) == option.Some(previous_databar)
-  assert leaf.start_bar(data_leaf) == start_bar
-  assert leaf.corner_bar(data_leaf) == corner_bar
-  assert leaf.start_bar(growing_yin_leaf) == databar
-  assert leaf.corner_bar(growing_yin_leaf) == databar
-  assert leaf.end_bar(growing_yin_leaf) == option.None
+  assert data_leaf.end_bar == option.Some(previous_databar)
+  assert data_leaf.start_bar == start_bar
+  assert data_leaf.corner_bar == corner_bar
+  assert growing_yin_leaf.start_bar == databar
+  assert growing_yin_leaf.corner_bar == databar
+  assert growing_yin_leaf.end_bar == option.None
   Nil
 }
 
@@ -140,7 +140,7 @@ pub fn next_yang_leaf_moves_corner_on_new_high_test() {
   let #(yin_leaf_settled, growing_yin_leaf) =
     leaf.next_yang_leaf(databar, yang_leaf, databar_at(1, 11.0))
   assert yin_leaf_settled == option.None
-  assert leaf.start_bar(growing_yin_leaf) == start_bar
-  assert leaf.corner_bar(growing_yin_leaf) == databar
+  assert growing_yin_leaf.start_bar == start_bar
+  assert growing_yin_leaf.corner_bar == databar
   Nil
 }

@@ -23,7 +23,9 @@
 //// the working bar with a record update (R10 / R11); each indicator step
 //// writes its result onto the same bar as its consumer appears (R26 / R32).
 //// WHO READS: `idx` is read by `leaf.leaf_size`,
-//// `branch.recognised_this_bar` (R1 / R4) and `timeframe.bars_listed`;
+//// `branch.recognised_this_bar` (R1 / R4) and the archive/indicator lookups;
+//// owner 2026-12-05: the next bar's idx lives on `Timeframe.next_idx`, so
+//// the former `timeframe.bars_listed` no longer reads it;
 //// `timestamp` is read by `interval.sourcebar_closed` (R27 / R29); `signal`
 //// is read by the view projection of the archived bar (R33 / R30); OHLCV
 //// are read by the indicator step (R28 / R39).
@@ -167,28 +169,11 @@ pub type DataBar {
     yang_leaf_cma: Float,
   )
 }
-
-/// `DataBar.idx`. `leaf.leaf_size` and `branch.recognised_this_bar` read it
-/// (R1 / R4). Phase 10 S1: `timeframe.bars_listed` now reads the SIZE of
-/// `databar_dict` (O(1) `maps:size`) to produce the next bar's idx — the dict
-/// equivalent of the list's O(1) `head.idx + 1`, never an O(n) `list.length`
-/// and never a parallel counter. This module only reads the value; the rule
-/// lives with its reader.
-pub fn idx(databar: DataBar) -> Int {
-  let DataBar(idx:, ..) = databar
-  idx
-}
-
-/// `DataBar.timestamp`. `interval.sourcebar_closed` reads it against the UTC
-/// unix-second grid (R27 / R29); it is never a spelling to be parsed.
-pub fn timestamp(databar: DataBar) -> Timestamp {
-  let DataBar(timestamp:, ..) = databar
-  timestamp
-}
-
-/// `DataBar.signal`. The decision `timeframe.strategy` wrote on this bar
-/// (R10 / R11) is read by the view projection after archiving (R33 / R30).
-pub fn signal(databar: DataBar) -> Signal {
-  let DataBar(signal:, ..) = databar
-  signal
-}
+// R88 (owner 2026-12-05): the former `idx` / `timestamp` / `signal` functions
+// here were field wrappers — a single-variant DataBar's fields are read
+// directly as `bar.idx` / `bar.timestamp` / `bar.signal` (verified gleam check).
+// The rules those docs named still hold, and now live with their readers:
+// idx — `leaf.leaf_size` / `branch.recognised_this_bar` (R1/R4); the NEXT bar's
+//   idx is `Timeframe.next_idx`, passed into `to_databar` at the gate.
+// timestamp — `interval.sourcebar_closed` against the UTC grid (R27/R29).
+// signal — written by `timeframe.strategy`, read by the view (R10/R11/R30).

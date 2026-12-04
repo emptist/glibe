@@ -104,20 +104,21 @@ pub fn timeframe_at(instrument: Instrument, interval: Interval) -> Timeframe {
     Error(Nil) ->
       Timeframe(
         growing_target_sourcebar: None,
+        next_idx: 0,
         working_databar: None,
         // Phase 10 S1: settled bars are a Dict keyed by DataBar.idx; the empty
         // holder is `dict.new()` (DICT-REFACTOR-ANALYSIS:48-51).
         databar_dict: dict.new(),
         growing_yin_leaf: None,
         growing_yang_leaf: None,
-        yin_leaf_list: [],
-        yang_leaf_list: [],
-        signif_yin_leaf_list: [],
-        signif_yang_leaf_list: [],
+        yin_leaf_dict: dict.new(),
+        yang_leaf_dict: dict.new(),
+        signif_yin_leaf_dict: dict.new(),
+        signif_yang_leaf_dict: dict.new(),
         growing_yin_branch: None,
         growing_yang_branch: None,
-        yin_branch_list: [],
-        yang_branch_list: [],
+        yin_branch_dict: dict.new(),
+        yang_branch_dict: dict.new(),
         yin_leaf_settled: None,
         yang_leaf_settled: None,
       )

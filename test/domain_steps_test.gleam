@@ -23,8 +23,7 @@
 
 import fixture
 import gleam/dict
-import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{None, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/branch
@@ -169,10 +168,10 @@ pub fn leaves_birth_both_twins_on_first_bar_test() {
   let out = timeframe.leaves(tf_working(working_databar, []), settings(3))
   let assert Some(yin) = out.growing_yin_leaf
   let assert Some(yang) = out.growing_yang_leaf
-  assert leaf.start_bar(yin).idx == 0
-  assert leaf.corner_bar(yin).idx == 0
-  assert leaf.end_bar(yin) == None
-  assert leaf.start_bar(yang).idx == 0
+  assert yin.start_bar.idx == 0
+  assert yin.corner_bar.idx == 0
+  assert yin.end_bar == None
+  assert yang.start_bar.idx == 0
   assert out.yin_leaf_settled == None
   assert out.yang_leaf_settled == None
   let assert Some(bar) = out.working_databar
@@ -197,21 +196,20 @@ pub fn leaves_settle_and_reborn_on_death_test() {
     )
   let out = timeframe.leaves(timeframe, settings(3))
   let assert Some(settled) = out.yin_leaf_settled
-  assert leaf.start_bar(settled).idx == 1
-  let assert Some(end) = leaf.end_bar(settled)
+  assert settled.start_bar.idx == 1
+  let assert Some(end) = settled.end_bar
   // Phase 10 S1: the previous databar is key idx-1 = 2 in databar_dict,
   // not the killing bar (idx 3).
   assert end.idx == 2
   let assert Some(reborn) = out.growing_yin_leaf
-  assert leaf.start_bar(reborn).idx == 3
+  assert reborn.start_bar.idx == 3
   Nil
 }
 
-/// R68: a settled leaf of size >= 2 is recorded in the complete list AND, when
-/// it also reached `branch_exit_leaf_size`, in the significant list. The death
-/// test above settles a leaf spanning idx 1..2 (size 2) with branch_exit_leaf_size 3: it
-/// must land in `yin_leaf_list` but NOT in `signif_yin_leaf_list`.
-pub fn leaves_records_settled_leaf_in_lists_test() {
+/// R68 + owner 2026-12-05: a settled leaf of size >= 2 is recorded in the
+/// complete dict keyed by its start_bar, and if it reached branch_exit_leaf_size
+/// also in the significant dict. Size-2 leaf with threshold 3: complete only.
+pub fn leaves_records_settled_leaf_in_dicts_test() {
   let start = databar_at(1, 100.0)
   let previous_databar = databar_at(2, 99.0)
   let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
@@ -222,19 +220,18 @@ pub fn leaves_records_settled_leaf_in_lists_test() {
       growing_yin_leaf: Some(growing_yin),
     )
   let out = timeframe.leaves(timeframe, settings(3))
-  assert list.length(out.yin_leaf_list) == 1
-  assert out.signif_yin_leaf_list == []
-  let assert [recorded] = out.yin_leaf_list
-  assert leaf.start_bar(recorded).idx == 1
-  assert out.yang_leaf_list == []
-  assert out.signif_yang_leaf_list == []
+  assert dict.size(out.yin_leaf_dict) == 1
+  assert dict.size(out.signif_yin_leaf_dict) == 0
+  let assert Ok(recorded) = dict.get(out.yin_leaf_dict, start)
+  assert recorded.start_bar.idx == 1
+  assert dict.size(out.yang_leaf_dict) == 0
+  assert dict.size(out.signif_yang_leaf_dict) == 0
   Nil
 }
 
-/// R68: with branch_exit_leaf_size 2 the SAME size-2 leaf is significant too, so both the
-/// complete and the significant list gain one entry. `branches` still reads the
-/// settled FIELD, never these lists.
-pub fn leaves_records_significant_leaf_in_both_lists_test() {
+/// R68: with branch_exit_leaf_size 2 the SAME size-2 leaf is significant too,
+/// so both dicts gain one entry under the same start_bar key.
+pub fn leaves_records_significant_leaf_in_both_dicts_test() {
   let start = databar_at(1, 100.0)
   let previous_databar = databar_at(2, 99.0)
   let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
@@ -245,8 +242,8 @@ pub fn leaves_records_significant_leaf_in_both_lists_test() {
       growing_yin_leaf: Some(growing_yin),
     )
   let out = timeframe.leaves(timeframe, settings(2))
-  assert list.length(out.yin_leaf_list) == 1
-  assert list.length(out.signif_yin_leaf_list) == 1
+  assert dict.size(out.yin_leaf_dict) == 1
+  assert dict.size(out.signif_yin_leaf_dict) == 1
   Nil
 }
 
@@ -333,10 +330,10 @@ pub fn branches_birth_on_recognition_test() {
     )
   let out = timeframe.branches(timeframe, settings(40))
   let assert Some(growing) = out.growing_yang_branch
-  assert branch.start_bar(growing).idx == 5
-  assert branch.enter_bar(growing).idx == 7
-  assert branch.end_bar(growing) == None
-  assert out.yang_branch_list == []
+  assert growing.start_bar.idx == 5
+  assert growing.enter_bar.idx == 7
+  assert growing.end_bar == None
+  assert dict.size(out.yang_branch_dict) == 0
   Nil
 }
 
@@ -370,11 +367,12 @@ pub fn branches_close_on_settings_length_test() {
     )
   let out = timeframe.branches(timeframe, settings(3))
   assert out.growing_yang_branch == None
-  assert list_length(out.yang_branch_list) == 1
-  let assert Some(closed) = list_first(out.yang_branch_list)
-  let assert Some(end) = branch.end_bar(closed)
+  assert dict.size(out.yang_branch_dict) == 1
+  // Owner 2026-12-05: keyed by the exit bar (the working bar), not an idx.
+  let assert Ok(closed) = dict.get(out.yang_branch_dict, working_databar)
+  let assert Some(end) = closed.end_bar
   assert end.idx == 2
-  let assert Some(exit) = branch.exit_bar(closed)
+  let assert Some(exit) = closed.exit_bar
   assert exit.idx == 4
   Nil
 }
@@ -421,25 +419,12 @@ pub fn strategy_sell_on_yang_exit_test() {
       exit_bar: Some(working_databar),
     )
   let timeframe =
-    timeframe.Timeframe(..tf_working(working_databar, []), yang_branch_list: [
-      exited_yang,
-    ])
+    timeframe.Timeframe(
+      ..tf_working(working_databar, []),
+      yang_branch_dict: dict.insert(dict.new(), working_databar, exited_yang),
+    )
   let out = timeframe.strategy(timeframe)
   let assert Some(bar) = out.working_databar
   assert bar.signal == signal.SignalSell
   Nil
-}
-
-fn list_length(l: List(a)) -> Int {
-  case l {
-    [] -> 0
-    [_, ..rest] -> 1 + list_length(rest)
-  }
-}
-
-fn list_first(l: List(a)) -> Option(a) {
-  case l {
-    [] -> None
-    [first, ..] -> Some(first)
-  }
 }

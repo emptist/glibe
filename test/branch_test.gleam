@@ -76,10 +76,10 @@ pub fn next_yang_branch_born_on_recognition_test() {
     )
   assert exited_branch == option.None
   let assert option.Some(data_branch) = growing_branch
-  assert branch.start_bar(data_branch) == leaf.corner_bar(settled_data_leaf)
-  assert branch.enter_bar(data_branch) == databar
-  assert branch.end_bar(data_branch) == option.None
-  assert branch.exit_bar(data_branch) == option.None
+  assert data_branch.start_bar == settled_data_leaf.corner_bar
+  assert data_branch.enter_bar == databar
+  assert data_branch.end_bar == option.None
+  assert data_branch.exit_bar == option.None
   Nil
 }
 
@@ -125,9 +125,8 @@ pub fn next_yang_branch_closes_on_leaf_size_test() {
       3,
     )
   let assert option.Some(exited_branch) = exited_branch
-  assert branch.end_bar(exited_branch)
-    == option.Some(leaf.start_bar(growing_data_leaf))
-  assert branch.exit_bar(exited_branch) == option.Some(databar)
+  assert exited_branch.end_bar == option.Some(growing_data_leaf.start_bar)
+  assert exited_branch.exit_bar == option.Some(databar)
   assert growing_branch == option.None
   Nil
 }
@@ -175,8 +174,8 @@ pub fn next_yin_branch_born_and_closes_test() {
     )
   assert exited_branch == option.None
   let assert option.Some(data_branch) = growing_branch
-  assert branch.start_bar(data_branch) == leaf.corner_bar(settled_data_leaf)
-  assert branch.enter_bar(data_branch) == born_databar
+  assert data_branch.start_bar == settled_data_leaf.corner_bar
+  assert data_branch.enter_bar == born_databar
 
   // now grow and close it: growing_data_leaf yang leaf starts idx 1, databar idx 5
   let growing_data_leaf =
@@ -192,9 +191,8 @@ pub fn next_yin_branch_born_and_closes_test() {
       3,
     )
   let assert option.Some(exited_branch) = exited_branch
-  assert branch.end_bar(exited_branch)
-    == option.Some(leaf.start_bar(growing_data_leaf))
-  assert branch.exit_bar(exited_branch) == option.Some(databar)
+  assert exited_branch.end_bar == option.Some(growing_data_leaf.start_bar)
+  assert exited_branch.exit_bar == option.Some(databar)
   assert growing_branch == option.None
   Nil
 }

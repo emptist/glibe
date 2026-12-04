@@ -29,6 +29,9 @@ import glibe/timeframe
 /// line, writes the recomputed Timeframe back up through Instrument → Broker →
 /// Desk, and returns the archived databar.
 /// READS: `desk` and its three owner Dicts; WRITES: a new `Desk`.
+/// Owner 2026-12-05: this layer does NOT touch idx. `sourcebar_gate` reads
+/// `Timeframe.next_idx` (written by the previous `working_databar_archived`)
+/// and passes it into `to_databar`; SourceBar carries no ordinal.
 /// Phase 10 S1: the returned bar's key comes from the gate's `working_databar.idx`
 /// (the single source of truth), then `databar_dict` is read BY that key —
 /// no `max_idx` / `dict.size - 1` guessing. `Error(Nil)` on a rejected bar,
@@ -46,6 +49,9 @@ pub fn feed(
   use settings <- result.try(
     result.map_error(config.for_interval_default(interval), fn(_) { Nil }),
   )
+  // Owner 2026-12-05: the gate takes the plain SourceBar; it reads next_idx
+  // off its own Timeframe. This layer assigns no ordinal (no with_idx, no
+  // dict.size) — it only routes by identity and reads the archived bar back.
   use gated_timeframe <- result.try(
     result.map_error(timeframe.sourcebar_gate(timeframe, sourcebar), fn(_) {
       Nil

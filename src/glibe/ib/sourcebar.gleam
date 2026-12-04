@@ -370,6 +370,8 @@ pub type IbSourceBar {
 /// caller's `Interval` that could disagree (R23 / R37). The nine IB sizes the
 /// system's nine intervals can hold map one-to-one to those standard variants;
 /// `closed` is `None` because IB's eight official fields have no closed flag.
+/// SourceBar has NO ordinal field (owner 2026-12-05): IB's wire has no glibe
+/// global ordinal; the count lives on `Timeframe.next_idx`.
 /// The other twelve sizes (all second grades plus 2/5/10/20 minutes and
 /// 2/3/8 hours) have NO standard counterpart — the system's closed set is the
 /// nine `Interval`s — so they are refused with `Error(Nil)` here, not smuggled

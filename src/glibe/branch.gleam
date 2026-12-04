@@ -7,7 +7,8 @@
 //// that a view projection reads (R20 / R30). `timeframe.branches` reads the
 //// `Timeframe.yin_leaf_settled` / `yang_leaf_settled` fields, calls these
 //// functions, and writes `growing_yin_branch` / `growing_yang_branch` and
-//// `yin_branch_list` / `yang_branch_list` back onto the record (R40 / R41).
+//// `yin_branch_dict` / `yang_branch_dict` back onto the record (R40 / R41;
+//// 2026-12-05: lists became dicts keyed by the exit bar).
 //// `timeframe.strategy` reads `enter_bar` / `exit_bar` from the record to
 //// put the decision on the `working_databar` (R11). This module is upstream of
 //// `glibe/timeframe` and never imports it (R50).
@@ -36,8 +37,10 @@
 //// reports each one until it is written.
 ////
 //// R19 status (2026-11-23): 13 bodies filled — four bar readers
-//// (`start_bar` / `enter_bar` / `end_bar` / `exit_bar`), `lower_case_type_name`,
-//// `recognised_this_bar`, `recognised_start_idx`, `exited_branch`,
+//// (`start_bar` / `enter_bar` / `end_bar` / `exit_bar`; DELETED 2026-12-05:
+//// field wrappers, fields read directly — see note below), `lower_case_type_name`,
+//// `recognised_this_bar`, `recognised_start_idx` (`exited_branch` DELETED
+//// 2026-12-05: the dict-version exit test is `dict.get` in `timeframe.strategy`),
 //// `start_end_move` / `enter_exit_move` (both call `move.move_between`, whose
 //// three numbers are named by the `Move` type), `next_yang/yin_branch` (closing
 //// rules from frozen glib `branch.gleam:346-424`), and `branch_size`
@@ -95,7 +98,7 @@ import glibe/move.{type Move, move_between}
 /// `enter_bar` / `exit_bar` (R11).
 pub type DataBranch {
   /// Rides yang leaves (R2). `timeframe.branches` holds it in
-  /// `growing_yin_branch` and archives it into `yin_branch_list`.
+  /// `growing_yin_branch` and archives it into `yin_branch_dict`.
   YinBranch(
     start_bar: DataBar,
     enter_bar: DataBar,
@@ -103,7 +106,7 @@ pub type DataBranch {
     exit_bar: Option(DataBar),
   )
   /// Rides yin leaves (R2). `timeframe.branches` holds it in
-  /// `growing_yang_branch` and archives it into `yang_branch_list`.
+  /// `growing_yang_branch` and archives it into `yang_branch_dict`.
   YangBranch(
     start_bar: DataBar,
     enter_bar: DataBar,
@@ -112,56 +115,23 @@ pub type DataBranch {
   )
 }
 
-/// The bar the move opened on — the dead leaf's `corner_bar` (R4 / R5).
-/// `timeframe.strategy` reads it on the bar a branch is recognised (R11).
-pub fn start_bar(branch: DataBranch) -> DataBar {
-  case branch {
-    YinBranch(start_bar:, ..) -> start_bar
-    YangBranch(start_bar:, ..) -> start_bar
-  }
-}
-
-/// The bar the branch was recognised on. `timeframe.branches` writes it
-/// from `working_databar`; R11 makes it the manual enter point, so
-/// `timeframe.strategy` reads it to put the decision on that bar.
-pub fn enter_bar(branch: DataBranch) -> DataBar {
-  case branch {
-    YinBranch(enter_bar:, ..) -> enter_bar
-    YangBranch(enter_bar:, ..) -> enter_bar
-  }
-}
-
-/// The bar the move actually ended on, or `None` while it grows (R1 / R5).
-/// A death, not a discovery: `timeframe.branches` fills it from the
-/// growing leaf's `start_bar`.
-pub fn end_bar(branch: DataBranch) -> Option(DataBar) {
-  case branch {
-    YinBranch(end_bar:, ..) -> end_bar
-    YangBranch(end_bar:, ..) -> end_bar
-  }
-}
-
-/// The bar the branch was recognised as dead on, `branch_exit_leaf_size`
-/// bars after the death — never the death bar itself (R5).
-/// `timeframe.strategy` reads it as the manual exit point (R11); `None`
-/// until that bar arrives.
-pub fn exit_bar(branch: DataBranch) -> Option(DataBar) {
-  case branch {
-    YinBranch(exit_bar:, ..) -> exit_bar
-    YangBranch(exit_bar:, ..) -> exit_bar
-  }
-}
+// The four bars of a DataBranch (start_bar / enter_bar / end_bar / exit_bar)
+// are FIELDS, read directly as `branch.start_bar` etc. (owner 2026-12-05:
+// they are fields, never accessor functions). Gleam allows field access on a
+// multi-variant custom type when every variant carries that field; verified
+// by gleam check. No accessor wrappers: a function that only returns a field
+// is not Gleam.
 
 /// How many bars the branch spans, `start_bar` to `exit_bar`, both ends
 /// inclusive (R6). A growing branch has no `exit_bar` and therefore NO size —
 /// `None`, never a bare `Int` (R1: a wrong-but-well-formed value must be
 /// unrepresentable; core §2). `exit_bar.idx - start_bar.idx + 1`, no list walk.
 pub fn branch_size(branch: DataBranch) -> Option(Int) {
-  case exit_bar(branch) {
+  case branch.exit_bar {
     None -> None
     Some(exit_databar) -> {
       let DataBar(idx: exit_idx, ..) = exit_databar
-      let DataBar(idx: start_idx, ..) = start_bar(branch)
+      let DataBar(idx: start_idx, ..) = branch.start_bar
       Some(exit_idx - start_idx + 1)
     }
   }
@@ -181,7 +151,7 @@ pub fn lower_case_type_name(data_branch: DataBranch) -> String {
 /// — the move the STRUCTURE made, from its corner to where it actually died.
 /// `start_end_move` reads `start_bar` and `end_bar` and hands them to
 /// `move.move_between`. A view projection reads the result off
-/// `yin_branch_list` / `yang_branch_list` (R20 / R30); a growing branch has no
+/// `yin_branch_dict` / `yang_branch_dict` (R20 / R30); a growing branch has no
 /// `end_bar` to measure, so the result is `None` (R1 / core §2), never a bare
 /// `Move`.
 ///
@@ -191,9 +161,9 @@ pub fn lower_case_type_name(data_branch: DataBranch) -> String {
 /// NAMING.md 1.23 had already pinned to `enter_bar` alone. See the module
 /// header for the rename record.
 pub fn start_end_move(branch: DataBranch) -> Option(Move) {
-  case end_bar(branch) {
+  case branch.end_bar {
     None -> None
-    Some(end_databar) -> Some(move_between(start_bar(branch), end_databar))
+    Some(end_databar) -> Some(move_between(branch.start_bar, end_databar))
   }
 }
 
@@ -211,9 +181,9 @@ pub fn enter_exit_move(branch: DataBranch) -> Option(Move) {
   // R11/R1: one end of a move is not a move, so no exit_bar means no answer.
   // When it exists, the actionable window is enter -> exit; end_bar is a
   // different (magnitude) question that start_end_move asks.
-  case exit_bar(branch) {
+  case branch.exit_bar {
     None -> None
-    Some(exit_databar) -> Some(move_between(enter_bar(branch), exit_databar))
+    Some(exit_databar) -> Some(move_between(branch.enter_bar, exit_databar))
   }
 }
 
@@ -225,7 +195,7 @@ pub fn recognised_this_bar(branch: Option(DataBranch), idx: Int) -> Bool {
   case branch {
     None -> False
     Some(data_branch) -> {
-      let DataBar(idx: enter_idx, ..) = enter_bar(data_branch)
+      let DataBar(idx: enter_idx, ..) = data_branch.enter_bar
       enter_idx == idx
     }
   }
@@ -241,47 +211,21 @@ pub fn recognised_start_idx(
 ) -> Option(Int) {
   case branch, recognised {
     Some(data_branch), True -> {
-      let DataBar(idx: start_idx, ..) = start_bar(data_branch)
+      let DataBar(idx: start_idx, ..) = data_branch.start_bar
       Some(start_idx)
     }
     _, _ -> None
   }
 }
 
-/// The branch the list ends on this bar, and nothing else (R5).
-/// `timeframe.strategy` reads `Timeframe.yin_branch_list` /
-/// `yang_branch_list`; the head is the newest ended branch, and `None`
-/// on every other bar keeps one exit from being marked twice.
-///
-/// READS ONLY the head of `branches` — the newest ended branch, archived
-/// first. WRITES `Some(branch)` when that head's `exit_bar.idx` is `idx`,
-/// `None` otherwise. `list.find` is not called.
-pub fn exited_branch(
-  data_branch_list: List(DataBranch),
-  idx: Int,
-) -> Option(DataBranch) {
-  // R5: only the head of the newest-first list (O(1), never list.find). Some
-  // only when that head's exit_bar.idx is idx, so one exit is never marked
-  // twice; a growing head (no exit_bar) or any other idx is None.
-  case data_branch_list {
-    [] -> None
-    [data_branch, ..] ->
-      case exit_bar(data_branch) {
-        Some(exit_databar) -> {
-          let DataBar(idx: exit_idx, ..) = exit_databar
-          case exit_idx == idx {
-            True -> Some(data_branch)
-            False -> None
-          }
-        }
-        None -> None
-      }
-  }
-}
+// (owner 2026-12-05: the former `exited_branch(list, idx)` is gone. Exits are
+// now in `Timeframe.yang_branch_dict` / `yin_branch_dict`, keyed by the exit
+// bar itself; `timeframe.strategy` uses `dict.get(dict, working_databar)` —
+// a list-head comparison has no place once the carrier is a dict.)
 
 /// One bar of a `YangBranch`'s life (rides yin leaves, R2).
 /// `timeframe.branches` returns `#(exited, growing)`: the first goes into
-/// `yang_branch_list`, the second back into `growing_yang_branch`.
+/// `yang_branch_dict`, the second back into `growing_yang_branch`.
 /// `yin_leaf_settled` is the leaf that settled this bar, read only to take
 /// the new branch's `start_bar` from its `corner_bar` (R4 / R5);
 /// `growing_yin_leaf` is the leaf whose length closes the branch (R6);
@@ -304,7 +248,7 @@ pub fn next_yang_branch(
         True, Some(data_leaf) -> #(
           None,
           Some(YangBranch(
-            start_bar: leaf.corner_bar(data_leaf),
+            start_bar: data_leaf.corner_bar,
             enter_bar: databar,
             end_bar: None,
             exit_bar: None,
@@ -322,7 +266,7 @@ pub fn next_yang_branch(
           Some(YangBranch(
             start_bar: data_branch.start_bar,
             enter_bar: data_branch.enter_bar,
-            end_bar: Some(leaf.start_bar(growing_yin_leaf)),
+            end_bar: Some(growing_yin_leaf.start_bar),
             exit_bar: Some(databar),
           )),
           None,
@@ -336,7 +280,7 @@ pub fn next_yang_branch(
 
 /// The mirror of `next_yang_branch` — a `YinBranch` rides yang leaves
 /// (R2). `timeframe.branches` writes the same two returned values into
-/// `yin_branch_list` / `growing_yin_branch`; every rule above holds with
+/// `yin_branch_dict` / `growing_yin_branch`; every rule above holds with
 /// the polarities swapped (R4 / R5 / R6 / R40-A), including the comparison
 /// against `branch_exit_leaf_size`.
 pub fn next_yin_branch(
@@ -355,7 +299,7 @@ pub fn next_yin_branch(
         True, Some(data_leaf) -> #(
           None,
           Some(YinBranch(
-            start_bar: leaf.corner_bar(data_leaf),
+            start_bar: data_leaf.corner_bar,
             enter_bar: databar,
             end_bar: None,
             exit_bar: None,
@@ -369,7 +313,7 @@ pub fn next_yin_branch(
           Some(YinBranch(
             start_bar: data_branch.start_bar,
             enter_bar: data_branch.enter_bar,
-            end_bar: Some(leaf.start_bar(growing_yang_leaf)),
+            end_bar: Some(growing_yang_leaf.start_bar),
             exit_bar: Some(databar),
           )),
           None,

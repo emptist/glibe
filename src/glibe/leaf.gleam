@@ -29,7 +29,8 @@
 //// `gleam build --warnings-as-errors` reports each one until it is written.
 ////
 //// R19 status (2026-11-23): 9 bodies filled — `born_yin/born_yang`,
-//// `start_bar/end_bar/corner_bar`, `leaf_size` (R6 idx arithmetic),
+//// `start_bar/end_bar/corner_bar` (DELETED 2026-12-05: these were field
+//// wrappers, fields are read directly — see note below), `leaf_size` (R6 idx arithmetic),
 //// `cma_recurrence` (R3 forward step), `leaf_depth` (R3 share of the selected
 //// MA), and `leaf_cma` (2026-11-23: the twin-mean fields `yin_leaf_cma` /
 //// `yang_leaf_cma` now live on `DataBar`, so it reads them off the head; ported
@@ -73,33 +74,11 @@ pub fn born_yang(databar: DataBar) -> DataLeaf {
   YangLeaf(start_bar: databar, end_bar: None, corner_bar: databar)
 }
 
-/// The bar a leaf opened on. `timeframe.branches` compares
-/// `working_databar.idx` with `growing_yin_leaf.start_bar.idx` (R4);
-/// `timeframe.strategy` reads the branch's `start_bar` that came from here.
-pub fn start_bar(leaf: DataLeaf) -> DataBar {
-  case leaf {
-    YinLeaf(start_bar:, ..) -> start_bar
-    YangLeaf(start_bar:, ..) -> start_bar
-  }
-}
-
-/// The last bar that belonged to this leaf, or `None` while it grows (R1).
-/// `timeframe.leaves` writes it from `previous_databar` when the leaf settles.
-pub fn end_bar(leaf: DataLeaf) -> Option(DataBar) {
-  case leaf {
-    YinLeaf(end_bar:, ..) -> end_bar
-    YangLeaf(end_bar:, ..) -> end_bar
-  }
-}
-
-/// The leaf's moving extreme. `timeframe.branches` takes a newly recognised
-/// branch's `start_bar` from the settled leaf's `corner_bar` (R4 / R5).
-pub fn corner_bar(leaf: DataLeaf) -> DataBar {
-  case leaf {
-    YinLeaf(corner_bar:, ..) -> corner_bar
-    YangLeaf(corner_bar:, ..) -> corner_bar
-  }
-}
+// The four bars of a DataLeaf (start_bar / end_bar / corner_bar) are FIELDS,
+// read directly as `leaf.start_bar` etc. (owner 2026-12-05: they are fields,
+// never accessor functions). Gleam allows field access on a multi-variant
+// custom type when every variant carries that field; verified by gleam check.
+// No accessor wrappers: a function that only returns a field is not Gleam.
 
 /// How many bars this leaf spans. `timeframe.branches` passes the bar in
 /// hand because a growing leaf has no `end_bar` (R1), and compares this
@@ -109,8 +88,8 @@ pub fn leaf_size(leaf: DataLeaf, databar: DataBar) -> Int {
   // R6: a length test, never a price test; two idx subtracted, both ends
   // included. A growing leaf has no end_bar (R1), so the bar in hand is its
   // last bar. No walk of databar_dict.
-  let DataBar(idx: start_idx, ..) = start_bar(leaf)
-  let end_bar_idx = case end_bar(leaf) {
+  let DataBar(idx: start_idx, ..) = leaf.start_bar
+  let end_bar_idx = case leaf.end_bar {
     Some(end_databar) -> {
       let DataBar(idx: end_idx, ..) = end_databar
       end_idx
@@ -199,7 +178,7 @@ pub fn leaf_cma(
   cma_recurrence(
     databar,
     databar_dict,
-    start_bar(leaf).idx,
+    leaf.start_bar.idx,
     cma_of_previous_databar,
     fn(databar) { databar.sma_tiny },
   )
@@ -220,17 +199,17 @@ pub fn next_yin_leaf(
   // HIGH sma_tiny above its OWN start (the threshold is read off the bar the
   // leaf holds, no list walked). It settles ending at `previous_databar` —
   // the killing bar belongs to the newborn, which starts and corners on it.
-  case databar.sma_tiny >. start_bar(leaf).sma_tiny {
+  case databar.sma_tiny >. leaf.start_bar.sma_tiny {
     True -> #(
-      Some(YinLeaf(start_bar(leaf), Some(previous_databar), corner_bar(leaf))),
+      Some(YinLeaf(leaf.start_bar, Some(previous_databar), leaf.corner_bar)),
       YinLeaf(databar, None, databar),
     )
     // Otherwise the leaf lives on: a new LOW moves the corner, else the corner
     // is held. Start never moves while the leaf is alive.
     False ->
-      case databar.sma_tiny <. corner_bar(leaf).sma_tiny {
-        True -> #(None, YinLeaf(start_bar(leaf), None, databar))
-        False -> #(None, YinLeaf(start_bar(leaf), None, corner_bar(leaf)))
+      case databar.sma_tiny <. leaf.corner_bar.sma_tiny {
+        True -> #(None, YinLeaf(leaf.start_bar, None, databar))
+        False -> #(None, YinLeaf(leaf.start_bar, None, leaf.corner_bar))
       }
   }
 }
@@ -245,15 +224,15 @@ pub fn next_yang_leaf(
 ) -> #(Option(DataLeaf), DataLeaf) {
   // Frozen glib `leaf.gleam:236-246` — the polarity mirror: a yang leaf dies
   // on a new LOW sma_tiny below its own start and corners on a new HIGH.
-  case databar.sma_tiny <. start_bar(leaf).sma_tiny {
+  case databar.sma_tiny <. leaf.start_bar.sma_tiny {
     True -> #(
-      Some(YangLeaf(start_bar(leaf), Some(previous_databar), corner_bar(leaf))),
+      Some(YangLeaf(leaf.start_bar, Some(previous_databar), leaf.corner_bar)),
       YangLeaf(databar, None, databar),
     )
     False ->
-      case databar.sma_tiny >. corner_bar(leaf).sma_tiny {
-        True -> #(None, YangLeaf(start_bar(leaf), None, databar))
-        False -> #(None, YangLeaf(start_bar(leaf), None, corner_bar(leaf)))
+      case databar.sma_tiny >. leaf.corner_bar.sma_tiny {
+        True -> #(None, YangLeaf(leaf.start_bar, None, databar))
+        False -> #(None, YangLeaf(leaf.start_bar, None, leaf.corner_bar))
       }
   }
 }

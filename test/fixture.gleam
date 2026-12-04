@@ -58,20 +58,21 @@ pub fn timeframe_with(
 ) -> timeframe.Timeframe {
   timeframe.Timeframe(
     growing_target_sourcebar: None,
+    next_idx: 0,
     working_databar: working_databar,
     databar_dict: dict.from_list(
       list.map(settled_databars, fn(databar) { #(databar.idx, databar) }),
     ),
     growing_yin_leaf: None,
     growing_yang_leaf: None,
-    yin_leaf_list: [],
-    yang_leaf_list: [],
-    signif_yin_leaf_list: [],
-    signif_yang_leaf_list: [],
+    yin_leaf_dict: dict.new(),
+    yang_leaf_dict: dict.new(),
+    signif_yin_leaf_dict: dict.new(),
+    signif_yang_leaf_dict: dict.new(),
     growing_yin_branch: None,
     growing_yang_branch: None,
-    yin_branch_list: [],
-    yang_branch_list: [],
+    yin_branch_dict: dict.new(),
+    yang_branch_dict: dict.new(),
     yin_leaf_settled: None,
     yang_leaf_settled: None,
   )

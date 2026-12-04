@@ -13,7 +13,7 @@
 ////
 //// R19 status: nineteen real-assertion tests live —
 //// `binance_kline_to_sourcebar_test` (2026-11-14),
-//// `bars_listed_counts_archived_databars_test` (Phase 10 S1), `symbol_codec_shape_test`
+//// `to_databar_takes_idx_argument_test` (owner 2026-12-05), `symbol_codec_shape_test`
 //// round-trip (2026-11-17), three `ib_composition_*` tests (start / accumulate /
 //// close, pinning the nine `five_second_to_*` bodies), two `instrument_*` tests
 //// (Dict round-trip; compose dispatch writing growing back), three `leaf_*`
@@ -90,7 +90,8 @@ pub fn sourcebar_gate_shape_test() {
 }
 
 /// R39 / R42: one qualified SourceBar is born whole into one DataBar at
-/// the SOURCE boundary, and only there.
+/// the SOURCE boundary, and only there. Owner 2026-12-05: SourceBar has no
+/// idx field; to_databar takes the ordinal as a SECOND argument.
 pub fn birth_shape_test() {
   let _birth: fn(SourceBar, Int) -> DataBar = sourcebar.to_databar
   Nil
@@ -103,14 +104,7 @@ pub fn price_checker_shape_test() {
   Nil
 }
 
-/// Phase 10 S1: `bars_listed` reads the SIZE of the archived dict (O(1)),
-/// not an "accepted" set and not a walk of a list.
-pub fn bars_listed_shape_test() {
-  let _listed: fn(dict.Dict(Int, DataBar)) -> Int = timeframe.bars_listed
-  Nil
-}
-
-/// A `DataBar` for the archived list. Only `idx` is read by `bars_listed`.
+/// A `DataBar` for the archived dict, keyed by its own idx.
 fn listed_databar(idx: Int) -> DataBar {
   databar.DataBar(
     idx: idx,
@@ -293,7 +287,7 @@ pub fn sourcebar_validate_checks_test() {
 }
 
 /// R39 / R27: one qualified `SourceBar` is born into one whole `DataBar` —
-/// six fields + idx carried straight across, no accumulator, no period asked.
+/// six fields carried straight across, no accumulator, no period asked.
 pub fn sourcebar_to_databar_birth_test() {
   let ts = timestamp.from_unix_seconds(1_499_040_000)
   let sourcebar_value =
@@ -306,6 +300,7 @@ pub fn sourcebar_to_databar_birth_test() {
       volume: 100,
       closed: None,
     )
+  // Owner 2026-12-05: the ordinal is the second argument (from Timeframe.next_idx).
   assert sourcebar.to_databar(sourcebar_value, 7)
     == databar.DataBar(
       idx: 7,
@@ -504,10 +499,9 @@ pub fn databar_readers_test() {
       kdj_l: 0.0,
       kdj_l_idx: 0,
     )
-  assert databar.idx(databar_value) == 7 as "idx is the bar's stream index"
-  assert databar.timestamp(databar_value) == ts
-    as "absolute Timestamp, not a spelling"
-  assert databar.signal(databar_value) == signal.SignalBuy
+  assert databar_value.idx == 7 as "idx is the bar's stream index"
+  assert databar_value.timestamp == ts as "absolute Timestamp, not a spelling"
+  assert databar_value.signal == signal.SignalBuy
     as "the decision written on this bar"
 }
 
@@ -524,24 +518,23 @@ pub fn signal_codec_test() {
     as "a word outside the closed set is refused"
 }
 
-/// Phase 10 S1 (owner 2026-11-28; DICT-REFACTOR-ANALYSIS:53-58,97-98):
-/// `bars_listed = dict.size`, O(1) (`maps:size`), the dict counterpart of the
-/// list's O(1) `head.idx + 1`. The 2026-11-15 test deliberately used a gapped
-/// head idx (41) with two cells to forbid `list.length`; a dict of settled
-/// bars must instead have continuous idx 0..n-1, so the equivalent fixtures
-/// are 0 / 1 / 2 bars with keys 0 / 0..1. No parallel counter is introduced.
-pub fn bars_listed_counts_archived_databars_test() {
-  assert timeframe.bars_listed(dict.new()) == 0 as "no bar archived yet"
-  assert timeframe.bars_listed(dict.from_list([#(0, listed_databar(0))])) == 1
-    as "one archived bar"
-  assert timeframe.bars_listed(
-      dict.from_list([
-        #(1, listed_databar(1)),
-        #(0, listed_databar(0)),
-      ]),
+/// Owner 2026-12-05: the ordinal is an ARGUMENT to to_databar, not a field
+/// on SourceBar. Two idx values produce two DataBars differing only in idx.
+pub fn to_databar_takes_idx_argument_test() {
+  let ts = timestamp.from_unix_seconds(1_499_040_000)
+  let bar =
+    sourcebar.SourceBarOneHour(
+      timestamp: ts,
+      open: 1.0,
+      high: 2.0,
+      low: 0.5,
+      close: 1.5,
+      volume: 100,
+      closed: None,
     )
-    == 2
-    as "two archived bars: size, never head.idx + 1"
+  let databar = sourcebar.to_databar(bar, 41)
+  assert databar.idx == 41
+  assert databar.timestamp == ts
 }
 
 /// R42 / R50: EACH level owns the read / write pair of the ONE Dict it
@@ -777,12 +770,12 @@ pub fn leaf_birth_and_readers_test() {
   let bar = listed_databar(10)
   let yin = leaf.born_yin(bar)
   let yang = leaf.born_yang(bar)
-  assert leaf.start_bar(yin) == bar
-  assert leaf.corner_bar(yin) == bar
-  assert leaf.end_bar(yin) == None
-  assert leaf.start_bar(yang) == bar
-  assert leaf.corner_bar(yang) == bar
-  assert leaf.end_bar(yang) == None
+  assert yin.start_bar == bar
+  assert yin.corner_bar == bar
+  assert yin.end_bar == None
+  assert yang.start_bar == bar
+  assert yang.corner_bar == bar
+  assert yang.end_bar == None
   Nil
 }
 
@@ -869,10 +862,10 @@ pub fn branch_enter_exit_move_test() {
 /// its spelling cannot contradict the value.
 pub fn branch_readers_and_polarity_test() {
   let b = ended_yang_branch()
-  assert branch.start_bar(b) == listed_databar(10)
-  assert branch.enter_bar(b) == listed_databar(12)
-  assert branch.end_bar(b) == Some(listed_databar(15))
-  assert branch.exit_bar(b) == Some(listed_databar(17))
+  assert b.start_bar == listed_databar(10)
+  assert b.enter_bar == listed_databar(12)
+  assert b.end_bar == Some(listed_databar(15))
+  assert b.exit_bar == Some(listed_databar(17))
   assert branch.lower_case_type_name(b) == "yang"
   assert branch.lower_case_type_name(branch.YinBranch(
       start_bar: listed_databar(1),
@@ -898,21 +891,23 @@ pub fn branch_recognition_test() {
   Nil
 }
 
-/// R5: exited_branch reads ONLY the head of the newest-first list (O(1), no
-/// list.find). Some only when the head's exit_bar.idx == idx, so one exit is
-/// never marked twice; None on any other bar or empty list.
-pub fn branch_exited_head_test() {
+/// Owner 2026-12-05: an exited branch lives in a dict keyed by its exit bar
+/// (the whole DataBar). `strategy` asks "did one exit on THIS bar?" with
+/// `dict.get(dict, working_databar)` — O(1), no list head, no idx compare.
+pub fn branch_exited_by_bar_test() {
   let b = ended_yang_branch()
-  assert branch.exited_branch([b], 17) == Some(b)
-  assert branch.exited_branch([b], 16) == None
-  assert branch.exited_branch([], 17) == None
-  Nil
+  let assert Some(exit_bar) = b.exit_bar
+  let d = dict.insert(dict.new(), exit_bar, b)
+  assert dict.get(d, exit_bar) == Ok(b)
+  let other = databar.DataBar(..exit_bar, idx: exit_bar.idx + 1)
+  assert dict.get(d, other) == Error(Nil)
 }
 
 /// R39 / R8: sourcebar_gate is the ONE door. A qualified bar is born whole
-/// into working_databar, with idx from bars_listed (the head's idx + 1, not a
-/// list count). An unqualified bar is refused with a typed reason and the
-/// timeframe is left unchanged (reject, never repair).
+/// into working_databar with idx FROM `Timeframe.next_idx` (owner 2026-12-05),
+/// not from any archived container. An initial timeframe gives idx 0; setting
+/// next_idx: 41 proves the gate reads that field. An unqualified bar is refused
+/// with a typed reason and the timeframe is left unchanged (reject, never repair).
 pub fn timeframe_sourcebar_gate_test() {
   let t = timestamp.from_unix_seconds(1_499_040_000)
   let qualified =
@@ -928,8 +923,13 @@ pub fn timeframe_sourcebar_gate_test() {
   let assert Ok(updated) =
     timeframe.sourcebar_gate(empty_timeframe(), qualified)
   let assert Some(working_databar) = updated.working_databar
-  assert working_databar.idx == 0
+  assert working_databar.idx == 0 as "initial next_idx is 0"
   assert working_databar.close == 11.0
+  // a 41 written by the previous archive step is carried into the new bar
+  let advanced = Timeframe(..empty_timeframe(), next_idx: 41)
+  let assert Ok(updated41) = timeframe.sourcebar_gate(advanced, qualified)
+  let assert Some(bar41) = updated41.working_databar
+  assert bar41.idx == 41 as "idx comes from Timeframe.next_idx"
   // an unqualified bar (negative volume) is refused, timeframe unchanged
   let bad = sourcebar.SourceBarOneHour(..qualified, volume: -1)
   assert timeframe.sourcebar_gate(empty_timeframe(), bad)
@@ -947,7 +947,5 @@ pub fn timeframe_archived_inserts_by_idx_test() {
   let updated = timeframe.working_databar_archived(timeframe)
   assert updated.working_databar == None
   assert dict.get(updated.databar_dict, 41) == Ok(working_databar)
-  // bars_listed is the dict size, not the bar's idx + 1.
-  assert timeframe.bars_listed(updated.databar_dict) == 1
   Nil
 }

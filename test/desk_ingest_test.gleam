@@ -17,7 +17,6 @@ import glibe/desk
 import glibe/desk_ingest
 import glibe/id
 import glibe/instrument
-import glibe/timeframe
 
 fn sourcebar(close: Float) -> SourceBar {
   SourceBarOneMinute(
@@ -46,7 +45,7 @@ pub fn feed_archives_and_returns_databar_test() {
     broker.get_instrument(updated_broker, symbol)
   let assert Ok(timeframe) =
     instrument.get_timeframe(updated_instrument, interval)
-  assert timeframe.bars_listed(timeframe.databar_dict) == 1
+  assert dict.size(timeframe.databar_dict) == 1
   // Phase 10 S1: the returned databar IS the one archived at its own idx.
   let assert Ok(archived_in_dict) =
     dict.get(timeframe.databar_dict, archived_databar.idx)
@@ -57,7 +56,33 @@ pub fn feed_archives_and_returns_databar_test() {
     broker.get_instrument(original_broker, symbol)
   let assert Ok(original_timeframe) =
     instrument.get_timeframe(original_instrument, interval)
-  assert timeframe.bars_listed(original_timeframe.databar_dict) == 0
+  assert dict.size(original_timeframe.databar_dict) == 0
+}
+
+/// Owner 2026-12-05: idx comes from Timeframe.next_idx (initial 0) and the
+/// archive step advances it by one. Three consecutive feeds must produce
+/// idx 0, 1, 2 — no dict.size, no gap, no parallel counter.
+pub fn feed_advances_idx_across_bars_test() {
+  let desk = fixture.desk_with_one_timeframe()
+  let broker_id = id.string_to_broker_id("broker-1")
+  let symbol = symbol.string_to_symbol("BTCUSD")
+  let interval = interval.IntervalOneMinute
+  let assert Ok(#(desk0, bar0)) =
+    desk_ingest.feed(desk, broker_id, symbol, interval, sourcebar(101.0))
+  let assert Ok(#(desk1, bar1)) =
+    desk_ingest.feed(desk0, broker_id, symbol, interval, sourcebar(102.0))
+  let assert Ok(#(desk2, bar2)) =
+    desk_ingest.feed(desk1, broker_id, symbol, interval, sourcebar(103.0))
+  assert bar0.idx == 0
+  assert bar1.idx == 1
+  assert bar2.idx == 2
+  let assert Ok(updated_broker) = desk.get_broker(desk2, broker_id)
+  let assert Ok(updated_instrument) =
+    broker.get_instrument(updated_broker, symbol)
+  let assert Ok(timeframe) =
+    instrument.get_timeframe(updated_instrument, interval)
+  assert dict.size(timeframe.databar_dict) == 3
+  assert timeframe.next_idx == 3
 }
 
 /// An unqualified sourcebar (negative volume) is refused; no Desk change.

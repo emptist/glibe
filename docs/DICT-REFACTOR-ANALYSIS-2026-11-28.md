@@ -111,3 +111,84 @@
 - 只改 glibe；分支 `clean-up-model` 不变（本阶段尚未建 new-plushie-app）。
 - 所有 `////`/`///` 随 type/签名同步更新（R19 / 编译器 interface 反漂移）。
 - 每阶段 GDLTDD：doc → types → /// → todo → tests RED → body GREEN → 六门禁 → 提交。
+
+## 5. 2026-12-05 现行裁定 —— 覆盖本文 §2/§3 的旧决断
+
+> 本节是 owner 在 2026-12-03～05 逐字给出的后续裁定。**与 §2.1 / §2.3 / §2.4 /
+> §3-A/B/C 冲突处，一律以本节为准**；旧文保留作历史，不得再据此实施。
+
+### 5.1 `SourceBar` 不加 idx（推翻 §2.1 的 `bars_listed = dict.size` 赋值链）
+
+owner 逐字：
+
+> *"在以下两个条件满足的情况下，SourceBar.idx 可有可无：1. 小的数据合成大的数据，
+> 在数据源自定义类型完成，之后已经转化成标准 SourceBar 目标变体，这样数据源特别属性
+> 对于后续的系统完全隐藏，后续（内部）工作完全不关心数据源怎么玩；2. sourcebar_gate()
+> 因此不必放在 instrument，since it will be very clear which interval data it is treating"*
+
+> *"当我让你改成dict的时候，已经让你考虑可以将sourcebar类型加上idx，如果你觉得idx计算
+> 在sourcebar这个层次难以决定的话，就加上。"* — 授权考虑过，但**两条件已满足 ⇒ 不加**。
+
+- 条件 1 已满足：小合成大在 `ib/sourcebar.gleam:559-660` 的 `five_second_to_*` 完成，
+  出口是标准 SourceBar 目标变体；`instrument` 旧九臂 dispatch 已删。
+- 条件 2 已满足：`sourcebar_gate` 留 `timeframe.gleam`（2026-12-03 裁定），closed
+  SourceBar 变体自带 interval，gate 清楚在处理哪个 interval。
+- 结论：`SourceBar` **无 idx 字段**；`to_databar` 恢复双参数 `to_databar(sourcebar, idx)`；
+  `with_idx` / provider 里的 `idx: 0` 占位全部撤销。
+- **附带说明（非条件）**：timeframe 外部需要 idx 的函数，若无需传 working_databar，
+  就用 index 参数传进去。`databar_processing` 调用的大量函数都在各自模块
+  （R80/R81：`indicator`/`sma`/`bollinger`/`kdj`/`leaf`/`branch`/`trading/signal`），
+  它们要么收自带 idx 的 `DataBar`，要么显式收 idx 参数；只有 `to_databar` 在
+  DataBar 诞生前需要 idx，用参数传。没有任何函数需要 SourceBar 携带 idx。
+
+### 5.2 下一根 idx 的来源（推翻 §2.1 与 §3-A 的 `dict.size`）
+
+owner 逐字：
+
+> *"dict.size() 那肯定是不如从 working_databar.idx 获得的。idx不在sourcebar_gate 生成，
+> 在sourcebar转化为databar并且交给 databar_processing()前完成……如果你直接存储一个field，
+> for example next_idx = working_databar_archived(....), 那么这个 next_idx 初始为0即可"*
+
+- `Timeframe` 加 `next_idx: Int`，**构造时初始 0**（不查 dict、不查任何 key）。
+- WRITER：`working_databar_archived` 归档成功后写 `next_idx = working_databar.idx + 1`；
+  无 working bar 时不变（被 `bar_admitted` 拒绝的 bar 不归档、idx 不推进）。
+- READER：`sourcebar_gate` 在把合格 SourceBar 转成 working_databar 时，从
+  `timeframe.next_idx` 读值传给 `to_databar(qualified, next_idx)`（R39：gate 是
+  SourceBar→DataBar 的唯一门，owner 逐字"idx 在 sourcebar 转化为 databar 前完成"）。
+  gate **不计算** idx 值，只传递上一根 archived 已派生的字段——读自己参数里的
+  `next_idx` 是读"前面已有的状态"，不是 owner 批评的"篡位读后面才有的 `databar_dict`"。
+  `desk_ingest.feed` 完全不碰 idx / dict.size / with_idx。
+- 它不是平行计数器：值由归档 bar 的 idx 派生，writer/reader 各只有一个；不读
+  `databar_dict` 的 size 或任何 key。旧 `bars_listed` / `dict.size` 赋值链全部删除。
+
+### 5.3 六表 dict 化的 key —— 取结构自带的 databar 自身（推翻 §2.3/§2.4/§3-B 的"加 idx field"）
+
+owner 逐字：
+
+> *"结构中的几个关键databar，都可以做字典的key，我是说databar自身，不仅是他的idx。
+> gleam dict key 可以是任何value"*
+
+> *"同一个dict中不会出现不同的databar所以没有必要多虑"*
+
+> *"选择用那么做key，要考虑使用场景，看哪一个方便"*
+
+- **实测**：`dict.gleam:3-6` "*Any type can be used for the keys and values of a dict*"，
+  底层 Erlang map；临时测试用 `DataBar` 自身做 key `insert`/`get` 命中，132 passed。
+- **不给 `DataLeaf` / `DataBranch` 加 idx field**（推翻 §2.3/§2.4）：key 就是结构里
+  已有的那根 databar 整个值，无需重复存 idx。
+- key 选择按 owner 原则"读者手上有什么、哪个方便"：
+
+| dict | value | key（结构自带 field） | 读者 / 取法 |
+|---|---|---|---|
+| `yin_leaf_dict` / `yang_leaf_dict` | `DataLeaf` | `start_bar` | 研究测试，持有整个 `DataLeaf`，`x.start_bar` 直接取 |
+| `signif_yin_leaf_dict` / `signif_yang_leaf_dict` | `DataLeaf` | `start_bar` | 同上 |
+| `yin_branch_dict` / `yang_branch_dict` | `DataBranch` | `exit_bar` | `strategy` 持有 working bar = 退出时的 `databar`（`branch.gleam:326`），`dict.get(dict, working_databar)` |
+
+- leaf 用 `start_bar` 而非 `end_bar`：`start_bar` 是非 `Option` 的 field，直接 `x.start_bar`；
+  `end_bar` 是 `Option(DataBar)` 要拆 `Some`，不方便。（曾误用"事件语义"论证，被 owner 否。）
+- **R88 相关**：这些 bar 都是 field，直接 `x.start_bar` / `x.exit_bar` 访问；
+  `leaf`/`branch` 的 7 个 accessor 函数已于 2026-12-05 删除（owner：*"那些垃圾是你制造的，
+  必须删除。他们不属于gleam语言"*）。
+
+### 5.4 `sourcebar_list` 不变（§2.2 保持有效）
+- 保留 `List(SourceBar)`，只用于导出/离线回放，不进 pipeline；S2 补回。
