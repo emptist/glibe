@@ -963,8 +963,9 @@ pub fn sourcebar_gate_captures_qualified_bar_test() {
 }
 
 /// Phase 10 S2: successive qualified bars are prepended, so the list is
-/// newest-first (the reverse happens once at S4 export). The previous
-/// timeframe's list is unchanged — immutable record update.
+/// newest-first. No export reverse: order is the reader's concern — a reader
+/// wanting oldest-first prepends as it reads (owner 2026-11-15 08:38 / 08:58).
+/// The previous timeframe's list is unchanged — immutable record update.
 pub fn sourcebar_gate_captures_newest_first_test() {
   let t = timestamp.from_unix_seconds(1_499_040_000)
   let first =

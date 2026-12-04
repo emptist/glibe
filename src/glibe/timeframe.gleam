@@ -138,8 +138,10 @@ pub type Timeframe {
     growing_target_sourcebar: Option(SourceBar),
     /// Every SourceBar that passed `sourcebar_gate`, newest first (Phase 10
     /// S2). WRITER: `sourcebar_gate` conses the qualified bar in its `Ok`
-    /// arm only. READERS: S4 ETF export (reverse once at export) and offline
-    /// tests; no pipeline step reads it (R39). A RECORD, not a mechanism —
+    /// arm only. READERS: a future S4 ETF export and offline tests; no
+    /// pipeline step reads it (R39). No reverse here: output order is not a
+    /// property of the data (owner 2026-11-15 08:38), and a reader wanting
+    /// oldest-first prepends as it reads (08:58). A RECORD, not a mechanism —
     /// unlike the six dict tables it is never addressed by idx, so it stays
     /// a list (owner 2026-12-05). NOT the banned glib name `sourcebar_buffer`.
     sourcebar_list: List(SourceBar),
