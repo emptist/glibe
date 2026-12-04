@@ -58,6 +58,7 @@ pub fn timeframe_with(
 ) -> timeframe.Timeframe {
   timeframe.Timeframe(
     growing_target_sourcebar: None,
+    sourcebar_list: [],
     next_idx: 0,
     working_databar: working_databar,
     databar_dict: dict.from_list(

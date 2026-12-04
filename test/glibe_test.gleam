@@ -937,6 +937,54 @@ pub fn timeframe_sourcebar_gate_test() {
   Nil
 }
 
+/// Phase 10 S2 (`10-00-PLAN.md` §S2): sourcebar_gate conses the QUALIFIED bar
+/// into `sourcebar_list`, newest first. A rejected bar never enters (the `Ok`
+/// arm is the only writer). This is a record for S4 export / offline replay,
+/// not read by the pipeline (R39).
+pub fn sourcebar_gate_captures_qualified_bar_test() {
+  let t = timestamp.from_unix_seconds(1_499_040_000)
+  let good =
+    sourcebar.SourceBarOneHour(
+      timestamp: t,
+      open: 10.0,
+      high: 12.0,
+      low: 9.0,
+      close: 11.0,
+      volume: 5,
+      closed: None,
+    )
+  let assert Ok(updated) = timeframe.sourcebar_gate(empty_timeframe(), good)
+  assert updated.sourcebar_list == [good] as "the one qualified bar is captured"
+  // a rejected bar (negative volume) returns Error and captures nothing
+  let bad = sourcebar.SourceBarOneHour(..good, volume: -1)
+  assert timeframe.sourcebar_gate(updated, bad)
+    == Error(sourcebar.SourceBarRejectionUnqualified)
+  Nil
+}
+
+/// Phase 10 S2: successive qualified bars are prepended, so the list is
+/// newest-first (the reverse happens once at S4 export). The previous
+/// timeframe's list is unchanged — immutable record update.
+pub fn sourcebar_gate_captures_newest_first_test() {
+  let t = timestamp.from_unix_seconds(1_499_040_000)
+  let first =
+    sourcebar.SourceBarOneHour(
+      timestamp: t,
+      open: 10.0,
+      high: 12.0,
+      low: 9.0,
+      close: 11.0,
+      volume: 5,
+      closed: None,
+    )
+  let second = sourcebar.SourceBarOneHour(..first, close: 12.0)
+  let assert Ok(t1) = timeframe.sourcebar_gate(empty_timeframe(), first)
+  let assert Ok(t2) = timeframe.sourcebar_gate(t1, second)
+  assert t2.sourcebar_list == [second, first] as "newest bar sits at the head"
+  assert t1.sourcebar_list == [first] as "the earlier timeframe is untouched"
+  Nil
+}
+
 /// R39 / R41; Phase 10 S1: archiving takes the ONE working_databar, inserts it
 /// under ITS OWN idx (key 41 here proves the key is the bar's idx, not a
 /// derived size) and clears working_databar back to None. No bar argument.

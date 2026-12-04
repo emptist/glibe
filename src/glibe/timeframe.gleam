@@ -87,6 +87,14 @@
 //// `working_databar.idx - 1`; the databar leaving
 //// a window of `size` is at `working_databar.idx - size`. Those idx expressions
 //// are unchanged from the list form: only the carrier changed (analysis §2.1).
+////
+//// PHASE 10 / S2 (`10-00-PLAN.md` §S2, owner 2026-11-28): `sourcebar_list`
+//// records every SourceBar that passed `sourcebar_gate`, newest first. The gate
+//// conses ONLY in its `Ok` arm, so a rejected bar never enters. It stays a LIST
+//// — unlike the six dict tables: order is meaningful, it is never addressed by
+//// idx, and its only readers are the S4 ETF exporter and offline tests. No
+//// pipeline step reads it (R39). The frozen glib name `sourcebar_buffer` is a
+//// banned coinage (R45 / R83): this field is `sourcebar_list`.
 
 import gleam/dict.{type Dict}
 import gleam/option.{type Option, None, Some}
@@ -128,6 +136,13 @@ import glibe/trading/signal
 pub type Timeframe {
   Timeframe(
     growing_target_sourcebar: Option(SourceBar),
+    /// Every SourceBar that passed `sourcebar_gate`, newest first (Phase 10
+    /// S2). WRITER: `sourcebar_gate` conses the qualified bar in its `Ok`
+    /// arm only. READERS: S4 ETF export (reverse once at export) and offline
+    /// tests; no pipeline step reads it (R39). A RECORD, not a mechanism —
+    /// unlike the six dict tables it is never addressed by idx, so it stays
+    /// a list (owner 2026-12-05). NOT the banned glib name `sourcebar_buffer`.
+    sourcebar_list: List(SourceBar),
     /// The ordinal for the NEXT bar born by `sourcebar_gate`. Initial 0;
     /// WRITER `working_databar_archived` sets it to `working_databar.idx + 1`
     /// on each archived bar (owner 2026-12-05, 分析文档 §5.2). NOT a parallel
@@ -219,8 +234,20 @@ pub fn sourcebar_gate(
   case sb.validate(sourcebar) {
     Error(rejection) -> Error(rejection)
     Ok(qualified) -> {
+      // Phase 10 S2: capture the QUALIFIED bar (never a rejected one) into
+      // the record, newest first. glib's `sourcebar_export.accumulate` is the
+      // same cons; here it is inlined — no one-line wrapper (R88). This list
+      // is a record for S4 ETF export / offline tests, never read by the
+      // pipeline (R39).
+      let sourcebar_list = [qualified, ..timeframe.sourcebar_list]
       let working_databar = sb.to_databar(qualified, timeframe.next_idx)
-      Ok(Timeframe(..timeframe, working_databar: Some(working_databar)))
+      Ok(
+        Timeframe(
+          ..timeframe,
+          sourcebar_list: sourcebar_list,
+          working_databar: Some(working_databar),
+        ),
+      )
     }
   }
 }

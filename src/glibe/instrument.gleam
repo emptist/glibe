@@ -104,6 +104,8 @@ pub fn timeframe_at(instrument: Instrument, interval: Interval) -> Timeframe {
     Error(Nil) ->
       Timeframe(
         growing_target_sourcebar: None,
+        // Phase 10 S2: the qualified-bar record starts empty (gate conses).
+        sourcebar_list: [],
         next_idx: 0,
         working_databar: None,
         // Phase 10 S1: settled bars are a Dict keyed by DataBar.idx; the empty

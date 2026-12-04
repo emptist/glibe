@@ -406,9 +406,11 @@ pub fn strategy_buy_on_yang_recognition_test() {
   Nil
 }
 
-/// UC-62: a YangBranch whose exit_bar is this bar -> SignalSell. The newest
-/// ended branch is the head of `yang_branch_list`; `exited_branch` reads only
-/// that head. A yin branch exiting is not an action and yields NoSignal.
+/// UC-62: a YangBranch whose exit_bar is this bar -> SignalSell. Exited
+/// branches live in `yang_branch_dict` keyed by the working bar they were
+/// found dead on (= that branch's `exit_bar`); `strategy` looks up
+/// `dict.get(dict, working_databar)` on this bar. A yin branch exiting is not
+/// an action and yields NoSignal.
 pub fn strategy_sell_on_yang_exit_test() {
   let working_databar = databar_at(9, 80.0)
   let exited_yang =
