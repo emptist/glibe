@@ -7673,3 +7673,19 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
    不得再表述为"维持 typed 字段站强侧 / 需证明动态配置需求"——那是读反 owner 后的错误结论。
 5. **参考层标注**：`docs/CONVERSATION-WECHAT-EXTRACT-2026-12-06.md` §A0/§3A 已同步纠正；对方
    L1254-1296/L1624 "对状态保留 type" 一句被本条否定，仅"结果值不建 type"部分仍成立。
+6. **实测判据（2026-12-06，owner："你要实测一下，我觉得它可能是对的"，见
+   `docs/ISSUE-2026-12-06-state-dict-feasibility.md`）**：
+   - **对方的事实判断正确**：当前过程状态**确实非全 Float** —— KDJ 缓存是
+     `#(Float, Int, Float, Int)`（high/high_idx/low/low_idx，`kdj.gleam:46,85-89`）、Bollinger
+     Welford 是 `#(Int, Float, Float)`（n/mean/m2，`bollinger.gleam:44-54`）。所以状态载体不能是
+     裸 `Dict(Int, Float)`。owner 说的"indicator 值都是 Float"指**结果值**，成立；对方说的
+     "中间状态有些不是 Float"，也成立。两者不矛盾。
+   - **但对方的方案结论不必成立**：owner 的"每指标一个 dict"里，**value 用状态 tuple**
+     （`#(Float, Int, Float, Int)` / `#(Int, Float, Float)`）即可装下异构状态，**不需要**
+     `XXXState` / `StateValue` wrapper ADT。实测（Gleam 1.19.2 + glibe 真实 stdlib 1.0.5 两套
+     依赖）：两个不同 value 类型的各自 dict 共存，`gleam check` 通过；只有当把两种状态塞进
+     同一个 `Dict(IndicatorKey, <one value type>)` 时才报 Type mismatch —— 那正是对方
+     L1826-1870 "必须包装成 ADT"论证的前提（单 dict 装所有指标），而该前提被 owner 否定。
+   - **故 R92 方向不变、细节精确化**：过程状态 = 每指标一个 dict、value 为异构 tuple（非裸
+     Float、非 wrapper ADT）；`IndicatorKey` type 仅做命名/取代 string key，与状态载体正交。
+     实测**不落码**；重构按 GDLTDD 另开任务。
