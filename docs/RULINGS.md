@@ -7637,3 +7637,39 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
 4. **不改签名**：`databar_processing(timeframe: Timeframe, settings: IntervalSettings)`
    保留；不另加 `interval: Interval` 参数（那会与 settings 重复、且 WAE 报 unused），
    不把 settings 搬进 `Timeframe` 字段（R46），不给 `DataBar` 加变体。
+
+## R92 — 指标过程状态：每指标一个 dict 取代 `XXXState` type；`IndicatorKey` type 取代 string key（2026-12-06 owner 明确）
+
+**背景**：owner 指出先前我把 `docs/conversation_wechat.md` 里两件事读反了，特此定案。
+
+**owner 逐字**：
+1. L1668：*"你说的中间state，用dict来做，可以每一个指标一个dict"* —— 针对对方 L1658-1659
+   *"Kdj/Macd 结果 type 删掉；KdjState/MacdState 保留"* 的**直接否定**。
+2. L2863：*"中间状态dict的key如果用string会有隐患，可以定义简单的 pub type
+   IndicatorKey { Kdj Macd ... } 作为key"*。
+3. 2026-12-06 本次：*"过程状态我否定它的state类型，我说用dict来处理每一个indicator自己需要的
+   中间状态，注意是各自用一个dict，实际取代那些各自的XXXState type，而我说采用 type的是用来做
+   IndicatorKey 取代 string 'kdj' etc, 你好像没有读明白"*。
+
+**裁定与判据**：
+1. **两件事独立，不可合并**：
+   - **state 载体 = dict，不是 type**。每个指标的过程状态**各自一个 dict**（KDJ 的 prev_k/prev_d、
+     MACD 的 EMA/DEA/Signal、MA 的滚动和…）。`KdjState`/`MacdState`/`XXXState` 这类**状态载体 type
+     被否定、不得建**。对方 L1826-1870 以"Dict value 类型须一致 → 要 StateValue 包装 → 弱类型"反对，
+     owner 未接受；对方 L3060-3085 收敛的 `Dict(IndicatorKey, IndicatorState)` 仍带 state type，
+     同属被否形态。
+   - **dict 的 key 用 type = `IndicatorKey`**。`pub type IndicatorKey { Kdj Macd ... }`，
+     唯一职责是取代 `"kdj"`/`"macd"` 字符串 key，取编译期拼写安全；它**不是**状态载体，
+     不包 `IndicatorState(KdjState(...))`。
+2. **动机（owner 本次逐字）**：Gleam 纯函数式，适应其特点要用过程状态、在流末**一次性组装
+   `Databar`**；否则每根 bar 反复重建/更新 Databar（20+ 字段 record）很浪费（对方 L1104-1117 的
+   "一根 bar 重建 20 次 record"即此害）。这与 R49/Qn2 禁令、L2135 的 O(1) 递推、L3342
+   "中间在 dict、最后组装 Databar"一致。
+3. **与结果值裁定的边界**：指标**结果值**全 `Float`、flat 进 `Databar`、不建 type（R13/L1207/L2863）
+   ——这部分不变；被否的只是**过程状态建 type**。`IndicatorKey`（key）与结果值 type 无关。
+4. **当前 glibe 双向不符（待实现，目标方案非可选）**：无 `IndicatorKey`；过程状态是 typed 字段
+   直接挂 `Timeframe`（`indicator`/`kdj`/`sma` 等各自 `*_h`/`*_l`），既非"每指标一个 dict"、
+   也无 `IndicatorKey` key。下一步应就"每指标 dict + IndicatorKey + 流末组装"出 issue + GDLTDD，
+   不得再表述为"维持 typed 字段站强侧 / 需证明动态配置需求"——那是读反 owner 后的错误结论。
+5. **参考层标注**：`docs/CONVERSATION-WECHAT-EXTRACT-2026-12-06.md` §A0/§3A 已同步纠正；对方
+   L1254-1296/L1624 "对状态保留 type" 一句被本条否定，仅"结果值不建 type"部分仍成立。
