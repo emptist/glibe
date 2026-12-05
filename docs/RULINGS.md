@@ -7640,6 +7640,43 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
 
 ## R92 — 指标过程状态：每指标一个 dict 取代 `XXXState` type；`IndicatorKey` type 取代 string key（2026-12-06 owner 明确）
 
+### 定案汇总（2026-12-06，本节唯一权威；下方 §1–§8 全部被本汇总覆盖）
+
+1. **目标**：把指标过程中间状态从「挂在 26 字段 `DataBar` 上、每根 bar 从
+   `databar_dict[idx - 1]` 回查」改成「一个小的过程状态 dict」，并在**流末一次性组装
+   `DataBar`**。动机：BEAM 上 record update = 整 tuple 复制，`compute_bar` 每 bar 做 8 次；
+   隔离实测 27–31×（`docs/ISSUE-2026-12-06-perf-state-dict.md`）。
+2. **容器**：`state_dict_for_indicators: Dict(IndicatorKey, state_tuple)` —— **一个** dict，
+   `IndicatorKey` 作 key，**一个指标一个 entry**。不是每指标一个命名字段，也不是每 bar 一个
+   entry。owner 逐字：*"Dict(IndicatorKey, #(....)) the tuple here is for the state, so you
+   put each indicator state tuple into this dict using the indicatorkey as key"*。
+3. **`IndicatorKey`** 是 closed custom type，ctor 按 R21 全名前缀：`IndicatorKeyKdj` /
+   `IndicatorKeyBollinger` / `IndicatorKeySmaTiny` …（对话里的裸 `K` / `D` / `Sma_tiny`
+   编译不过，不得照抄）。它**只取代 string key**，不是状态载体。
+4. **禁止**：`XXXState` / `KdjState` / `MacdState` / `StateValue` / `IndicatorState` 等状态载体
+   type、wrapper ADT、裸 `Float` value。
+5. **`state_tuple` 是单一固定形状**（Gleam 单 dict 要求 value 同型）。每个指标按自己的递推
+   占用所需槽位：能按可算 idx 从 `databar_dict` 回查的（SMA 的 `idx-1`/`idx-size`、KDJ 的
+   K/D/M）放 idx 或不占；数据依赖算不出的（KDJ 窗口极值 idx）放 idx；无 bar 承载的无限记忆
+   （MACD ema、RSI avg_gain/avg_loss）放值。owner 逐字：*"when a tuple should hold the value
+   instead of idx, it still depends. You solve the real problem, not a stupid slogan."* 具体槽位
+   分配由 GDLTDD 逐指标定，不预设口号。
+6. **state dict 是加速工具，对所有指标开放、无限制**（owner 逐字：*"if you can speed it up,
+   a stat_dict_for_indicators is there for your indicator to use, no limitation"*）。
+   「数学上不需要」≠「禁止使用」；是否入 dict 由实测速度决定。
+7. **KDJ 沿用 glib UC-64 摊销**：tuple 存两个极值 bar idx（`kdj_h_idx` / `kdj_l_idx`）；值按
+   `databar_dict[极值 idx]` 回查；只在 `leaving_idx == 极值 idx` 时 `batch_window` 递归扫一次
+   区间（`fold_window` 尾递归逐根 `dict.get`）。禁止每 bar 全窗重扫（R82 Qn2）。递归已落码
+   `kdj.gleam:140-178`。
+8. **`next_idx`** 只属于 `Timeframe`（`sourcebar_gate` 用它给新 bar 编号），**不是** state dict
+   的 key。
+9. **结果值仍 flat 进 `DataBar`（R13）**，流末一次组装；`DataBar` 不建 indicator dict。
+   `DataBarPlus.indicator: Dict(IndicatorKey, Float)` 已实测否决
+   （`docs/ISSUE-2026-12-06-databar-indicator-dict.md`）。
+
+> 以下 §1–§8 是 2026-12-06 的推敲过程，含我三次被 owner 纠正的错误猜测（均已作废）；
+> **仅作历史，不得据此实施**。实施只按上方「定案汇总」。
+
 **背景**：owner 指出先前我把 `docs/conversation_wechat.md` 里两件事读反了，特此定案。
 
 **owner 逐字**：
@@ -7689,3 +7726,75 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
    - **故 R92 方向不变、细节精确化**：过程状态 = 每指标一个 dict、value 为异构 tuple（非裸
      Float、非 wrapper ADT）；`IndicatorKey` type 仅做命名/取代 string key，与状态载体正交。
      实测**不落码**；重构按 GDLTDD 另开任务。
+
+### 7. owner 2026-12-06 同日再澄清：`IndicatorKey` 是有条件的；`Dict(Int, tuple)` 的 idx key 是我带错的
+
+**owner 逐字：** *"IndicatorKey is only needed when you want to put all indicators in one dict,
+as the AI wanted; if you do use fields such as `working_kdj = Dict.from_list(...)` then you
+don't need that. However I still don't know why you would need a next_idx in your
+Dict(int, tuple) while tuple may be all middle values of the kdj. If you are using tuple,
+you are using string for indicatornames or use indicatorkey to replace the buggy string"*
+
+1. **`IndicatorKey` 不是 R92 的无条件要件。** 它唯一的活是给「所有指标塞进同一个 dict」
+   那种设计（对方 AI 要的）当 key，取代 `"kdj"` / `"macd"` 这些 buggy string。
+   若按 owner 给的形态 —— 每个指标自己的命名字段（如 `working_kdj`），
+   字段名本身已经是名字，**没有 string key 需要替换，也就不需要 `IndicatorKey`**。
+   本条修正上文第 1/4 点把 `IndicatorKey` 写成必选项的表述；L2863 原话是在
+   "中间状态 dict 的 key 如果用 string" 的前提下讲的，是条件句，不是独立命令。
+2. **`Dict(Int, tuple)` 以 `next_idx` 为 key 是我从旧代码搬进探针的，不是 owner 的设计。**
+   取证：`ISSUE-2026-12-06-state-dict-feasibility.md:18-19` 的 `KdjStore(cached: Dict(Int,
+   #(Float, Int, Float, Int)))`，其 idx-key 来自现行 `sma.gleam:144` / `kdj.gleam:92` /
+   `bollinger.gleam:50` 的 `dict.get(databar_dict, working_databar.idx - 1)` 读法。
+   那是 R92 要**替换掉**的「按 bar idx 去历史 databar 里翻状态」；我把它复制成了新容器的 key，
+   等于把旧形状偷渡进新设计。owner 的质疑成立：tuple 装的是该指标全部中间值（一份状态），
+   没有「每个 idx 一份」的理由，idx key 无来源。
+3. **上两点我自己又推错了，见 §8 的 owner 当场纠正**：`IndicatorKey` 恰恰是 owner 要的
+   **单 dict 的 key**；`Dict(Int, tuple)` 也确实不是他的形态。本 §7 是我把两件事各推反一次
+   的记录，第 1/2/3/4 点**以 §8 为准**，不得再单独引用。
+
+### 8. owner 2026-12-06 定案：单 dict `Dict(IndicatorKey, tuple)`；state 只存 idx，值回查 `databar_dict`
+
+**owner 逐字：**
+1. *"Dict(IndicatorKey, #(....)) the tuple here is for the state, so you put each indicator
+   state tuple into this dict using the indicatorkey as key"*
+2. *"Kdj -> #(idx, ....), here you will need to read the actual kdj code to understand, and
+   you never need those values in the tuple, since you only need their indices, so you can
+   look at databar_dict for that bar, and then that value"*
+
+**定案形态：**
+- **一个** `Dict(IndicatorKey, <tuple>)`，每个指标的 state tuple 作 value，`IndicatorKey` 作 key。
+  我先前说的「每指标一个命名字段」与「tuple 与 IndicatorKey 互斥」都是错的。
+- **tuple 里不放值，只放 idx**。但「idx」指**极值所在的 bar 编号**，不是「上一根 `idx - 1`」。
+  2026-12-06 owner 再次纠正：我上一段把三处读法混为一谈、说成「state 只需记住是哪根 bar」，
+  错。逐处拆开（`glibe/src/glibe/kdj.gleam` 与冻结的 `glib/src/glib/kdj.gleam` 一致）：
+  1. **K/D 上一根值**（`:53`）与 **M**（`:65-71` 经 `sma_stream`）：确实从
+     `databar_dict[working_databar.idx - 1]` 读。但 `idx - 1` 由当前 bar 编号直接得出，
+     **不需要存进 state tuple**。
+  2. **窗口最高/最低**（RSV）：glib UC-64 的摊销法 —— 每根 bar 缓存 `kdj_h_idx` /
+     `kdj_l_idx`（持有极值的那根 bar 的编号，**可以是窗口内任意一根，不是 `idx - 1`**）。
+     `rsv_extrema` 读 `:91-99` 的缓存得到这两个 idx；判 `leaving_idx = working.idx - w`
+     是否等于其中之一：否 → 只折入新 bar（O(1)）；是 → `batch_window` 重扫整个 idx 区间一次
+     （摊销 O(1)）。极值**值**按 `databar_dict[extreme_idx]` 那根 bar 的 `high` / `low` 回查，
+     所以 tuple 只需放两个 idx，不放 high/low 值。
+  - 结论：`Kdj -> #(idx, ....)` 的 idx 是**极值 bar 的编号**（owner 原话的「their indices」，
+    复数），用于①回查值、②判定极值是否离开窗口触发重扫；不是我说的单个 `idx - 1`。
+  - glib 已有的这套改进 = UC-64（`glib/docs/RULINGS.md:424`、DESIGN §14.6、
+    `.planning/phases/31-stream-rewrite/31-04-PLAN.md §2`），R92 实现须沿用，不得改成每根 bar
+    全窗重扫（R82 的 Qn2 禁令）。
+- **owner 2026-12-06 补充：换成 `databar_dict` 后，取一段 index 区间的值更省时，按 index 逐根
+  取、逐根比较，因此可以写成递归。** 这正是 Phase 10 S1 已落码的形态，R92 沿用：
+  - `glibe/src/glibe/kdj.gleam:140-156` `batch_window` 给出起点 `working.idx - window_size + 1`
+    与终点 `working.idx - 1`；`:162-178` `fold_window` 尾递归，每根 `dict.get(databar_dict, idx)`
+    一次，把该根的 `high` / `low` 折进当前极值，再 `idx + 1`。
+  - 对比 glib 的 `list.take` + `list.fold`（`glib/src/glib/kdj.gleam:119-139`）：两者都只在
+    「离开的 bar 是缓存极值」时走一次，都是区间长度 O(window_size) 的**稀有路径**；
+    dict 版把「取一段值」变成按 index 直取 + 递归，不再先 take 出子列表。
+  - **边界不可越过**：按 index 取值便宜 ≠ 每根 bar 都重扫全窗。摊销触发（只在极值离开时
+    重扫）必须保留，否则就是 R82 明禁的 Qn2。
+- **上一轮我说的「7 槽 tuple 空槽填 0」作废**：那是把值塞进 tuple 才需要的补丁；值回查 `databar_dict`
+  后，各指标的 tuple 可以只装 idx，没有异构 Float/Int 混装问题，也不需要 wrapper ADT。
+- `next_idx` 仍只属于 `Timeframe`（`sourcebar_gate` 用它给新 bar 编号），**不是** state dict 的 key。
+
+**教训（本轮连续三次推错）**：我在没有逐行读 `kdj.gleam` 的情况下，先设 `Dict(Int, tuple)`、
+再设「命名字段 + 无 IndicatorKey」、再设「7 槽 padding tuple」。owner 每次都指出我在**猜容器形状**。
+以后：先读该指标的全部读写点，再写 state 形状；不得凭名称推断。
