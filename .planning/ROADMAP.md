@@ -84,5 +84,18 @@ Plans:
 | 7. Native stream | superseded | Discarded 2026-11-27 | D1 (closed-bar filter) kept in domain; VU mechanism plans archived |
 | 8. GUI rewrite | 0/4 | Discarded 2026-11-27 | GUI layer deleted, zero移植; plans archived; ruling kept in `docs/ISSUE-2026-11-26-gui-rewrite.md` |
 | 9. Clean-up VU | 2/2 | Done 2026-11-27 | pure domain model retained; 28 VU tests/modules/docs removed; 23 domain modules; 109 passed |
+| 15. State dict for indicators (R92) | 1/3 | In progress | 15-01 done 2026-12-06: IndicatorKey + fixed tuple container, +7 tests (144 passed); KDJ / Bollinger+SMA migration pending |
+
+### Phase 15: State dict for indicators (R92)
+**Goal**: indicator process state moves from wide `DataBar` fields into one
+`Dict(IndicatorKey, fixed tuple)`; assemble a flat `DataBar` once at stream end
+(27–31× isolated, `docs/ISSUE-2026-12-06-perf-state-dict.md`).
+**Depends on**: Phase 10 (`databar_dict` model).
+**Plans**: 3.
+- [x] 15-01 (DONE 2026-12-06, `15-01-SUMMARY.md`): `IndicatorKey` + `IndicatorState`
+  tuple + `StateDict` container in `indicator_state.gleam`; zero behaviour change.
+- [ ] 15-02: migrate KDJ cached extrema into the dict (values looked back from
+  `databar_dict`, UC-64 amortisation unchanged); stream-end one-time assembly.
+- [ ] 15-03: migrate Bollinger Welford / SMA five series by measured speed.
 
 Phases 01–02 + 04–05(domain) + 09 remain. R74–R83 recorded in `docs/RULINGS.md` / `docs/STATE.md`; the VU-era review record is archived in `deprecated/2026-11-27-vu-cleanup/docs/`. Working rules: `.planning/GDLTDD.md` (doc → types → skeleton → RED → GREEN → six gates → SUMMARY).
