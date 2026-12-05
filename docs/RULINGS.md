@@ -7608,3 +7608,32 @@ DEMO**：纯函数生成 60 根确定性 `SourceBarOneMinute`（三角波 OHLC�
    `status_to_error` / `realtime_kline_to_sourcebar` / `row_to_binance_kline` /
    `build_binance_kline` / `decode_klines` 已是 x_to_y 方向，保留。
 5. **实测**：改名后六门禁全绿、137 passed；WAE 8 条仍全是 IB SKELETON，与本次无关。
+
+## R91 — `databar_processing` 的 `settings` 参数就是 interval 的传递（2026-12-06 owner 澄清）
+
+**owner 三问一答**（2026-12-06）：
+1. *"you databar_processing function has a settings parameter, which smells. One thing to
+   confirm first, does glib DataBar type have many variants or not?"*
+2. *"did I tell AIs in glib or glibe to define multiple variants of Databar?"*
+3. *"嗯， that will be ok. so you have to transmit the interval as argument in databar_processing"*
+4. 澄清：*"I was talking about the IntervalSettings, which in fact is interval, since it is
+   just a lookup result, but you can keep it unchanged"*
+
+**裁定与判据**：
+1. **`DataBar` 单构造器、无 interval 变体**。glib `src/glib/databar.gleam:21-113` 只有
+   `DataBar(...)`；owner 2026-11-01 逐字 *"如果通过timeframe 即可区分要去使用的databar
+   就不必变体了，这和sourcebar 不同"*（glib `RULINGS.md:2275,2374`），2026-11-13 逐字
+   *"等到了 databar_processing 你按到手的都是弄好的 databar, 所以databar无需时间周期变体"*
+   （本文件 :5660 / `02-01-PLAN.md:43`）。**从未有"给 DataBar 定义多变体"的指令**——
+   两仓库检索零命中，相反方向的逐字倒有三处。
+2. **因此 interval 无法从 bar 的类型读出，必须作为参数传**。到 `databar_processing` 时
+   `growing_target_sourcebar` 已是 `None`、手上只有无变体 `DataBar`，唯一可用的 interval
+   载体是调用方传下来的类型。这与 2026-11-21「二选一」（传 SourceBar 变体 **或** 传
+   Interval，见 :5637）不冲突——那条约束的是 `sourcebar_gate`，那里有 closed SourceBar
+   可读；此处没有。
+3. **`IntervalSettings` 就是 interval**：它是 `config.for_interval_default(interval)`
+   的查询结果（`desk_ingest.gleam:49-51`），携带该 interval 的全部周期数字。传它即传
+   interval——owner 明确 *"you can keep it unchanged"*。
+4. **不改签名**：`databar_processing(timeframe: Timeframe, settings: IntervalSettings)`
+   保留；不另加 `interval: Interval` 参数（那会与 settings 重复、且 WAE 报 unused），
+   不把 settings 搬进 `Timeframe` 字段（R46），不给 `DataBar` 加变体。
