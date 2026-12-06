@@ -90,7 +90,7 @@ pub fn desk_with_one_timeframe() -> Desk {
       ]),
     )
   let broker =
-    broker.Broker(
+    broker.BinanceBroker(
       instruments: dict.from_list([
         #(symbol.string_to_symbol("BTCUSD"), instrument),
       ]),

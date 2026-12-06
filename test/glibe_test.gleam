@@ -32,10 +32,10 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/time/timestamp.{type Timestamp}
 import gleeunit
-import glibe/account.{type Account}
 import glibe/api/interval.{type Interval, IntervalOneDay, IntervalOneHour}
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/api/symbol.{type Symbol, string_to_symbol}
+import glibe/binance/account as baccount
 import glibe/binance/kline.{type BinanceKline}
 import glibe/branch
 import glibe/broker.{type Broker}
@@ -345,7 +345,7 @@ pub fn sourcebar_to_databar_birth_test() {
 /// `Error(Nil)` and a write is a new `Desk` with the recomputed broker.
 pub fn desk_brokers_dict_test() {
   let broker_id = id.string_to_broker_id("ib")
-  let stored_broker = broker.Broker(dict.new(), dict.new())
+  let stored_broker = broker.BinanceBroker(dict.new(), dict.new())
   let empty_desk = desk.Desk(dict.new())
   assert desk.get_broker(empty_desk, broker_id) == Error(Nil)
     as "no broker under the key yet"
@@ -391,7 +391,7 @@ pub fn whole_chain_by_identity_keys_test() {
   let stored_broker =
     broker.put_instrument(
       broker.put_instrument(
-        broker.Broker(dict.new(), dict.new()),
+        broker.BinanceBroker(dict.new(), dict.new()),
         btc_symbol,
         stored_instrument,
       ),
@@ -402,7 +402,7 @@ pub fn whole_chain_by_identity_keys_test() {
     desk.put_broker(
       desk.put_broker(desk.Desk(dict.new()), binance_broker_id, stored_broker),
       ib_broker_id,
-      broker.Broker(dict.new(), dict.new()),
+      broker.BinanceBroker(dict.new(), dict.new()),
     )
 
   // Read back up by the same keys: the exact timeframe lands under each key.
@@ -445,18 +445,28 @@ pub fn whole_chain_by_identity_keys_test() {
     as "AAPL is present but has no 1h timeframe — key identity at the leaf"
 }
 
-/// R50: `Broker` owns TWO Dicts. The account pair is keyed by `AccountId`
-/// and needs no open design (unlike Symbol), so it is fully tested here.
+/// R85/R86: each broker VARIANT owns its own account type. The Binance
+/// variant holds BinanceAccount under an AccountId key; an IB variant has no
+/// Binance account. Account reads/writes are per-provider (no generic union).
 pub fn broker_accounts_dict_test() {
   let account_id = id.string_to_account_id("acct-1")
-  let empty_broker = broker.Broker(dict.new(), dict.new())
-  assert broker.get_account(empty_broker, account_id) == Error(Nil)
+  let empty_broker = broker.BinanceBroker(dict.new(), dict.new())
+  assert broker.get_binance_account(empty_broker, account_id) == Error(Nil)
   let updated_broker =
-    broker.put_account(empty_broker, account_id, account.Account)
-  assert broker.get_account(updated_broker, account_id) == Ok(account.Account)
+    broker.put_binance_account(
+      empty_broker,
+      account_id,
+      baccount.BinanceAccount,
+    )
+  assert broker.get_binance_account(updated_broker, account_id)
+    == Ok(baccount.BinanceAccount)
     as "account read back under its key"
-  assert broker.get_account(empty_broker, account_id) == Error(Nil)
+  assert broker.get_binance_account(empty_broker, account_id) == Error(Nil)
     as "the original broker is unchanged"
+  // An IB broker has no Binance account (R85: not interchangeable).
+  let ib_broker = broker.IBBroker(dict.new(), dict.new())
+  assert broker.get_binance_account(ib_broker, account_id) == Error(Nil)
+    as "R85: IB broker returns no Binance account"
 }
 
 /// R39 / R1 / R4 / R27 / R10: the three named readers of `DataBar` return
@@ -547,10 +557,13 @@ pub fn chain_levels_shape_test() {
     broker.get_instrument
   let _broker_instrument_write: fn(Broker, Symbol, Instrument) -> Broker =
     broker.put_instrument
-  let _broker_account_read: fn(Broker, AccountId) -> Result(Account, Nil) =
-    broker.get_account
-  let _broker_account_write: fn(Broker, AccountId, Account) -> Broker =
-    broker.put_account
+  let _broker_binance_account_read: fn(Broker, AccountId) ->
+    Result(baccount.BinanceAccount, Nil) = broker.get_binance_account
+  let _broker_binance_account_write: fn(
+    Broker,
+    AccountId,
+    baccount.BinanceAccount,
+  ) -> Broker = broker.put_binance_account
   let _instrument_read: fn(Instrument, Interval) -> Result(Timeframe, Nil) =
     instrument.get_timeframe
   let _instrument_write: fn(Instrument, Interval, Timeframe) -> Instrument =
