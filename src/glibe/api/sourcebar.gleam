@@ -292,7 +292,8 @@ pub fn validate(sourcebar: SourceBar) -> Result(SourceBar, SourceBarRejection) {
 /// `idx` arrives as an ARGUMENT from `Timeframe.next_idx` (owner 2026-12-05):
 /// SourceBar has no ordinal; this function is the one outside timeframe that
 /// needs one, so it takes an `index` parameter (owner's附带说明). The caller is
-/// `timeframe.sourcebar_gate`, which reads its own `next_idx` field — no
+/// `desk_ingest.feed` (owner 2026-12-06: sourcebar_gate only validates and
+/// records; it builds no databar), which reads `Timeframe.next_idx` — no
 /// downstream container is read for an index. The six price fields are read
 /// off the variant. The `Interval` stays with the caller as the key of
 /// `Instrument.timeframes` (R23 / R37) — this function writes a bar, never a

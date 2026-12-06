@@ -57,15 +57,19 @@ pub fn feed(
       Nil
     }),
   )
-  // `working_databar` after the gate is THE bar in flight: its idx is the key
-  // the archive step uses (Phase 10 S1, 10-00-PLAN §2). Read the final bar
-  // back by that key, never by guessing the largest key in the dict.
-  use working_databar <- result.try(case gated_timeframe.working_databar {
+  // Owner 2026-12-06: sourcebar_gate only validates and records the qualified
+  // bar; it builds no databar. The birth is timeframe.working_databar_born —
+  // it needs Timeframe.next_idx, so it stays in the timeframe module.
+  let born_timeframe = timeframe.working_databar_born(gated_timeframe)
+  // `working_databar` is THE bar in flight: its idx is the key the archive
+  // step uses (Phase 10 S1, 10-00-PLAN §2). Read the final bar back by that
+  // key, never by guessing the largest key in the dict.
+  use working_databar <- result.try(case born_timeframe.working_databar {
     Some(working_databar) -> Ok(working_databar)
     None -> Error(Nil)
   })
   let processed_timeframe =
-    timeframe.databar_processing(gated_timeframe, settings)
+    timeframe.databar_processing(born_timeframe, settings)
   case dict.get(processed_timeframe.databar_dict, working_databar.idx) {
     Error(_) -> Error(Nil)
     Ok(databar) -> {

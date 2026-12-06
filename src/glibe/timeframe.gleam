@@ -67,8 +67,8 @@
 //// straight line (R33): a batch is just this same pair of entry points run
 //// n times. R33: no actor, scheduler, clock, poll or heartbeat.
 ////
-//// R19 status: filled — `sourcebar_gate` (the ONE door: validate -> born whole
-//// into working_databar; idx passed in from `Timeframe.next_idx` since owner 2026-12-05),
+//// R19 status: filled — `sourcebar_gate` (the ONE door for the SOURCEBAR:
+//// validate + record in sourcebar_list; NO databar built — owner 2026-12-06),
 //// `working_databar_archived` (insert by `working_databar.idx` into
 //// `databar_dict`, clear `working_databar`), and `databar_processing`
 //// (the single pipe shape, R40/R41).
@@ -82,8 +82,9 @@
 //// `databar_list` is now `databar_dict: Dict(Int, DataBar)`. The key is
 //// `DataBar.idx`; `working_databar_archived` inserts at `working_databar.idx`.
 //// The next bar's idx is `Timeframe.next_idx` (initial 0, written by
-//// `working_databar_archived`; owner 2026-12-05); the gate passes it into
-//// `to_databar`, so the old `bars_listed` / `dict.size` are deleted. A settled predecessor is read at
+//// `working_databar_archived`; owner 2026-12-05); `desk_ingest.feed` passes it
+//// into `to_databar` outside the gate (owner 2026-12-06), so the old
+//// `bars_listed` / `dict.size` are deleted. A settled predecessor is read at
 //// `working_databar.idx - 1`; the databar leaving
 //// a window of `size` is at `working_databar.idx - size`. Those idx expressions
 //// are unchanged from the list form: only the carrier changed (analysis §2.1).
@@ -201,10 +202,12 @@ pub type Timeframe {
 }
 
 /// The price checker's sourcebar_gate: ONE arriving standard `SourceBar`, already
-/// normalised from a data source's external bar and already qualified
-/// (R28 / R8). It is born whole as `working_databar`; an unqualified one
-/// is refused with a typed reason; a `SourceBar` that has not closed is
-/// ignored and held nowhere (R39).
+/// normalised from a data source's external bar (R28 / R8). It validates and
+/// records the qualified bar in `sourcebar_list`; it builds NO databar (owner
+/// 2026-12-06: *"sourcebar_gate() as its name only return sourcebar"*) — that
+/// birth is `desk_ingest.feed`'s, outside this gate. An unqualified one is
+/// refused with a typed reason; a `SourceBar` that has not closed is ignored
+/// and held nowhere (R39).
 ///
 /// The closed `SourceBar` carries its own interval as a variant, read by
 /// `sourcebar.interval(of:)`; that variant is the ONE type source of the
@@ -224,16 +227,15 @@ pub fn sourcebar_gate(
   timeframe: Timeframe,
   sourcebar: SourceBar,
 ) -> Result(Timeframe, SourceBarRejection) {
-  // R8 / R39: the ONE door. validate rejects (never repairs); a qualified bar
-  // is born whole as working_databar. Owner 2026-12-05: SourceBar has NO idx;
-  // the ordinal comes from THIS Timeframe's `next_idx` field, written by the
-  // previous `working_databar_archived` — "idx 在 sourcebar 转化为 databar 前
-  // 完成". Reading own `next_idx` is NOT 篡位 reading the downstream
-  // `databar_dict` (owner's ban). Composition of smaller→larger spans already
-  // happened in the source's own module (ib/sourcebar.gleam five_second_to_*).
-  // The ONE interval is carried by the bar's closed variant (2026-11-21 二选一):
-  // no separate `interval` argument — that was a dead param (WAE Unused) and a
-  // second encoding of the same fact.
+  // R8 / R39: the ONE door for the SOURCEBAR. validate rejects (never repairs);
+  // the qualified bar is recorded in sourcebar_list. This gate builds NO
+  // databar (owner 2026-12-06); desk_ingest.feed does that outside, reading
+  // this Timeframe's next_idx for the ordinal (owner 2026-12-05, "idx 在
+  // sourcebar 转化为 databar 前完成"). Composition of smaller→larger spans
+  // already happened in the source's own module (ib/sourcebar.gleam
+  // five_second_to_*). The ONE interval is carried by the bar's closed variant
+  // (2026-11-21 二选一): no separate `interval` argument — that was a dead
+  // param (WAE Unused) and a second encoding of the same fact.
   case sourcebar.validate(sourcebar) {
     Error(rejection) -> Error(rejection)
     Ok(qualified) -> {
@@ -243,17 +245,30 @@ pub fn sourcebar_gate(
       // is a record for S4 ETF export / offline tests, never read by the
       // pipeline (R39).
       let sourcebar_list = [qualified, ..timeframe.sourcebar_list]
-
-      // <**human:the following creating of a timeframe has nothing to do withe sourcebar_gate, and I have said it should not be inside this function**>
-      let working_databar = sourcebar.to_databar(qualified, timeframe.next_idx)
-      Ok(
-        Timeframe(
-          ..timeframe,
-          sourcebar_list: sourcebar_list,
-          working_databar: Some(working_databar),
-        ),
-      )
+      Ok(Timeframe(..timeframe, sourcebar_list: sourcebar_list))
     }
+  }
+}
+
+/// Step after `sourcebar_gate`: birth the `working_databar` from the qualified
+/// `SourceBar` the gate just recorded at the head of `sourcebar_list`. Owner
+/// 2026-12-06: `sourcebar_gate` only returns a sourcebar (validates + records);
+/// the databar birth is a SEPARATE step, and it lives HERE because it needs
+/// this Timeframe's `next_idx` (owner 2026-12-05: "idx 在 sourcebar 转化为
+/// databar 前完成"). One qualified SourceBar → one whole DataBar (R39), no
+/// fold accumulator, no `dict.size` / `with_idx`. `desk_ingest.feed` calls this
+/// right after the gate; the gate must have recorded a bar (list non-empty).
+pub fn working_databar_born(timeframe: Timeframe) -> Timeframe {
+  case timeframe.sourcebar_list {
+    [] -> timeframe
+    [qualified, ..] ->
+      Timeframe(
+        ..timeframe,
+        working_databar: Some(sourcebar.to_databar(
+          qualified,
+          timeframe.next_idx,
+        )),
+      )
   }
 }
 
