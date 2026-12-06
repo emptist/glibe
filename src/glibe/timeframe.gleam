@@ -98,7 +98,8 @@
 
 import gleam/dict.{type Dict}
 import gleam/option.{type Option, None, Some}
-import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection} as sb
+
+import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/branch.{type DataBranch}
 import glibe/config.{type IntervalSettings}
 import glibe/databar.{type DataBar}
@@ -233,7 +234,7 @@ pub fn sourcebar_gate(
   // The ONE interval is carried by the bar's closed variant (2026-11-21 二选一):
   // no separate `interval` argument — that was a dead param (WAE Unused) and a
   // second encoding of the same fact.
-  case sb.validate(sourcebar) {
+  case sourcebar.validate(sourcebar) {
     Error(rejection) -> Error(rejection)
     Ok(qualified) -> {
       // Phase 10 S2: capture the QUALIFIED bar (never a rejected one) into
@@ -242,7 +243,9 @@ pub fn sourcebar_gate(
       // is a record for S4 ETF export / offline tests, never read by the
       // pipeline (R39).
       let sourcebar_list = [qualified, ..timeframe.sourcebar_list]
-      let working_databar = sb.to_databar(qualified, timeframe.next_idx)
+
+      // <**human:the following creating of a timeframe has nothing to do withe sourcebar_gate, and I have said it should not be inside this function**>
+      let working_databar = sourcebar.to_databar(qualified, timeframe.next_idx)
       Ok(
         Timeframe(
           ..timeframe,
