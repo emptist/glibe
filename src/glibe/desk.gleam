@@ -49,7 +49,7 @@
 //// no `DeskId` and no second Desk. No `todo` remains here.
 
 import gleam/dict.{type Dict}
-import glibe/broker.{type Broker, Broker}
+import glibe/broker.{type Broker}
 import glibe/id.{type BrokerId}
 
 /// The root of the chain. The whole system is nested inside this one Value.
@@ -65,15 +65,21 @@ pub fn get_broker(desk: Desk, id: BrokerId) -> Result(Broker, Nil) {
   dict.get(brokers, id)
 }
 
-/// READ down, with the birth of an empty holder on a miss: the broker under
-/// this key, or a fresh `Broker` written directly here (R64 — no `new`).
-/// It is only a READ of `Desk.brokers`: the caller writes the recomputed
+/// READ down: the broker under this key. The caller writes any recomputed
 /// broker back with `put_broker` in the same step (R50).
+///
+/// MISS BIRTH IS UNRESOLVED (16-04): R86 made `Broker` a provider variant, so
+/// an empty holder must be either `BinanceBroker` or `IBBroker`. Which one is
+/// a real decision owner has not stated — `BrokerId` carries no provider
+/// identity (id.gleam), so this function cannot know. Per R64 a value is born
+/// where it is owned: the provider is known at the feed boundary, which is
+/// Phase 17's job. This birth is deliberately left as `todo`, NOT a fabricated
+/// default — fabricating one would be inventing an owner decision.
 pub fn broker_at(desk: Desk, id: BrokerId) -> Broker {
   let Desk(brokers) = desk
   case dict.get(brokers, id) {
     Ok(broker) -> broker
-    Error(Nil) -> Broker(instruments: dict.new(), accounts: dict.new())
+    Error(Nil) -> todo as "16-04/17: provider birth belongs to feed (R64, R86)"
   }
 }
 
