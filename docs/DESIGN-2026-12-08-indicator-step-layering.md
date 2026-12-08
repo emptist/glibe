@@ -99,6 +99,7 @@ databar_processing(Timeframe)          ← 外层汇总：所有 workings
 - [x] 临时项目 A/B 空框架实验（两者 check 0）
 - [x] 主项目单指标试点 `calc_sma_tiny`（GDLTDD，RED `348f622` / GREEN `7dadabb`，对拍结果与旧 `sma_series` 完全相同，155 passed）
 - [x] 顶层架构固化：管道中套管道（§7）
-- [ ] `indicator` 改为内层管道 + 全量对拍 + 六门禁
+- [x] `indicator` 改为内层管道（删除 `compute_bar` 黑箱，`3f6db81`）：7 个 calc 步骤全接上，155 passed，六门禁 0
+- [ ] 清理 `compute_bar` 残留：`sma.sma_series` 已无生产调用者（仅测试），待单独一步决定删除或保留为参照
 
 本文件是设计规格，不制造新 ruling；R 编号仅引用既有裁定。
