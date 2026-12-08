@@ -81,8 +81,6 @@ pub fn kdj_stream_with(
   let alpha = 1.0 /. int.to_float(settings.kdj_k_period)
   let #(k, d, j) =
     kdj_value(
-      working_databar.high,
-      working_databar.low,
       working_databar.close,
       kdj_h,
       kdj_l,
@@ -117,7 +115,6 @@ pub fn kdj_stream_with(
 /// is the one layer that knows about history.
 ///
 ///   `high`      — this bar's high;
-///   `low`       — this bar's low;
 ///   `close`     — this bar's close;
 ///   `kdj_h`     — the window's highest high (prepared by the caller);
 ///   `kdj_l`     — the window's lowest low (prepared by the caller);
@@ -125,11 +122,14 @@ pub fn kdj_stream_with(
 ///   `previous_d`— the previous bar's D, `None` when nothing is settled;
 ///   `alpha`     — the smoothing factor `1 / kdj_k_period`.
 ///
+/// This bar's own `high` / `low` are NOT arguments: the window's extremes
+/// already carry what RSV needs (the extremes are the max/min over the window,
+/// which includes this bar). Passing them again would be a dead argument
+/// (R93 §3.3: no dead parameters).
+///
 /// Returns K, D and J. M is NOT here: M is a moving mean of K, which is the
 /// O(1) `sma.sma_value` recurrence — the caller runs it with this bar's K.
 pub fn kdj_value(
-  high: Float,
-  low: Float,
   close: Float,
   kdj_h: Float,
   kdj_l: Float,

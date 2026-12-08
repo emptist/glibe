@@ -13,8 +13,11 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2026-12-09（决策区当前 **0 项** — 同日登记的「决策 A」已由 owner
-> 当场作答并撤销；见下方撤销记录）。
+> 最后更新：2026-12-09（决策区当前 **3 项** —— 全部来自 glib ↔ glibe 逐项对比：
+> 决策 B `databar_processing` 的形状 · 决策 C closed 判定（provider 的 `closed`
+> 还是时钟）· 决策 D provider 侧小周期合成的归属。
+> 分析见 `docs/COMPARE-2026-12-09-glib-vs-glibe.md` §7。
+> 同日我登记过一项（「决策 A」），owner 当场作答，已撤销 —— 登记它本身是我的错）。
 > 原「决策 1 — IB 合成入口」**整条撤销**：owner 2026-11-30 批注逐字裁定
 > 「你的问题完全不存在事实」——那不是待裁决分叉，是我把"转化"篡改成"合成"、
 > 把本该自己调研的工作包装成选择题。撤销记录见下方决策 1。
@@ -23,17 +26,59 @@
 
 ## 需要你决定（只看这一节）
 
-> **当前 0 项。**
->
-> **2026-12-09 撤销记录 —— 我登记的「决策 A：细周期合成的派发归 instrument 还是留
-> provider」（`growing_target_sourcebar` 的读者与写者）**：owner 当场给出了答案，
-> **登记它是我把该自己读懂的事包装成了提问**（与下方「决策 1」同类错误）。
-> owner 逐字：*"growing_sourcebar 为什么需要？因为有些数据源，会需要他。例如某数据源，
-> 以1hour data为例，他会每隔几秒钟给你一个1hour bar注意，他每次给你的都不同，为什么，
-> 因为没结束，这时候，**不是小周期合成大周期问题，他已经是1hour bar，可是没有完成**"*
-> ⇒ **该字段承载的是「同一周期、未闭合、正在生长的那根 bar」**，与 provider 侧的
-> 「小周期合成大周期」是**两件不同的事**，我此前把二者混为一谈才造出了那个「张力」。
-> 完整分析见 `docs/RULINGS.md` R93 §2.3.1。**该字段保留、职责明确、落点在 Phase 20-01。**
+> **当前 3 项** —— 全部来自 2026-12-09 的 glib ↔ glibe 逐项对比
+> （`docs/COMPARE-2026-12-09-glib-vs-glibe.md` §7）。**这三处我分析不明白：
+> 两边都有 owner 依据，或两条 owner 裁决在此有张力。** 我不自己拍板。
+
+### 决策 B — `databar_processing` 的形状：接 `databar` 参数，还是管道内转换？
+
+| | 形态 | owner 依据 |
+|---|---|---|
+| **glib（冻结）** | `databar_processing(timeframe, databar: DataBar, publish) -> Timeframe` —— **接 bar 作参数**，进去后被塞进 `working_databar` 字段 | 逐字（glib `timeframe.gleam:344-345`，标 [user 2026-09-22]）：*"the super function must have at least one argument: `databar: DataBar`, which is to be worked on"* |
+| **glibe（当前）** | `databar_processing(timeframe) -> Timeframe` —— **管道内转换**，每步只吃 `Timeframe`（R40/R41） | R40/R41（owner 2026-12-07/08 定管道形状）；owner 2026-12-08 逐字 *"管道中套管道"*；R93 §2.1 我据此裁定"转换是管道内一步" |
+
+**我为什么分析不明白**：owner 2026-12-08 逐字 *"管道中套管道"* 讲的是**管道的形状**
+（每步一个指标、指标内部再套管道），**没有直接裁决"从 SourceBar 转成 DataBar 这一步
+算不算管道的一步"**。glib 的逐字更早（2026-09-22），按权威序新话可覆盖旧话 ——
+但新话没有说到这一点，**我不能自己认定"新话覆盖了旧话"**。
+
+**两种都能实现 owner 的每一条已给逐字**，差别只在"转换这一步放在管道内还是管道外"。
+
+### 决策 C — closed 判定：provider 交付 `closed`，还是用时钟？
+
+| | 形态 | owner 依据 |
+|---|---|---|
+| **glib（冻结）** | `timestamp.compare(clock.now(), sourcebar.period_end(sourcebar))` —— **用时钟**判这根 bar 走完没有；独立的 `glib/clock.gleam` | glib `timeframe.gleam:260-261`（owner 认可的实现）；R33 之外的既成设计 |
+| **glibe（当前）** | 靠 provider 交付的 `closed: Option(Bool)` —— Binance 全 `Some(True)`、IB 全 `None`（"该数据源不告知"） | owner 2026-11-30 逐字：*"标准SourceBar 仅需一个 closed: option(Boolean) field, 即可提取数据源这类信息"* |
+
+**我为什么分析不明白**：**两条 owner 裁决在这里有张力** ——
+`closed` 字段是 owner 亲自定的（2026-11-30），而**"LIVE 是纯 Desk→Desk、无 actor /
+clock / poll"（R33，2026-12-03）** 则排除了在系统里读时钟。glib 用时钟却不违反 R33，
+因为 glib 的时钟是**边界判定**（这根 bar 走完没有），不是**驱动源**（不是轮询）。
+**这个区别是我推的，不是 owner 说的** —— 所以我不自己拍。
+
+### 决策 D — provider 侧的小周期合成（`ib/sourcebar.five_second_to_*`）该留在 provider 还是移回 `instrument`？
+
+| | 形态 | owner 依据 |
+|---|---|---|
+| **glib（冻结）** | **没有小周期合成**（IB 只 parse/时区） | — |
+| **glibe（当前）** | `ib/sourcebar.gleam` 的九个 `five_second_to_*`：IB 五秒 bar → 大周期 IB bar | R50/R80（一条归属关系一个文件 → 合成属 provider） |
+| **owner 2026-11-30 逐字** | *"ib只有5秒钟realtime 数据给你的话，他的模块把标准化的5秒数据给你 instrument 了，**看你 instrument 如何组织安排工作，去把标准的小sourcebar合成标准的大sourcebar了**"* | 指向 **instrument 层** |
+
+**我为什么分析不明白**：owner 的逐字指向 `instrument`；R50/R80 指向 `provider`；
+现状（provider）已跑着且 owner 未否定。**且它与 `growing_target_sourcebar` 是两回事**
+（那个是"同一周期未闭合 bar 的反复到达"，见 R93 §2.3.1）—— 混了就会得出假结论
+（我 12-09 就犯过一次）。
+
+---
+
+### 已撤销（2026-12-09）— 我登记的「决策 A：细周期合成的派发归 instrument 还是留 provider」
+
+owner 当场作答，登记它是我把该自己读懂的事包装成了提问。owner 逐字：*"growing_sourcebar
+为什么需要？因为有些数据源，会需要他。例如某数据源，以1hour data为例，他会每隔几秒钟
+给你一个1hour bar注意，他每次给你的都不同，为什么，因为没结束，这时候，**不是小周期
+合成大周期问题，他已经是1hour bar，可是没有完成**"* ⇒ 该字段承载的是「同一周期、未闭合、
+正在生长的那根 bar」。完整分析见 `docs/RULINGS.md` R93 §2.3.1。
 
 ---
 

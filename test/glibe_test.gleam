@@ -805,27 +805,16 @@ pub fn leaf_size_idx_arithmetic_test() {
   Nil
 }
 
-/// R3 2026-11-17; Phase 10 S1: cma_recurrence is ONE forward step,
-/// `(previous_databar*N + raw)/(N+1)` with `N = idx - start_idx`. Owner
-/// 2026-12-09 (R93 §3.3): the previous mean is now an ARGUMENT — the caller
-/// prepares it — instead of a lookup inside the module. A leaf born this bar
-/// (N=0) returns its own raw value, never a zero sentinel.
+/// R3 2026-11-17; owner 2026-12-09 (R93 §3.3): the forward step is the PURE
+/// `cma_value` — it takes the previous mean as a VALUE (the caller prepares
+/// it) and knows nothing about the dict. `(previous*N + raw)/(N+1)` with
+/// `N = idx - start_idx`. A leaf born this bar (N=0) returns its own raw
+/// value, never a zero sentinel.
 pub fn leaf_cma_recurrence_test() {
-  let raw = fn(bar: databar.DataBar) -> Float { bar.close }
   // born this bar: N = 0 -> raw, there is no previous bar
-  let born = listed_databar(10)
-  assert leaf.cma_recurrence(born, option.None, 10, raw, raw) == born.close
-  // second bar: N = 1, previous mean 10.0, raw = 20.0
-  let previous_databar = databar.DataBar(..listed_databar(9), close: 10.0)
-  let cur = databar.DataBar(..listed_databar(10), close: 20.0)
-  assert leaf.cma_recurrence(
-      cur,
-      option.Some(previous_databar.close),
-      9,
-      raw,
-      raw,
-    )
-    == 15.0
+  assert leaf.cma_value(20.0, option.None, 0) == 20.0
+  // second bar: N = 1, previous mean 10.0, raw = 20.0 -> (10*1+20)/2 = 15
+  assert leaf.cma_value(20.0, option.Some(10.0), 1) == 15.0
   Nil
 }
 

@@ -8198,7 +8198,29 @@ owner 2026-12-09 的任务之一是*"再进一步审核代码和代码中的文�
 
 #### 6.0 历史数据取用的效率核查（owner 2026-12-09 专门提问）
 
-owner 逐字：*"在计算kdj以及其他可能需要历史数据的指标时，具体实现需要充分利用新的dict
+> **本节的两半**：前半答 owner 的问题（glibe 已是 dict+递归，比 glib 优）；
+> 后半是 owner 的第二条指令的落地（纯函数模块不再碰 dict —— R93 §3.3）。
+
+**第二半：纯函数模块不再碰 dict（owner 2026-12-09 逐字：*"模块之外也不应该需要
+dict.size之类的东西，因为你所有的之外都是从timeframe里面call的，所以function参数设计好
+就可以直接传递需要的东西"*）—— 2026-12-09 已落码（Phase 20-05 部分）**：
+
+| 纯函数 | 签名（只收值） | 谁准备历史 |
+|---|---|---|
+| `sma.sma_value` | `(arriving, previous_mean, settled_count, leaving, window)` | `timeframe.calc_sma` |
+| `leaf.cma_value` | `(raw, previous_mean, held)` | `timeframe.leaves` |
+| `bollinger.sigma_value` | `(close, sigma_n, sigma_mean, sigma_m2, leaving_close, window_size)` | `timeframe.calc_bb` |
+| `kdj.kdj_value` | `(close, kdj_h, kdj_l, previous_k, previous_d, alpha)` | `timeframe.calc_kdj` |
+
+**同时删掉的**：`leaf.cma_recurrence`（**同义函数** —— 上一根改成参数后它只剩一行，
+两个函数干一件事是 R88 点名的病）；`sma.sma_series`（生产零调用，只被测试当基准，
+**退役计划在 20-05 剩余部分**）。`leaf.gleam` 现在**完全不 import `gleam/dict`**。
+
+**两处「不留死参数」的清理**（WAE 从 13 回到 9 基线）：
+① `kdj.kdj_value` 的 `high` / `low` —— 窗口极值已含 RSV 需要的信息，再传是死参数；
+② `leaf.cma_recurrence` 的 `cma_of_previous_bar` —— 改用 `previous_mean` 后不再需要。
+
+owner 逐字（前半，问题）：*"在计算kdj以及其他可能需要历史数据的指标时，具体实现需要充分利用新的dict
 设计，例如kdj需要取得某区间的最高值最低值，这时候，现在glibe的代码和glib的代码，是否最
 有效我没有去看，但是应该用recursive方式，用dict借助idx的范围，来每次取得一个值与当前
 最高值最低值比较，从而产生结果。若你看到的代码不是这样做的，而是用list去算max min，那就

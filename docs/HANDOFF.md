@@ -30,8 +30,10 @@
 5. 按要改的模块读源码，只读它和它的消费者。`glib/` 是冻结设计源（代码 + `.planning`），
    只读；`glib/docs/` 是禁用的 AI 散文。`try_plushie/` 是试验，README 明言交易/分析
    部分不可借鉴；只读官方 plushie 能力与踩坑，不整段抄业务结构。
-6. `docs/PENDING_DECISIONS.md` 决策区当前 **0 项**（2026-12-09 我登记过一项，
-   owner 当场作答，已撤销 —— 登记它本身是我的错）。**计划内工作不问 owner**；
+6. `docs/PENDING_DECISIONS.md` 决策区当前 **3 项**（2026-12-09 的 glib↔glibe 对比
+   产生：B `databar_processing` 的形状 · C closed 判定 · D provider 侧小周期合成的
+   归属 —— **三处两边都有 owner 依据，我不自己拍**；对比见
+   `docs/COMPARE-2026-12-09-glib-vs-glibe.md` §7）。**计划内工作不问 owner**；
    owner 2026-11-21 逐字：*「按计划所做的事情，就不用等我的同意了。如果遇到意外，
    遇到你不能决断的危险事件，需要问我。」* 只在意外/危险/改写远端历史时停。
 
@@ -59,7 +61,7 @@
 |---|---|
 | `docs/HANDOFF.md`（本文件） | 新会话唯一交接入口 |
 | `docs/RULINGS.md` / `docs/STATE.md` | owner 裁定全文 / 状态快照；只读相关条目，禁止整文件膨胀 |
-| `docs/PENDING_DECISIONS.md` | **唯一**决策队列；当前 0 项，裁决后整条删除 |
+| `docs/PENDING_DECISIONS.md` | **唯一**决策队列；当前 3 项，裁决后整条删除 |
 | `deprecated/2026-11-27-vu-cleanup/docs/AUDIT-2026-11-25.md` / `AUDIT-2026-11-26.md` | VU 期系统自评 / 大结构对比；历史只读，不能作为当前行动依据 |
 | `.planning/BRIEF.md` / `ROADMAP.md` / `phases/**/*PLAN.md` + `*SUMMARY.md` | 当前 GDLTDD 计划链（01/02/04/05-PLAN/09）；VU 期 phase 已归档到 `deprecated/2026-11-27-vu-cleanup/planning/phases/` |
 | `deprecated/2026-11-27-doc-review/docs/sourcebar_gate_placement_study.md`、`timeframe-layer-audit.md` | 领域专题论证历史稿；结论已入 `docs/RULINGS.md`，引用时带文件路径，不凭记忆转述、不作当前行动依据 |
@@ -75,7 +77,7 @@
 
 | 级别 | 判据 | 文档 |
 |---|---|---|
-| **① 活·权威** | 引用当前代码与当前裁决；改动后必须同步 | `RULINGS.md`（裁定全文，R93 是最新）/ `STATE.md`（状态快照）/ `HANDOFF.md`（本文件）/ `PENDING_DECISIONS.md`（队列，当前 0 项）/ `BEAM-RUNTIME-AND-RESOURCE-POLICY.md` / `RECORD-2026-12-08-seib-per-stock-process-and-glibe.md` |
+| **① 活·权威** | 引用当前代码与当前裁决；改动后必须同步 | `RULINGS.md`（裁定全文，R93 是最新）/ `STATE.md`（状态快照）/ `HANDOFF.md`（本文件）/ `PENDING_DECISIONS.md`（队列，当前 3 项）/ `BEAM-RUNTIME-AND-RESOURCE-POLICY.md` / `RECORD-2026-12-08-seib-per-stock-process-and-glibe.md` / `COMPARE-2026-12-09-glib-vs-glibe.md`（glib↔glibe 逐项对比） |
 | **② 活·规格** | 设计规格，代码可能尚未落地；引用前核代码 | `DESIGN-2026-12-07-top-down-app-structure.md`（顶层结构）/ `DESIGN-2026-12-08-indicator-step-layering.md`（指标分层）/ `DESIGN-2026-11-30-ib-sourcebar.md` |
 | **③ 活·取证** | 实测证据，结论已入 RULINGS，文档保留供查证 | `EVIDENCE-INDEX-2026-12-07.md`（原话归档，带级别标签）/ `RETEST-2026-12-08-record-update-on-clean-code.md`（真实代码重测）/ `ISSUE-2026-12-06-state-dict-feasibility.md` / `ISSUE-2026-12-06-perf-state-dict.md` / `ISSUE-2026-12-06-databar-indicator-dict.md`（DataBarPlus 被否的取证） |
 | **④ 历史·带日期的问题单** | 一次性问题单，结论已落地；只在追查具体决策时读 | `ISSUE-2026-11-*` 系列 / `ISSUE-2026-12-01-*` 系列 / `ISSUE-2026-12-03-sourcebar-idx-gate-placement.md` / `DICT-REFACTOR-ANALYSIS-2026-11-28.md` / `REVIEW-2026-11-30-datasource-module-review.md` |

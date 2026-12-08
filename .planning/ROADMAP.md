@@ -151,6 +151,12 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   `timeframe.sourcebar_to_databar` converts it; the conversion is a step inside
   `databar_processing` (R93 §2.1). RED pins: gate returns a variant · conversion happens in
   `timeframe` · conversion precedes `working_databar`.
+  **⚠ 2026-12-09 挂起一处**：R93 §2.1 的"管道内一步"这个调用位置，撞上 **待决定 B**
+  （glib 是 `databar_processing(tf, databar, publish)`，有 owner 2026-09-22 逐字背书；
+  glibe 是 `databar_processing(tf)`，有 R40/R41）。**两处都有 owner 依据，不自己拍。**
+  ⇒ **可先做不依赖该选择的部分**（gate 返回 SourceBar 变体 + `sourcebar_to_databar`
+  的存在与归属 + growing 配对），待 B 定了再定"这一步在管道内还是管道外"。
+  另：R71 的"转换函数住在 timeframe"仍未落实（`to_databar` 现在在 `api/sourcebar.gleam`）。
 - [ ] 20-02: **R93 §3** — `Timeframe.archived_databar`: `working_databar_archived` assigns the
   just-archived bar to it, so the next bar reads `idx` and the previous bar's computed values
   (SMA series, bb lines, KDJ state) without re-querying `databar_dict`. Readers: the SMA /

@@ -51,6 +51,15 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   **剩余**：退役 `sma.sma_stream`/`sma.sma_series`（生产零调用）。
   **两次读反 owner 原话的错误**（growing_target_sourcebar 是错误设计 / 假「张力」登记成
   待裁决）——教训：拿 owner 一句话当论据前，先确认它指什么，并读完同段里自己的结论。
+- **2026-12-09 收尾（glib↔glibe 对比，owner 指令）**：`docs/COMPARE-2026-12-09-glib-vs-glibe.md`
+  （8 节逐项，行号可核）。**待决定 3 项**（`docs/PENDING_DECISIONS.md` 决策区）：
+  **B** `databar_processing` 形状（glib 接 `databar` 参数有 owner 2026-09-22 逐字 vs
+  glibe 管道内转换 R40/R41）· **C** closed 判定（provider 的 `closed` vs 时钟）·
+  **D** provider 侧小周期合成的归属。**两处不需要 owner**：Signal 目标态 = **四态**
+  （owner 逐字 L5579；**glib 是六态**，多 Call/Put，owner 逐字里没有 → 按 owner 走）·
+  `Broker` 变体（R86）。
+  **重构后必看 WAE 计数**：收尾时发现自己的改动引入 4 条新警告（13 vs 基线 9）——
+  `kdj.kdj_value` 的 high/low 是死参数、`leaf.cma_recurrence` 成同义函数已删。
 - Phase 09 VU cleanup DONE (2026-11-27): GUI layer zero value, deleted; 23 modules, pure domain model. Phase 07 draft stash deleted — never a design source.
 - Phase 10 list→dict DONE (2026-12-05): `908b668` S1 databar_dict · `19fa159` S1-rev+S3 six dicts · `8c6085c` S2 sourcebar_list · `a54501e` remove reverse · `f9c0ff0` S4 ETF export · `f7bcfa3` naming(S4) · `33a3229` R91 docs · `8e5e66c` R92 docs. 137 passed, six gates 0, WAE 8 = IB SKELETON only.
 - Long conversation `docs/conversation_wechat.md` (8822 lines) extracted to `docs/CONVERSATION-WECHAT-EXTRACT-2026-12-06.md`: owner 原话 + 对方理解后参考层. Key rulings R90/R91/R92 came from it.

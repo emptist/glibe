@@ -16,7 +16,6 @@
 //// RED today: `sma.sma_stream` / `kdj.kdj_stream` / `bollinger.sigma_stream`
 //// / `leaf.cma_recurrence` all take a `Dict` and look inside it.
 
-import fixture
 import gleam/dict
 import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp
@@ -101,16 +100,8 @@ pub fn sigma_takes_values_not_a_dict_test() {
 /// The window extremes are prepared on the timeframe side (that is where the
 /// dict lives); the oscillator itself is arithmetic.
 pub fn kdj_takes_values_not_a_dict_test() {
-  let _kdj: fn(
-    Float,
-    Float,
-    Float,
-    Float,
-    Float,
-    Option(Float),
-    Option(Float),
-    Float,
-  ) -> #(Float, Float, Float) = kdj.kdj_value
+  let _kdj: fn(Float, Float, Float, Option(Float), Option(Float), Float) ->
+    #(Float, Float, Float) = kdj.kdj_value
   Nil
 }
 
