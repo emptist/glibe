@@ -66,6 +66,32 @@
 | `DEVELOPER_GUIDE.md` / `README.md` | 导航与旧总览，不是规格；冲突时以代码 + RULINGS 为准 |
 | `docs/gleam-thinking-core-to-memory.md` / `.workbuddy/memory/YYYY-MM-DD.md` / `.workbuddy/memory/MEMORY.md` | 核心卡镜像（本轮 `cmp` exit 0）/ 日志（append-only）/ 项目索引 |
 
+### 0.1.1 `docs/` 目录的活文档分级（2026-12-09 实测整理）
+
+> **为什么有这一节**：owner 2026-12-09 批评前一轮*"每次都新建一个文档，内容重叠，
+> 版本错乱…不去维护现有文档"*。本表是**一次性的分类裁定**，此后**维护既有文档优先于
+> 新建**；新文档必须在本表登记，否则视为未完成。
+
+| 级别 | 判据 | 文档 |
+|---|---|---|
+| **① 活·权威** | 引用当前代码与当前裁决；改动后必须同步 | `RULINGS.md`（裁定全文，R93 是最新）/ `STATE.md`（状态快照）/ `HANDOFF.md`（本文件）/ `PENDING_DECISIONS.md`（队列，当前 0 项）/ `BEAM-RUNTIME-AND-RESOURCE-POLICY.md` / `RECORD-2026-12-08-seib-per-stock-process-and-glibe.md` |
+| **② 活·规格** | 设计规格，代码可能尚未落地；引用前核代码 | `DESIGN-2026-12-07-top-down-app-structure.md`（顶层结构）/ `DESIGN-2026-12-08-indicator-step-layering.md`（指标分层）/ `DESIGN-2026-11-30-ib-sourcebar.md` |
+| **③ 活·取证** | 实测证据，结论已入 RULINGS，文档保留供查证 | `EVIDENCE-INDEX-2026-12-07.md`（原话归档，带级别标签）/ `RETEST-2026-12-08-record-update-on-clean-code.md`（真实代码重测）/ `ISSUE-2026-12-06-state-dict-feasibility.md` / `ISSUE-2026-12-06-perf-state-dict.md` / `ISSUE-2026-12-06-databar-indicator-dict.md`（DataBarPlus 被否的取证） |
+| **④ 历史·带日期的问题单** | 一次性问题单，结论已落地；只在追查具体决策时读 | `ISSUE-2026-11-*` 系列 / `ISSUE-2026-12-01-*` 系列 / `ISSUE-2026-12-03-sourcebar-idx-gate-placement.md` / `DICT-REFACTOR-ANALYSIS-2026-11-28.md` / `REVIEW-2026-11-30-datasource-module-review.md` |
+| **⑤ 已作废** | **顶部已标作废，不得作为任何判断的输入** | `ISSUE-2026-12-08-record-update-beam-optimization.md`（旧口径全部作废）/ `DECISION-2026-12-08-record-update-strategy.md`（**2026-12-09 全文作废**：前提"问题存在"已被实测推翻）/ `AUDIT-2026-12-07-evolution-structure-plan.md`（**部分断言过时**，顶部有 2026-12-09 实测更正表） |
+| **⑥ 对话原始材料** | 只作原话来源，**不直接引用** | `conversation_wechat.md`（8822 行，抽取版 `CONVERSATION-WECHAT-EXTRACT-2026-12-06.md`） |
+
+**三条维护规则（此后据此工作）**：
+
+1. **先找既有文档再写**。新结论若属于某活文档的主题 → **改那一篇**，不新建。
+   本轮即如此：`R93` 进 `RULINGS.md`、Phase 20 进 `ROADMAP.md`、
+   过时标注就地加在 `AUDIT` / `DESIGN` / `DECISION` 顶部，**没有新建第四份文档**。
+2. **文档会过期，断言必须带「实测于」时点**。`AUDIT` 是活教材：它写于 12-07，
+   12-09 实测发现 4 处计数过时、1 处方向性误判（说顶层结构"没做出来"，实际骨架已在）。
+   **引用审计类文档前，先核当前代码。**
+3. **作废不删**。作废文档保留并在其**顶部**写明作废原因与替代物——删掉就断了取证链；
+   让它继续"看起来有效"才是版本错乱的根源。
+
 ### 0.2 废弃 stash 与 VU 层（已删除，不得采用）
 
 Phase 07 的废弃草稿曾隔离在 stash `f2340cf0af55cf7f1a9dba69de77816f1c4b8746`
@@ -87,11 +113,20 @@ glibe 只剩纯领域 model，无任何 view/update/app 代码。
 export PATH="/opt/homebrew/bin:$PATH"
 gleam format --check src test          # exit 0
 gleam check                            # exit 0
-gleam test                             # 109 passed, no failures
+gleam test                             # 155 passed, no failures（2026-12-09 实测）
 gleam docs build                       # exit 0
 gleam export package-interface --out /tmp/glibe-interface.json   # exit 0
-gleam build --warnings-as-errors       # exit 0（0 Todo + 0 unused）
+gleam build --warnings-as-errors       # exit 1 —— **9 warnings**（2026-12-09 实测）
 ```
+
+> **⚠ 2026-12-09 基线更正** —— 上面这行「WAE exit 0」是 **2026-11-26 的旧基线**，
+> 早已不成立。当前实测：**9 条警告**，分布：
+> - **8 条**在 `ib/sourcebar.gleam:804-875`（IB skeleton：5 条未用函数参数 + 3 条 `todo`）
+>   —— owner 2026-11-30 认可的骨架，Phase 19 逐条分类处理；
+> - **1 条**在 `desk.gleam:82` —— `broker_at` 的 miss birth `todo`
+>   （provider 身份归属 feed 边界，16-04 记录 → Phase 20-04）。
+>
+> **不得抬基线**（glib `59-01`：抬基线让它变绿 = 禁止），逐条消灭或由 owner 明示保留。
 
 持续集成（CI，`.github/workflows/test.yml`）跑的是 warnings-as-errors（WAE）→ gleam test →
 gleam format --check；本地六门禁是 R48 固定关。
@@ -102,6 +137,12 @@ gleam format --check；本地六门禁是 R48 固定关。
 - glibe 现在是 **23 个纯领域 `.gleam` 模块**：`desk / broker / instrument / timeframe /
   leaf / branch / databar / sourcebar / config / binance/rest / desk_ingest` 等。
   没有 app/view/update/renderer/feed 模块，没有 `src/glibe.gleam` 入口。
+- **四层顶层骨架已存在**（2026-12-09 实测确认）：`Desk(brokers: Dict(BrokerId, Broker))`
+  → `Broker` = `BinanceBroker | IBBroker` 变体（各 provider 自己的 Account）
+  → `Instrument(timeframes: Dict(Interval, Timeframe))` → `Timeframe`。
+  **但 owner 2026-12-09 判定「顶层结构没做出来」指的是更上面一层**：
+  **Desk 之下分「分析部门 / 交易部门」、交易同时支持自动 + 手动 —— 这一层从未落地**
+  （`src/glibe/trading/` 只有 `signal.gleam`）。见 `docs/RULINGS.md` R93 与 ROADMAP Phase 20。
 - 数据链（领域层）：`binance/rest.gleam` 从 `data-api.binance.vision` fetch/decode 真实
   kline → `SourceBar`（R28）→ `desk_ingest.feed` 按三个 identity key 路由 →
   `sourcebar_gate` → `databar_processing` → `working_databar_archived` → 一根 `DataBar`

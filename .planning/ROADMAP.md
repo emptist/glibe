@@ -84,7 +84,12 @@ Plans:
 | 7. Native stream | superseded | Discarded 2026-11-27 | D1 (closed-bar filter) kept in domain; VU mechanism plans archived |
 | 8. GUI rewrite | 0/4 | Discarded 2026-11-27 | GUI layer deleted, zero移植; plans archived; ruling kept in `docs/ISSUE-2026-11-26-gui-rewrite.md` |
 | 9. Clean-up VU | 2/2 | Done 2026-11-27 | pure domain model retained; 28 VU tests/modules/docs removed; 23 domain modules; 109 passed |
-| 15. State dict for indicators (R92) | 1/3 | In progress | 15-01 done 2026-12-06: IndicatorKey + fixed tuple container, +7 tests (144 passed); KDJ / Bollinger+SMA migration pending |
+| 15. State dict for indicators (R92) | 1/3 | In progress | 15-01 done 2026-12-06: IndicatorKey + fixed tuple container, +7 tests (144 passed); 15-02/15-03 PLAN ready 2026-12-07 |
+| 16. Top-down app structure | 3/4 | In progress 2026-12-07 | 16-01/16-02/16-04 done: 3-probe experiment, provider Account types, Broker variants; 16-03 auto+manual pending. 147 passed; WAE +1 = broker_at birth todo |
+| 17. Assignment fixes | **1/3** | In progress | 17-01 **DONE 2026-12-08** (`6fd9f49`): `databar_processing` no longer takes the settings bag — it derives this interval's numbers from the closed `SourceBar` variant at the head of `sourcebar_list`; each step receives only the value its own body reads. 155 passed. 17-02 / 17-03 pending |
+| 18. Signal / strategy | 0/2 | Planned 2026-12-07 | 18-01 four states / 18-02 function module; owner settled, no decisions pending |
+| 19. Closeout | 0/1 | Planned 2026-12-07 | WAE **9** item-by-item (8 IB skeleton + 1 `broker_at` birth todo) + six gates + mutation-proven guards |
+| 20. Top-down structure repair | 0/4 | Planned 2026-12-09 | R93 §2 gate+convert · R93 §3 archived_databar · 部门层（分析/交易，自动+手动）· Desk→下路由 + broker_at birth |
 
 ### Phase 15: State dict for indicators (R92)
 **Goal**: indicator process state moves from wide `DataBar` fields into one
@@ -94,8 +99,74 @@ Plans:
 **Plans**: 3.
 - [x] 15-01 (DONE 2026-12-06, `15-01-SUMMARY.md`): `IndicatorKey` + `IndicatorState`
   tuple + `StateDict` container in `indicator_state.gleam`; zero behaviour change.
-- [ ] 15-02: migrate KDJ cached extrema into the dict (values looked back from
+- [ ] 15-02 (**PLAN ready 2026-12-07**): migrate KDJ cached extrema into the dict (values looked back from
   `databar_dict`, UC-64 amortisation unchanged); stream-end one-time assembly.
-- [ ] 15-03: migrate Bollinger Welford / SMA five series by measured speed.
+- [ ] 15-03 (**PLAN ready 2026-12-07**): migrate Bollinger Welford / SMA five series by measured speed.
 
-Phases 01–02 + 04–05(domain) + 09 remain. R74–R83 recorded in `docs/RULINGS.md` / `docs/STATE.md`; the VU-era review record is archived in `deprecated/2026-11-27-vu-cleanup/docs/`. Working rules: `.planning/GDLTDD.md` (doc → types → skeleton → RED → GREEN → six gates → SUMMARY).
+### Phase 16: Top-down app structure (owner 2026-12-07, task part 1)
+**Goal**: top-to-bottom app structure + type deployment. One `Desk`; analysis / trading
+departments; trading supports auto + manual. Design spec `docs/DESIGN-2026-12-07-top-down-app-structure.md`.
+**Depends on**: Phase 15 (uses `indicator_state` container). **Plans**: 4.
+- [x] 16-01 (DONE 2026-12-07): S12 experiment — THREE skeletons (A union / B separate / C hybrid)
+  in `/tmp/glibe-shape-probe/`, compiler-measured FINDINGS. Recommended C (variant Broker +
+  per-provider Account), the only shape satisfying both L5077 single Dict and R85. Zero `src/` change.
+- [x] 16-02 (DONE 2026-12-07, `b3697a6`/`7c62547`): provider-specific Account types in own folders
+  (`binance/account.gleam`, `ib/account.gleam`), shape tests, 145→147 passed.
+- [ ] 16-03: trading department auto + manual path skeletons (spec + shape tests; no invented
+  Account/Order/Fill fields).
+- [x] 16-04 (DONE 2026-12-07, `e989639`/`594dabb`): Broker → `BinanceBroker | IBBroker` variants,
+  per-provider account read/write; `broker_at` miss birth left as `todo` (provider source belongs to
+  Phase 17 feed — no fabricated default). 147 passed; WAE +1 = that todo.
+
+### Phase 17: Assignment fixes (four owner annotations 2026-12-07)
+**Goal**: G1–G3 — the same "ownership / parameter" defect class, fixed together (补课铁律).
+**Depends on**: Phase 16. **Plans**: 3.
+- [x] 17-01 (DONE 2026-12-08, `6fd9f49`): removed the 12-field `IntervalSettings` bag from
+  `databar_processing` (new annotation overrides R91; `config.gleam` kept per R46). The pipe
+  derives this interval's numbers from the closed `SourceBar` variant at the head of
+  `sourcebar_list` and hands each step only what its own body reads. 155 passed; six gates 0.
+- [ ] 17-02: `sourcebar_gate` — **superseded in shape by R93 (2026-12-09)**: the gate returns
+  the **SourceBar variant**, and a NEW `timeframe.sourcebar_to_databar` does the conversion
+  before the bar becomes `working_databar`; the call site is a step inside `databar_processing`
+  (R93 §2.1). R71 (stay in `timeframe`, do not delete) still holds.
+- [ ] 17-03: split `desk_ingest.feed` by R50/R80 ownership (decide from ownership, not "looks messy").
+
+### Phase 18: Signal / strategy (owner settled, not pending decisions)
+**Goal**: Signal four states `Buy/Hold/Sell/Watch` (L5579); strategy as function module, non-container
+(L5579/5966/6375/7182/7536). **Depends on**: Phase 17. **Plans**: 2.
+- [ ] 18-01: Signal three → four states; no Action type; wire spelling codec-only (R21).
+- [ ] 18-02: strategy function module skeleton + wiring into `databar_processing`.
+
+### Phase 19: Closeout
+**Goal**: WAE 9 warnings resolved item-by-item (no baseline-raising), six gates green, docs synced,
+guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
+- [ ] 19-01: classify all 9 warnings; mutation-test a guard; sync ROADMAP/docs.
+
+### Phase 20: Top-down structure repair (owner 2026-12-09; R93 + audit findings)
+**Goal**: the top-down structure owner says was never really built — **Desk 之下分分析 / 交易
+两个部门，交易同时支持自动 + 手动** — plus the three `timeframe` improvements of R93.
+**Depends on**: Phase 16 (four-level skeleton exists), Phase 17 (17-02 is R93 §2).
+**Plans**: to be written with the create-plans skill (P stage) before any code.
+- [ ] 20-01: **R93 §2** — `sourcebar_gate` returns the SourceBar variant; NEW
+  `timeframe.sourcebar_to_databar` converts it; the conversion is a step inside
+  `databar_processing` (R93 §2.1). RED pins: gate returns a variant · conversion happens in
+  `timeframe` · conversion precedes `working_databar`.
+- [ ] 20-02: **R93 §3** — `Timeframe.archived_databar`: `working_databar_archived` assigns the
+  just-archived bar to it, so the next bar reads `idx` and the previous bar's computed values
+  (SME series, bb lines, KDJ state) without re-querying `databar_dict`. Readers: the SMA /
+  Bollinger / KDJ / leaf steps and `strategy`. MUST NOT replace `databar_dict` (R93 §1).
+- [ ] 20-03: **部门层** — Desk 之下建分析部门与交易部门（自动 + 手动两条路径），
+  按 R50/R80 定归属；Order / Fill 类型无 owner 逐字依据，**先查
+  `docs/QUESTIONS-2026-12-08-trading-path.md` 的记录，不编造字段**。
+- [ ] 20-04: **路由** — 把 bar 从上往下送的真实路径（今日只有 `desk_ingest.feed` 一条，
+  且被 owner 批注 *"this whole thing is a mess…why should this function be a separate module?"*）；
+  解决 `desk.broker_at` 的 miss birth `todo`（provider 身份归属 feed 边界，16-04）。
+
+## PDCA handoff (2026-12-07; updated 2026-12-09)
+Owner instruction: investigation done → task structure finalised → planning skill → **P stage ends here**;
+DCA runs via GDLTDD, self-paced, continuous until complete. Evidence: `docs/EVIDENCE-INDEX-2026-12-07.md`;
+audit: `docs/AUDIT-2026-12-07-evolution-structure-plan.md` — **该审计的断言已于 2026-12-09 被实测更正，
+见其顶部更正表；引用前必须核当前代码**。Owner's four `src/` annotations are **input**, not
+my work (they are now committed in-tree, still unhandled).
+
+Phases 01–02 + 04–05(domain) + 09 done. R74–R93 recorded in `docs/RULINGS.md` / `docs/STATE.md`; the VU-era review record is archived in `deprecated/2026-11-27-vu-cleanup/docs/`. Working rules: `.planning/GDLTDD.md` (doc → types → skeleton → RED → GREEN → six gates → SUMMARY).

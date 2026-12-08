@@ -1,6 +1,43 @@
 # 决策文档 — record update 成本如何处理（2026-12-08）
 
-## 问题（已实测确认，证据见 ISSUE-2026-12-08-record-update-beam-optimization.md）
+> ## ⚠ 2026-12-09 全文作废 —— 本文的问题已不存在，推荐方案已被实测推翻
+>
+> **owner 2026-12-08 的裁决（逐字，五级阶梯）**：先完全按 Gleam 方法老老实实写；
+> 若老实写后问题自动消失，则"优化"本就是自造问题；仍慢才查 hex.pm → BEAM/@external →
+> dict 组装 → 换语言。**本文是在"问题确实存在"这个错误前提上做的方案空间分析。**
+>
+> **实测结论（`docs/RETEST-2026-12-08-record-update-on-clean-code.md`）**：在**真实生产
+> 代码**（真实 33 字段 `DataBar` + 真实 `timeframe.indicator` 管道）上，单次 update
+> **~34 ns**（净 ~25 ns），8 次跨函数 update ~170 ns，一次合并 ~30 ns，
+> **端到端 1.31 μs/bar**（单核 ~76 万 bar/s）。update 只占 ~13%。
+> → **第 2 级判定成立：优化是伪问题。**
+>
+> **具体作废点**：
+> - 本文 §"问题"段引用的 **91–107 ms / 200k bar、9–11× 差** 来自
+>   `ISSUE-2026-12-08-record-update-beam-optimization.md`，该文件**已整体作废**
+>   （26 字段模拟 Bar + 黑箱 `compute_bar` 形态 + inline 对照，不是生产代码）。
+> - 本文的**分析对象 `compute_bar` 已经不存在**——2026-12-08 提交 `3f6db81` 删除了它，
+>   `indicator` 改为真正的内层管道（`calc_sma_* | calc_bb | calc_kdj`）。
+>   本文 §"依赖结构"表里 `compute_bar` / `sma_series` 的行号（`indicator.gleam:75-100`、
+>   `sma.gleam:135-185`）**均已失效**。
+> - 推荐的**方案 A（局部值收口 + 一次构造）已不需要**：管道每步本就"读裸值 → 调纯函数 →
+>   timeframe 侧 update"，且实测证明这不是瓶颈（见上）。**不得**据此重做一次收口重构。
+> - 方案 C（`@external` 调 Erlang `update_record`）、方案 D（等编译器）、方案 E（拆 DataBar）
+>   **一律冻结在第 3–6 级**，不进入。
+> - §"官方有没有"一节的**事实部分仍有效**（Gleam v1.7 无 record update 的 BEAM 原生优化；
+>   `update_record` 不适用），但**其推论已作废**——因为不需要优化了。
+>
+> **保留什么**：本文是"当时如何在错误前提下做决策"的档案（owner 明确要求保留取证过程）。
+> **不得再作为任何设计判断的输入**。当前活的结论只有一条：
+> **五级阶梯第 1 级已满足（代码已是老实的 Gleam 管道），第 2 级判定成立 → 优化是伪问题。**
+>
+> 下一步不是执行本文任何方案，而是**保持现状**。
+
+---
+
+## （以下为 2026-12-08 原文，已作废，仅作历史档案）
+
+## 问题（已实测确认，证据见 ISSUE-2026-12-08-record-update-beam-optimization.md）—— ⚠ 该证据已作废
 
 `compute_bar` 每根 bar 做 **8 次** `DataBar(..bar, f: v)`（`indicator.gleam:75-100`）。
 Gleam 每次都构造完整 26 字段 tuple（官方源码 `build_record`），OTP 的 `update_record`

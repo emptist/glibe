@@ -7798,3 +7798,126 @@ you are using string for indicatornames or use indicatorkey to replace the buggy
 **教训（本轮连续三次推错）**：我在没有逐行读 `kdj.gleam` 的情况下，先设 `Dict(Int, tuple)`、
 再设「命名字段 + 无 IndicatorKey」、再设「7 槽 padding tuple」。owner 每次都指出我在**猜容器形状**。
 以后：先读该指标的全部读写点，再写 state 形状；不得凭名称推断。
+
+---
+
+## R93 — timeframe 三项改进：databar_dict / sourcebar_gate 返回 SourceBar / archived_databar（2026-12-09 owner 逐字）
+
+> **owner 逐字（2026-12-09）**：*"在glibe中我针对前期探索获得的实际资料，决定将 databar_list 改为
+> databar_dict, 以便彻底提升历史资料检索效率。"*
+>
+> *"sourcebar_gate return SourceBar variant instead of DataBar, in timeframe, add new function
+> sourcebar_to_databar, to convert sourcebar to databar before it is set in timeframe as the new
+> working_databar. so you can call it inside databar_processing, or in the arguments of
+> databar_processing, you just follow gleam best practice do decide."*
+>
+> *"另一个细节上的改动是，working_databar_archived, 将asign 一个 archived_databar to hold the
+> past working_databar,新bar到来时就方便获得idx，也能方便某些技术指标计算以及策略分析。"*
+
+### 1. `databar_list` → `databar_dict`（已落地，本轮核实）
+
+- **裁定**：历史资料以 `databar_dict: Dict(Int, DataBar)` 承载，key = `DataBar.idx`，
+  目的为**彻底提升历史资料检索效率**（O(1) 直取，取代 list 的线性查找）。
+- **实然**（2026-12-09 实测 `src/glibe/timeframe.gleam:161-163`）：已落地，Phase 10 S1
+  提交 `908b668` 起生效。本轮只核实，不改码。
+- **不得回退**：任何"回到 list 更简单"的说法一律否决——检索效率是此改动的**明确目的**。
+
+### 2. `sourcebar_gate` 返回 SourceBar 变体 + 新增 `sourcebar_to_databar`
+
+- **裁定**：`sourcebar_gate` 的职责是**返回 SourceBar 变体**（不再是 DataBar、不再承担
+  转换）；转换由 **`timeframe` 内的新函数 `sourcebar_to_databar`** 承担，把 SourceBar
+  转成 DataBar，然后才被设为 `working_databar`。
+- **调用位置的裁量权在 AI**：owner 明说 *"so you can call it inside databar_processing, or in
+  the arguments of databar_processing, you just follow gleam best practice do decide"*。
+  按 Gleam 最佳实践的判定见 §2.1。
+- **与 R71 不冲突**：R71 裁定转换函数**住在 `timeframe`**（*"转化函数放在 timeframe定义呀"*
+  ）、`sourcebar_gate` 留在 `timeframe`、不可删。R93 在同一模块内**新增一个函数**，
+  把「校验 / 记录」与「转换」两件事分成两个各自可测的步骤——**R71 的归属不变**。
+
+#### 2.1 调用位置的裁定（Gleam 最佳实践，非 owner 逐字）
+
+按 R40 / R41 的管道形状（每步 subject 在前、返回同一 subject）：
+
+- **`databar_processing` 的参数**（`databar_processing(timeframe, databar)`）——**不选**。
+  R41 明定管道每步只吃 `Timeframe`；把 DataBar 当第二个参数传入，等于让管道外的一个裸值
+  绕过 `working_databar` 字段，而 R39 定的是「所有运算处理决策都在 working_databar 中完成」。
+- **`databar_processing` 管道内的一步**——**选它**。转换结果写进 `working_databar` 字段，
+  后续每一步照旧只吃 `Timeframe`；管道仍是**一条直线**，且转换在 Timeframe 模块内、
+  与 R71 同住一个文件。
+
+**裁定形态**：`sourcebar_to_databar` 作为 `databar_processing` 管道内的一步（与
+`working_databar_born` 合流或替换，由 DCA 阶段按 GDLTDD 决定哪个更干净），
+签名 `fn(Timeframe) -> Timeframe`，内部读 `sourcebar_list` 头部的合格 SourceBar、
+用 `Timeframe.next_idx` 编号、转换后写进 `working_databar` 字段。
+
+**未定的细节（DCA 阶段按实测决定，此处不预设）**：`sourcebar_gate` 返回的是
+`Result(SourceBar, SourceBarRejection)` 还是 `Result(Timeframe, ...)` + 独立的
+`sourcebar_list` 读取路径——**两种都能满足 owner 的原话**（owner 只要求「gate 返回
+SourceBar 变体」「转换发生在 timeframe 内」「转换在成为 working_databar 之前」）。
+按 GDLTDD：先写 RED 钉住这三句语义，再选形状。
+
+### 3. `working_databar_archived` 新增 `archived_databar` 字段
+
+- **裁定**：`working_databar_archived` 在归档时，把**过去的 working_databar**（即刚被
+  归档的那一根）**赋给一个 `archived_databar`** 持有。
+- **owner 给出的两个用途**（逐字）：
+  1. *"新bar到来时就方便获得idx"* —— 新 bar 到来时不必再去 `databar_dict` 里反查
+     `idx - 1`，直接拿 `archived_databar.idx`。
+  2. *"也能方便某些技术指标计算以及策略分析"* —— 上一根 bar 的完整值（SMA 已算好的
+     五个均值、bb 七线、KDJ 中间量）就在手边，不必再查表。
+- **实然缺口（2026-12-09 实测）**：`Timeframe` **没有** `archived_databar` 字段；
+  `working_databar_archived`（`timeframe.gleam:768-790`）只做两件事——`working_databar`
+  清回 `None`、`next_idx := idx + 1`、并把该 bar 插入 `databar_dict`。当前所有"上一根
+  bar"都靠 `dict.get(databar_dict, working_databar.idx - 1)` 现查（实测 6 处：
+  `sma.gleam:145`、`bollinger.gleam:50`、`kdj.gleam:53,92`、`leaf.gleam:145`、
+  `timeframe.gleam:423,493`）。
+- **与 R92 的关系**：R92 是**指标内部的过程状态**（每指标一个 dict）；本条是**上一根
+  已归档 bar 的整根值**，两者不是同一件事，不得混谈。
+- **与 `next_idx` 的关系**：`next_idx` 是**下一根**的编号（由归档那根的 `idx + 1` 派生）；
+  `archived_databar` 是**上一根**的整根值。两者并存，各有读者，不得合并成一个字段。
+- **落地要求（DCA）**：新增字段必须按 R32「按所有权加字段」处理——`archived_databar`
+  归 `Timeframe` 所有（它是 Timeframe 记录的历史事实），由 `working_databar_archived`
+  写、由需要上一根 bar 的步骤读。**不得**用它替代 `databar_dict` 里的条目
+  （`databar_dict` 仍是完整历史的唯一载体，R93 §1）。
+
+### 4. 附带确认（owner 2026-12-09）
+
+- **glib 放弃原因**（再次确认，与 `docs/AUDIT-2026-12-07` §1.3 一致）：*"放弃原因是我们要彻底
+  摒弃JS target，从而发挥BEAM虚拟机的强大作用。这是glibe的来由。已经说过多次，readme也应该
+  写了，不重复。"* → 冻结 = 无后续开发；JS target 会引诱 AI coder 做错事；glibe 是纯
+  erlang target（R31 / `ab7cff6` 已被 owner 定性）。
+- **glib 的可继承范围**：*"glib基础部分，也就是数据分析计算，乃至绘图，都做了，放多地方也是
+  正确的，记录了大量我的指导意见。"* → glib 的**设计指导**继续有效（且它的重复记录是**正确
+  的**，不是冗余）；被摒弃的只是 **JS target 这条技术路线**。**不得**把「glib 冻结」读成
+  「glib 的指导也作废」，也**不得**把 glib 的分析/绘图成果当垃圾。
+
+**教训（本轮）**：AUDIT 文档（`docs/AUDIT-2026-12-07-evolution-structure-plan.md`）在
+12-09 实测中被证伪多处——它断言 `databar_processing` 仍接 12 字段 `IntervalSettings`（实际
+17-01 已改为无参数）、WAE 8 条（实际 9 条）、测试 145 passed（实际 155）、并称顶层
+Desk▸Broker▸Instrument▸Timeframe 结构「没做出来」（实际骨架已在 `desk/broker/instrument/
+timeframe.gleam`）。**审计文档会过期，必须在引用处核当前代码**；断言要带「实测于」时点。
+
+### 5. owner 遗留批注的实测状态（2026-12-09 逐条核当前代码）
+
+owner 在 `src/` 里留了五条 `<human: …>` 批注。**2026-12-09 实测，哪些还在、哪些已被解决**：
+
+| 批注 | 位置 | 状态（2026-12-09 实测） |
+|---|---|---|
+| *"this whole thing is a mess, why should you insert so many different things into one function, and why should this function be a separate module?"* | `desk_ingest.gleam:1` | **仍在**。`feed` 42 行，一次做：3 次身份下钻（`broker_at`/`instrument_at`/`timeframe_at`）+ gate + birth + `databar_processing` + 3 次写回 + 按 idx 回读。**Phase 20-04** |
+| *"this function isnot fixed yet"* | `timeframe.gleam:231` | **仍在**，且**已被 R93 §2 覆盖**（gate 返回 SourceBar 变体 + 新增 `sourcebar_to_databar`）→ Phase 20-01 |
+| *"this function should not accept this IntervalSettings argument"* | `timeframe.gleam:288` | **已解决**（17-01，`6fd9f49`）：签名已是 `fn(Timeframe) -> Timeframe` |
+| *"this timeframe has sourcebar_list so it knows what the interval is…why send this big thing to each one?"* | `timeframe.gleam:296` | **已解决**（17-01）：管道内由 `config.settings_for` 从 closed `SourceBar` 派生，每步只收它读的值 |
+| *"我在你的 instrument.gleam 发现引用数据源的数据源内部 sourcebar 类型，说明你没有按照设计做…需要单独报告 issue，并且先简单评估一下，到底有多少地方出现这样的错误"* | `instrument.gleam:1` | **已解决**：`instrument.gleam` 的 imports 现在只有 `dict` / `option` / `api.interval` / `timeframe` —— **不引用任何 provider 类型**。转换全部在 provider 自己的模块（`binance/kline.gleam`、`ib/sourcebar.gleam` 的 `to_sourcebar`）。见 `docs/ISSUE-2026-11-30-sourcebar-conversion-audit.md` |
+
+**结论**：**五条批注中三条已解决（17-01 + IB 转换纠正），两条仍在**（G1 `desk_ingest`
+混杂、G2 gate 未固定）。**不得**再把「四条批注全部未处理」当作事实——那是 hy4 时期的
+状态，写在 `docs/AUDIT-2026-12-07` 里没更新。**剩余工作 = Phase 20-01（=17-02/R93 §2）
+与 20-04（=17-03/G1）。**
+
+**顺带修正的一类缺陷（补课铁律：扫全类）**：`src/glibe/databar.gleam` 里多个字段的
+`WRITER` / `READER` 声明**写的是旧函数名**（`timeframe.indicator`，而实际写者是
+`calc_sma_*` / `calc_bb` / `calc_kdj`），且**引用了已删除的 VU 层模块**
+`mutate.to_chart_bar`（4 处）。R47 要求声明**具体** readers/writers；错的声明比没有更糟
+——它让人以为写者仍是那个已被拆掉的 `indicator` 黑箱。**已就地修正为真实写者。**
+**同批扫描结论**：全仓无被注释掉的代码；`todo` 共 4 处（`desk.gleam:82` +
+`ib/sourcebar.gleam` 3 处），每处都有明确归属，无隐藏的半成品。
