@@ -39,7 +39,7 @@ import gleam/int
 import gleam/list
 import glibe/bollinger
 import glibe/config.{
-  type IntervalSettings, SmaHuge, SmaLarge, SmaMedium, SmaSmall, SmaTiny,
+  type IndicatorNumbers, SmaHuge, SmaLarge, SmaMedium, SmaSmall, SmaTiny,
 }
 import glibe/databar.{type DataBar}
 import glibe/kdj
@@ -68,7 +68,7 @@ import glibe/sma
 pub fn compute_bar(
   databar: DataBar,
   databar_dict: Dict(Int, DataBar),
-  settings: IntervalSettings,
+  settings: IndicatorNumbers,
 ) -> DataBar {
   // 1. All five SMA series — each an O(1) add-arriving / subtract-leaving
   //    recurrence carried on its own field (glib indicator.gleam:40-44).

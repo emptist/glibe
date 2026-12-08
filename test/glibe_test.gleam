@@ -39,7 +39,7 @@ import glibe/binance/account as baccount
 import glibe/binance/kline.{type BinanceKline}
 import glibe/branch
 import glibe/broker.{type Broker}
-import glibe/config.{type IntervalSettings}
+import glibe/config.{type IndicatorNumbers}
 import glibe/databar.{type DataBar}
 import glibe/desk.{type Desk}
 import glibe/id.{type AccountId, type BrokerId, string_to_broker_id}
@@ -54,12 +54,14 @@ pub fn main() {
 }
 
 /// R40 / R40-A / R41: every step of the straight line has the subject FIRST
-/// and returns `Timeframe`; steps that need numbers take `IntervalSettings`
-/// as a pipe-call argument (not a `Timeframe` field, R46). A step that takes
-/// a bar, or returns anything but `Timeframe`, fails to compile here.
+/// and returns `Timeframe`; a step that needs numbers takes ONLY the value its
+/// own body reads (`IndicatorNumbers` or one `Int`) as a pipe-call argument —
+/// never a Timeframe field (R46) and never the whole bag. A step that takes a
+/// bar, or returns anything but `Timeframe`, fails to compile here.
 pub fn pipeline_steps_shape_test() {
-  let _with_settings: List(fn(Timeframe, IntervalSettings) -> Timeframe) = [
-    timeframe.indicator,
+  let _indicator: fn(Timeframe, IndicatorNumbers) -> Timeframe =
+    timeframe.indicator
+  let _with_int: List(fn(Timeframe, Int) -> Timeframe) = [
     timeframe.leaves,
     timeframe.branches,
   ]
@@ -71,11 +73,10 @@ pub fn pipeline_steps_shape_test() {
   Nil
 }
 
-/// R40-A: the whole line takes `Timeframe` first and the settings it hands
-/// to the two steps that need numbers; it returns `Timeframe`.
+/// The pipe head takes only Timeframe: it reads the interval off
+/// `sourcebar_list` itself and hands each step only its own value.
 pub fn databar_processing_shape_test() {
-  let _line: fn(Timeframe, IntervalSettings) -> Timeframe =
-    timeframe.databar_processing
+  let _line: fn(Timeframe) -> Timeframe = timeframe.databar_processing
   Nil
 }
 

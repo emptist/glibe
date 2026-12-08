@@ -26,7 +26,7 @@
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
-import glibe/config.{type IntervalSettings}
+import glibe/config.{type IndicatorNumbers}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 
@@ -41,7 +41,7 @@ import glibe/sma
 pub fn kdj_stream(
   working_databar: DataBar,
   databar_dict: Dict(Int, DataBar),
-  settings: IntervalSettings,
+  settings: IndicatorNumbers,
 ) -> DataBar {
   let #(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx) =
     rsv_extrema(working_databar, databar_dict, settings.kdj_window_size)

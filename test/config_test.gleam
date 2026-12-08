@@ -73,12 +73,12 @@ pub fn for_interval_reads_tables_at_key_test() {
   let settings = config.default_settings()
   let assert Ok(one_day_settings) =
     config.for_interval(settings, interval.IntervalOneDay)
-  assert one_day_settings.sma_for_bbm == config.SmaMedium
+  assert one_day_settings.indicators.sma_for_bbm == config.SmaMedium
   assert one_day_settings.branch_exit_leaf_size == 40
-  assert one_day_settings.sma_medium_window_size == 140
+  assert one_day_settings.indicators.sma_medium_window_size == 140
   let assert Ok(one_week_settings) =
     config.for_interval(settings, interval.IntervalOneWeek)
-  assert one_week_settings.sma_for_bbm == config.SmaSmall
+  assert one_week_settings.indicators.sma_for_bbm == config.SmaSmall
   assert one_week_settings.branch_exit_leaf_size == 8
   Nil
 }

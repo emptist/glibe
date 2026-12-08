@@ -27,7 +27,6 @@ import gleam/option.{None, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/branch
-import glibe/config
 import glibe/databar.{type DataBar, DataBar}
 import glibe/indicator
 import glibe/leaf
@@ -86,21 +85,8 @@ fn tf_working(
   fixture.timeframe_with(Some(working_databar), settled)
 }
 
-fn settings(branch_exit_leaf_size: Int) -> config.IntervalSettings {
-  config.IntervalSettings(
-    sma_tiny_window_size: 2,
-    sma_small_window_size: 70,
-    sma_medium_window_size: 2,
-    sma_large_window_size: 252,
-    sma_huge_window_size: 504,
-    kdj_window_size: 7,
-    kdj_k_period: 3,
-    kdj_d_period: 2,
-    kdj_m_period: 10,
-    bb_multiplier: 1.99,
-    sma_for_bbm: config.SmaMedium,
-    branch_exit_leaf_size: branch_exit_leaf_size,
-  )
+fn settings(branch_exit_leaf_size: Int) -> Int {
+  branch_exit_leaf_size
 }
 
 // --- branch_size / start_end_move (Option contract) ---------------------------

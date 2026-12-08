@@ -22,7 +22,7 @@
 
 import gleam/time/timestamp
 import glibe/config.{
-  type IntervalSettings, type SmaSeries, IntervalSettings, SmaHuge, SmaLarge,
+  type IndicatorNumbers, type SmaSeries, IndicatorNumbers, SmaHuge, SmaLarge,
   SmaMedium, SmaSmall, SmaTiny,
 }
 import glibe/databar.{type DataBar, DataBar}
@@ -150,7 +150,7 @@ fn write_each(
   }
 }
 
-/// An `IntervalSettings` carrying five distinct window sizes, so `size_of` has
+/// `IndicatorNumbers` carrying five distinct window sizes, so `size_of` has
 /// five distinct answers to give.
 fn settings_with_windows(
   tiny: Int,
@@ -158,8 +158,8 @@ fn settings_with_windows(
   medium: Int,
   large: Int,
   huge: Int,
-) -> IntervalSettings {
-  IntervalSettings(
+) -> IndicatorNumbers {
+  IndicatorNumbers(
     sma_tiny_window_size: tiny,
     sma_small_window_size: small,
     sma_medium_window_size: medium,
@@ -171,6 +171,5 @@ fn settings_with_windows(
     kdj_m_period: 10,
     bb_multiplier: 1.99,
     sma_for_bbm: SmaMedium,
-    branch_exit_leaf_size: 40,
   )
 }

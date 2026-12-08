@@ -22,7 +22,7 @@
 //// translation OPEN so no consumer is forced onto `sma_tiny`.
 ////
 //// R50 (one module, one ownership relation): this module reads the five SMA
-//// fields of `DataBar` and the window sizes of `IntervalSettings`, and writes
+//// fields of `DataBar` and the window sizes of `IndicatorNumbers`, and writes
 //// the five SMA fields. It depends on `databar.gleam` and `config.gleam` only
 //// — both of which import no engine module — so there is no cycle.
 ////
@@ -53,7 +53,7 @@
 import gleam/dict.{type Dict}
 import gleam/int
 import glibe/config.{
-  type IntervalSettings, type SmaSeries, SmaHuge, SmaLarge, SmaMedium, SmaSmall,
+  type IndicatorNumbers, type SmaSeries, SmaHuge, SmaLarge, SmaMedium, SmaSmall,
   SmaTiny,
 }
 import glibe/databar.{type DataBar, DataBar}
@@ -101,7 +101,7 @@ pub fn set_sma_of(databar: DataBar, name: SmaSeries, value: Float) -> DataBar {
 /// READER: `timeframe.indicator` (the window each series streams over, and the
 /// window the Bollinger σ spans — which is the SELECTED centre's own window,
 /// glib `bollinger.gleam:165`).
-pub fn size_of(settings: IntervalSettings, name: SmaSeries) -> Int {
+pub fn size_of(settings: IndicatorNumbers, name: SmaSeries) -> Int {
   // Frozen glib `sma.size_of:40-48`: one case over the five windows, each
   // reading its OWN window size.
   case name {
@@ -192,7 +192,7 @@ pub fn sma_stream(
 pub fn sma_series(
   working_databar: DataBar,
   databar_dict: Dict(Int, DataBar),
-  settings: IntervalSettings,
+  settings: IndicatorNumbers,
   name: SmaSeries,
 ) -> DataBar {
   sma_stream(

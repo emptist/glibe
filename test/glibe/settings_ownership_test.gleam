@@ -33,7 +33,7 @@ pub fn main() {
 pub fn settings_ownership_shape_test() {
   let _line: fn(timeframe.Timeframe) -> timeframe.Timeframe =
     timeframe.databar_processing
-  let _indicator: fn(timeframe.Timeframe, config.IndicatorSettings) ->
+  let _indicator: fn(timeframe.Timeframe, config.IndicatorNumbers) ->
     timeframe.Timeframe = timeframe.indicator
   let _leaves: fn(timeframe.Timeframe, Int) -> timeframe.Timeframe =
     timeframe.leaves
@@ -113,7 +113,7 @@ pub fn processing_reads_interval_from_sourcebar_list_test() {
   let working = bar_at(1, 30.0)
   let tf =
     timeframe.Timeframe(
-      ..fixture.timeframe_with(Some(working), [bar_at(0, 20.0)]),
+      ..fixture.timeframe_with(option.Some(working), [bar_at(0, 20.0)]),
       sourcebar_list: [qualified],
     )
   let out = timeframe.databar_processing(tf)

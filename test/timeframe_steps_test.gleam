@@ -30,12 +30,12 @@ pub fn main() {
 /// window; small/large/huge are large, so a single settled bar drives every
 /// series through the warm-up branch. `sma_for_bbm` is parameterised so a test
 /// can prove the SELECTED centre is used — never a hard-coded `sma_medium`.
-fn settings() -> config.IntervalSettings {
+fn settings() -> config.IndicatorNumbers {
   settings_for_bbm(config.SmaMedium)
 }
 
-fn settings_for_bbm(series: config.SmaSeries) -> config.IntervalSettings {
-  config.IntervalSettings(
+fn settings_for_bbm(series: config.SmaSeries) -> config.IndicatorNumbers {
+  config.IndicatorNumbers(
     sma_tiny_window_size: 2,
     sma_small_window_size: 70,
     sma_medium_window_size: 2,
@@ -47,7 +47,6 @@ fn settings_for_bbm(series: config.SmaSeries) -> config.IntervalSettings {
     kdj_m_period: 10,
     bb_multiplier: 1.99,
     sma_for_bbm: series,
-    branch_exit_leaf_size: 40,
   )
 }
 
@@ -110,7 +109,7 @@ fn computed(timeframe: timeframe.Timeframe) -> DataBar {
 
 fn computed_with(
   timeframe: timeframe.Timeframe,
-  s: config.IntervalSettings,
+  s: config.IndicatorNumbers,
 ) -> DataBar {
   let out = timeframe.indicator(timeframe, s)
   let assert option.Some(bar) = out.working_databar

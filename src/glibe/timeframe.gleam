@@ -98,11 +98,12 @@
 //// banned coinage (R45 / R83): this field is `sourcebar_list`.
 
 import gleam/dict.{type Dict}
+import gleam/list
 import gleam/option.{type Option, None, Some}
 
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/branch.{type DataBranch}
-import glibe/config.{type IntervalSettings}
+import glibe/config.{type IndicatorNumbers}
 import glibe/databar.{type DataBar}
 import glibe/indicator
 import glibe/leaf.{type DataLeaf}
@@ -223,6 +224,8 @@ pub type Timeframe {
 /// databar 前完成". The gate reads its OWN field, never the downstream
 /// `databar_dict` (no 篡位 reading the container born later). `desk_ingest.feed`
 /// does not touch idx at all.
+/// 
+/// <**human: this function isnot fixed yet**>
 pub fn sourcebar_gate(
   timeframe: Timeframe,
   sourcebar: SourceBar,
@@ -278,22 +281,32 @@ pub fn working_databar_born(timeframe: Timeframe) -> Timeframe {
 /// caller off the closed `SourceBar` variant (R39 / R46); it is a pipe-call
 /// argument to the steps that need numbers, never a `Timeframe` field.
 /// Infinitely extensible: adding a step is adding one `|>`.
-pub fn databar_processing(
-  timeframe: Timeframe,
-  settings: IntervalSettings,
-) -> Timeframe {
-  // R40 / R40-A / R41: ONE pipe shape — every step takes and returns a
-  // Timeframe, so adding a step is adding one `|>` and no step invents its
-  // own argument order. indicator / branches take `settings` at the pipe
-  // call site; leaves / strategy need no parameter. Each step's body is
-  // filled independently; this is only the straight line they sit on (R39).
-  timeframe
-  |> indicator(settings)
-  |> bar_admitted
-  |> leaves(settings)
-  |> branches(settings)
-  |> strategy
-  |> working_databar_archived
+/// 
+/// <**human: this function should not accept this IntervalSettings argument**>
+pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
+  // Owner 2026-12-07: no settings bag on the pipe. The closed SourceBar at
+  // the head of `sourcebar_list` names the interval; derive this interval's
+  // numbers HERE, then hand each step only the value its own body reads —
+  // `IndicatorNumbers` to `indicator`, one `Int` to leaves/branches.
+  // R40 / R40-A / R41: ONE pipe shape, every step takes and returns a
+  // Timeframe; adding a step is adding one `|>`.
+  // <**human: this timeframe has sourcebar_list so it knows what the interval is.
+  // So it just needs to pass the interval information, or generate the settings
+  // here, however, what are in this settings? if more than anyone would use, then
+  // why send this big thing to each one?**>
+  case list.first(timeframe.sourcebar_list) {
+    Error(_) -> timeframe
+    Ok(qualified) -> {
+      let settings = config.settings_for(sourcebar.interval(qualified))
+      timeframe
+      |> indicator(settings.indicators)
+      |> bar_admitted
+      |> leaves(settings.branch_exit_leaf_size)
+      |> branches(settings.branch_exit_leaf_size)
+      |> strategy
+      |> working_databar_archived
+    }
+  }
 }
 
 /// Step: UC-60 admission test on the bar `indicator` just computed (frozen glib
@@ -343,7 +356,7 @@ pub fn bar_admitted(timeframe: Timeframe) -> Timeframe {
 /// O(1) argument of each recurrence.
 pub fn indicator(
   timeframe: Timeframe,
-  settings: IntervalSettings,
+  settings: IndicatorNumbers,
 ) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
@@ -366,7 +379,7 @@ pub fn indicator(
 /// lists are research records, NOT a mechanism: `branches` reads the settled
 /// FIELD, never a list. `settings` is a pipe-call argument (R40-A / R46): the
 /// significance threshold is the branch's own number, never a Timeframe field.
-pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
+pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) -> {
@@ -424,7 +437,6 @@ pub fn leaves(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
       // takes size >= 2 (glib law 4); significant dict also needs the branch's
       // count. These are research RECORDS — `branches` reads the settled FIELD
       // above, never these dicts (glib timeframe.gleam:120-127).
-      let branch_exit_leaf_size = settings.branch_exit_leaf_size
       let yin_leaf_dict =
         insert_if_listed(
           yin_leaf_settled,
@@ -513,15 +525,14 @@ fn insert_if_significant(
 /// OWN closing count, glib `config.gleam:259-274`) to hand to
 /// `branch.next_yang_branch` / `next_yin_branch`. It arrives as a pipe-call
 /// argument (R40-A / R50), never as a `Timeframe` field (R46).
-pub fn branches(timeframe: Timeframe, settings: IntervalSettings) -> Timeframe {
+pub fn branches(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) -> {
       // Frozen glib timeframe.gleam:638-702. The exit count is THIS interval's
-      // branch rule, read from settings (R40-A: a pipe-call argument, never a
-      // Timeframe field, R46). The old no-arg branch.branch_exit_leaf_size()
-      // was deleted — this settings value is its one real consumer.
-      let branch_exit_leaf_size = settings.branch_exit_leaf_size
+      // branch rule, passed as a pipe-call argument (R40-A / R50), never a
+      // Timeframe field (R46). The old no-arg branch.branch_exit_leaf_size()
+      // was deleted — this value is its one real consumer.
       // glib: yin leaves settle -> feed the YANG branch (the opposite polarity
       // rides them, R2); the settled leaf's corner becomes its start_bar (R4/R5).
       let yin_leaf_settled = timeframe.yin_leaf_settled

@@ -31,6 +31,17 @@
 //// glib's `Settings` need domain types not yet present in glibe's active `src/`;
 //// they are a different consumer and are NOT invented here.
 ////
+//// 2026-12-07 OWNER ANNOTATION (`.planning/phases/17-assignment-fixes/17-01-PLAN.md`,
+//// overrides the older R91 reading): *"this function should not accept this
+//// IntervalSettings argument"*; *"this timeframe has sourcebar_list so it knows
+//// what the interval is … why send this big thing to each one?"* Therefore
+//// `databar_processing` takes NO settings bag: it reads the interval off the
+//// closed SourceBar at the head of `Timeframe.sourcebar_list`, obtains this
+//// interval's numbers here, and hands each step ONLY what its body reads —
+//// `IndicatorNumbers` to the indicator chain, one `Int` to leaves/branches.
+//// `config.gleam` itself stays (R46); R91's "settings == interval" no longer
+//// licenses passing the 12-field record down the whole pipe.
+////
 //// R19 gdltdd: `////` → types → `///` + annotated signatures → `todo` → tests
 //// RED → one body at a time to GREEN. Every code file follows this protocol.
 
@@ -83,11 +94,12 @@ pub type StructureSettings {
   StructureSettings(branch_exit_leaf_size: Dict(Interval, Int))
 }
 
-/// What a caller of `for_interval` gets: the constants plus the two per-interval
-/// items read at one key. This is the record passed as a PARAMETER to the
-/// indicator computation; it is not held by `Timeframe` (R46 correction above).
-pub type IntervalSettings {
-  IntervalSettings(
+/// The numbers the INDICATOR chain reads, with `sma_for_bbm` already resolved
+/// to this interval's one series. Ownership: `indicator` / `sma` / `kdj`, not
+/// leaves or branches — those two never see this type (17-01, R50/R80).
+/// A closed set of eleven numbers, not a bag for the whole pipe.
+pub type IndicatorNumbers {
+  IndicatorNumbers(
     sma_tiny_window_size: Int,
     sma_small_window_size: Int,
     sma_medium_window_size: Int,
@@ -99,8 +111,16 @@ pub type IntervalSettings {
     kdj_m_period: Int,
     bb_multiplier: Float,
     sma_for_bbm: SmaSeries,
-    branch_exit_leaf_size: Int,
   )
+}
+
+/// What `config` hands to the pipe head: the indicator's numbers and the
+/// branch's ONE number, each kept under its own ownership. `databar_processing`
+/// derives this from `sourcebar_list` and passes the two fields to their own
+/// consumers only (owner 2026-12-07, 17-01). It is never a `Timeframe` field
+/// (R46) and never a parameter of the whole line (new annotation, overrides R91).
+pub type IntervalSettings {
+  IntervalSettings(indicators: IndicatorNumbers, branch_exit_leaf_size: Int)
 }
 
 /// A per-interval table that misses an interval, or a lookup at an absent key.
@@ -135,38 +155,69 @@ pub fn default_settings() -> Settings {
       kdj_d_period: 2,
       kdj_m_period: 10,
       bb_multiplier: 1.99,
-      // The family rule: medium for minute/hour/day, small for week, tiny for
-      // month (glib config.gleam:239-255). This is the one indicator setting
-      // that varies by interval; it is a name of an already-computed series.
-      sma_for_bbm: dict.from_list([
-        #(IntervalOneMinute, SmaMedium),
-        #(IntervalThreeMinute, SmaMedium),
-        #(IntervalFifteenMinute, SmaMedium),
-        #(IntervalThirtyMinute, SmaMedium),
-        #(IntervalOneHour, SmaMedium),
-        #(IntervalFourHour, SmaMedium),
-        #(IntervalOneDay, SmaMedium),
-        #(IntervalOneWeek, SmaSmall),
-        #(IntervalOneMonth, SmaTiny),
-      ]),
+      // The family rule (glib config.gleam:239-255) and the branch's closing
+      // count (glib config.gleam:259-274) are stated ONCE, in `per_interval`;
+      // both the tables below and the total `settings_for` read that one fact.
+      sma_for_bbm: dict.from_list(
+        list.map(interval.all(), fn(each) {
+          let #(series, _) = per_interval(each)
+          #(each, series)
+        }),
+      ),
     )
   let structures =
     StructureSettings(
-      // 40 down to day, 8 week, 2 month (glib config.gleam:259-274). The
-      // leaf size at which a branch's exit_idx is written.
-      branch_exit_leaf_size: dict.from_list([
-        #(IntervalOneMinute, 40),
-        #(IntervalThreeMinute, 40),
-        #(IntervalFifteenMinute, 40),
-        #(IntervalThirtyMinute, 40),
-        #(IntervalOneHour, 40),
-        #(IntervalFourHour, 40),
-        #(IntervalOneDay, 40),
-        #(IntervalOneWeek, 8),
-        #(IntervalOneMonth, 2),
-      ]),
+      branch_exit_leaf_size: dict.from_list(
+        list.map(interval.all(), fn(each) {
+          let #(_, size) = per_interval(each)
+          #(each, size)
+        }),
+      ),
     )
   Settings(indicators: indicators, structures: structures)
+}
+
+/// The only two numbers that vary by interval, stated once. A case over the
+/// closed set is TOTAL (core §0): adding a tenth interval is a compile error,
+/// so there is no missing key, no fallback and no `Result` at this point.
+/// Both `default_settings`' tables and `settings_for` read this one source.
+fn per_interval(interval: Interval) -> #(SmaSeries, Int) {
+  case interval {
+    IntervalOneMinute -> #(SmaMedium, 40)
+    IntervalThreeMinute -> #(SmaMedium, 40)
+    IntervalFifteenMinute -> #(SmaMedium, 40)
+    IntervalThirtyMinute -> #(SmaMedium, 40)
+    IntervalOneHour -> #(SmaMedium, 40)
+    IntervalFourHour -> #(SmaMedium, 40)
+    IntervalOneDay -> #(SmaMedium, 40)
+    IntervalOneWeek -> #(SmaSmall, 8)
+    IntervalOneMonth -> #(SmaTiny, 2)
+  }
+}
+
+/// The interval's numbers, obtained WITHOUT a settings argument on the pipe:
+/// `databar_processing` reads the closed SourceBar's variant and calls this.
+/// Total by construction, so the line never needs a `Result` or an invented
+/// default (owner 2026-12-07, 17-01).
+pub fn settings_for(interval: Interval) -> IntervalSettings {
+  let base = default_settings().indicators
+  let #(series, size) = per_interval(interval)
+  IntervalSettings(
+    indicators: IndicatorNumbers(
+      sma_tiny_window_size: base.sma_tiny_window_size,
+      sma_small_window_size: base.sma_small_window_size,
+      sma_medium_window_size: base.sma_medium_window_size,
+      sma_large_window_size: base.sma_large_window_size,
+      sma_huge_window_size: base.sma_huge_window_size,
+      kdj_window_size: base.kdj_window_size,
+      kdj_k_period: base.kdj_k_period,
+      kdj_d_period: base.kdj_d_period,
+      kdj_m_period: base.kdj_m_period,
+      bb_multiplier: base.bb_multiplier,
+      sma_for_bbm: series,
+    ),
+    branch_exit_leaf_size: size,
+  )
 }
 
 // Module note (not an item doc): this tree has no `is_product_version` flag —
@@ -189,19 +240,21 @@ pub fn for_interval(
     interval,
     "structures.branch_exit_leaf_size",
   ))
-  let indicator_settings = settings.indicators
+  let base = settings.indicators
   Ok(IntervalSettings(
-    sma_tiny_window_size: indicator_settings.sma_tiny_window_size,
-    sma_small_window_size: indicator_settings.sma_small_window_size,
-    sma_medium_window_size: indicator_settings.sma_medium_window_size,
-    sma_large_window_size: indicator_settings.sma_large_window_size,
-    sma_huge_window_size: indicator_settings.sma_huge_window_size,
-    kdj_window_size: indicator_settings.kdj_window_size,
-    kdj_k_period: indicator_settings.kdj_k_period,
-    kdj_d_period: indicator_settings.kdj_d_period,
-    kdj_m_period: indicator_settings.kdj_m_period,
-    bb_multiplier: indicator_settings.bb_multiplier,
-    sma_for_bbm: sma_for_bbm,
+    indicators: IndicatorNumbers(
+      sma_tiny_window_size: base.sma_tiny_window_size,
+      sma_small_window_size: base.sma_small_window_size,
+      sma_medium_window_size: base.sma_medium_window_size,
+      sma_large_window_size: base.sma_large_window_size,
+      sma_huge_window_size: base.sma_huge_window_size,
+      kdj_window_size: base.kdj_window_size,
+      kdj_k_period: base.kdj_k_period,
+      kdj_d_period: base.kdj_d_period,
+      kdj_m_period: base.kdj_m_period,
+      bb_multiplier: base.bb_multiplier,
+      sma_for_bbm: sma_for_bbm,
+    ),
     branch_exit_leaf_size: branch_exit_leaf_size,
   ))
 }

@@ -1,3 +1,5 @@
+//// <**human: this whole thing is a mess, why should you insert so many different things into one function, and why should this function be a separate module?**>
+//// 
 //// Pure domain ingest — implements `.planning/phases/09-clean-up-vu/09-01-PLAN.md` Task 1.
 ////
 //// This holds the pure Desk→Desk ingest previously located at
@@ -17,7 +19,6 @@ import glibe/api/interval.{type Interval}
 import glibe/api/sourcebar.{type SourceBar}
 import glibe/api/symbol.{type Symbol}
 import glibe/broker
-import glibe/config
 import glibe/databar.{type DataBar}
 import glibe/desk.{type Desk}
 import glibe/id.{type BrokerId}
@@ -46,9 +47,6 @@ pub fn feed(
   let broker = desk.broker_at(desk, broker_id)
   let instrument = broker.instrument_at(broker, symbol)
   let timeframe = instrument.timeframe_at(instrument, interval)
-  use settings <- result.try(
-    result.map_error(config.for_interval_default(interval), fn(_) { Nil }),
-  )
   // Owner 2026-12-05: the gate takes the plain SourceBar; it reads next_idx
   // off its own Timeframe. This layer assigns no ordinal (no with_idx, no
   // dict.size) — it only routes by identity and reads the archived bar back.
@@ -68,8 +66,7 @@ pub fn feed(
     Some(working_databar) -> Ok(working_databar)
     None -> Error(Nil)
   })
-  let processed_timeframe =
-    timeframe.databar_processing(born_timeframe, settings)
+  let processed_timeframe = timeframe.databar_processing(born_timeframe)
   case dict.get(processed_timeframe.databar_dict, working_databar.idx) {
     Error(_) -> Error(Nil)
     Ok(databar) -> {
