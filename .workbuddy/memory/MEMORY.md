@@ -56,7 +56,9 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   **B** `databar_processing` 形状（glib 接 `databar` 参数有 owner 2026-09-22 逐字 vs
   glibe 管道内转换 R40/R41）· **C** closed 判定（provider 的 `closed` vs 时钟）·
   **D** provider 侧小周期合成的归属。**两处不需要 owner**：Signal 目标态 = **四态**
-  （owner 逐字 L5579；**glib 是六态**，多 Call/Put，owner 逐字里没有 → 按 owner 走）·
+  （owner 逐字 L5579；**glib 是六态**，多 Call/Put，owner 逐字里没有 → 按 owner 走；
+  **owner 2026-12-09 追加：glib 六态源自 ibOptions，那个划分策略信号的方式现在不需要了**
+  ⇒ 六态是历史包袱，不追）·
   `Broker` 变体（R86）。
   **重构后必看 WAE 计数**：收尾时发现自己的改动引入 4 条新警告（13 vs 基线 9）——
   `kdj.kdj_value` 的 high/low 是死参数、`leaf.cma_recurrence` 成同义函数已删。

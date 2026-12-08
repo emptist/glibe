@@ -8320,3 +8320,56 @@ R47 要求声明**具体**的 readers / writers。`databar.gleam` 里多个字�
 4. **名字撞车要当心**：`ib/sourcebar.gleam` 的 `growing_target_sourcebar`（IB 自己的
    五秒合成状态）与 `Timeframe.growing_target_sourcebar` **是两个不同东西** ——
    R71 补段已警告过这个混淆（*"你在混淆…不是 glib"*），本轮再次遇到，**记下来**。
+
+---
+
+## R94 — owner 2026-12-09 对 kdj 的三条批注 + Signal 六态是 ibOptions 遗留（本轮只记录，未实施）
+
+> **⚠ 本条是「记录」，不是「已实施」** —— owner 2026-12-09 明确 *"目前积分仅剩 26，
+> 你只能等下次处理了"*。实施属下一次会话。
+
+### 1. owner 对 `kdj.gleam` 的三条批注（逐字，原文在 `src/glibe/kdj.gleam:18-24`）
+
+owner 逐字：*"kdj计算你对比过glib吗？指出几个问题：
+1）没有利用 archived_databar
+2) databar 有没有存 rsv？应该存，glib如果按照我要求做的，就必定存了
+3) 其他计算过程我没细看, 只要记住不需要分别查询最高、最低，因为可以一次性递归解决
+没有利用 archived_databar 这个问题，在计算其他指标时，是否同样存在？"*
+
+**2026-12-09 实测结论（三条里两条是真缺口，一条已满足）**：
+
+| 批注 | 实测 | 判定 |
+|---|---|---|
+| **1）没有利用 `archived_databar`** | `kdj.gleam` 仍有两处查 dict：`kdj.gleam:74`（上一根的 K/D，经 `previous_kdj`）与 `:179`（上一根的缓存极值 `rsv_extrema`） | ❌ **真缺口** —— `Timeframe.archived_databar`（R93 §3）已在 `timeframe` 侧持有上一根，但 kdj 收的是 dict，走不到那个字段 |
+| **2）`databar` 有没有存 `rsv`？应该存** | **glib 的 `databar.gleam` 里没有 `rsv` 字段**（实测 0 处命中）；glib `kdj.gleam:28` 的 `rsv` 是**局部变量**，算完即弃 | ❌ **真缺口，且是「新要求」不是「抄 glib」** —— owner 逐字说 *"glib如果按照我要求做的，就必定存了"*：**glib 没做到**（owner 早先明说 glib "有大量的错误"）。⇒ `DataBar` 要新增 `rsv: Float` 字段（按 R32「按所有权加字段」，由 `kdj` 写、由策略/图表层读） |
+| **3）不需要分别查询最高、最低，可以一次性递归解决** | **已满足** —— `kdj.gleam:245-263` 的 `fold_window` 是**一次递归**，每根 bar 折进 `fold_extrema`（`fold_extrema` 一次比较 high 与 low，同时维护两个 idx） | ✅ **已做到**，无需改 |
+| **4）（举一反三的追问）其他指标是否同样存在「没用 archived_databar」** | **是，同样存在** —— 实测仍在查 dict 的地方：`sma.gleam:151`（上一根）、`:158`（离场根）；`bollinger.gleam:52`（上一根）、`:58`（离场根）；`kdj.gleam:74,179`（上一根 ×2） | ❌ **同类缺陷，共 6 处**（其中 5 处是"上一根"= A 类，`archived_databar` 可覆盖；`sma:158` / `bollinger:58` 是"离场根"= B 类，按算法定义仍须查 dict —— R93 §3.1.1） |
+
+### 2. 落点与顺序（下次会话用）
+
+- **A 类（上一根）5 处**：`archived_databar` 已在 `timeframe` 侧，但**指标模块收的是
+  `Dict`** —— 要让它们用上，得让 `timeframe` 侧把上一根**作为参数**传进去
+  （= Phase 20-05 的剩余部分：`kdj_stream_with` / `sigma_stream` / `sma_stream` 改成
+  收「上一根的值」而不是收 dict）。
+- **B 类（离场根）2 处**：`sma:158` / `bollinger:58` —— 那是窗口另一端，**必须查 dict**，
+  不是缺陷。
+- **`rsv` 字段**：新字段，按 R32 加在 `DataBar` 上，**由 `timeframe.calc_kdj` 写**
+  （R47：声明具体 WRITER / READERS）；写入值 = 该 bar 的 RSV（中性 50 或实算值）。
+  **注意**：RSV 是**窗口极值的函数**，不是 bar 的内在属性 —— 它的值依赖窗口，
+  所以它是「在窗口语境下算出的一个测量值」，与 `sma_tiny` 同类（模型拥有的测量值，
+  R3「chart 不消费不是省略理由」的同族）。
+- **`growing_target_sourcebar`**：R93 §2.3.1 已定其用途（同一周期未闭合 bar 的反复
+  到达），落点在 Phase 20-01。
+
+### 3. Signal 六态：glib 的划分源自 ibOptions，现在不需要（owner 2026-12-09 逐字）
+
+owner 逐字：*"glib六态源自ibOptions目前不再需要那样划分策略信号了。"*
+
+⇒ **glib 的六态（`signal.gleam:29-36`：Buy/Sell/Hold/**Call/Put**/Watch）是 ibOptions
+时代的历史包袱**，不是 glib 的设计。**目标态 = owner 逐字的四态
+`Action { Buy Hold Sell Watch }`（长对话 L5579）** —— Call/Put 不恢复、不移植。
+**这与 R93 §8/对比文档 §5 的结论一致**（对比文档写的是"glib 多出的 Call/Put 在 owner
+的逐字里没有"；owner 这次给出了**原因**：源自 ibOptions）。
+
+**教训（第二次）**：对比 glib 时**遇到"glib 有而 owner 逐字没有"的东西，要多问一句
+"glib 为什么有"** —— 这次答案是历史包袱，不是设计意图。**glib 有 ≠ 该有。**

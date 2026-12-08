@@ -62,7 +62,7 @@
 
 | 项 | glib | glibe | 判定 |
 |---|---|---|---|
-| `Signal` | **六态**：`SignalBuy/Sell/Hold/Call/Put/Watch`（`signal.gleam:29-36`） | **三态**：`SignalBuy/Sell/NoSignal`（`trading/signal.gleam:24-31`） | ⚠️ **两边不一致**：owner 逐字（长对话 L5579）是 **四态** `Action { Buy Hold Sell Watch }` —— **glib 多出的 Call/Put 在 owner 的逐字里没有**；glibe 现三态是旧的转录（`RULINGS.md:2194` 已记为错）。**目标态 = 四态**，Phase 18-01 |
+| `Signal` | **六态**：`SignalBuy/Sell/Hold/Call/Put/Watch`（`signal.gleam:29-36`） | **三态**：`SignalBuy/Sell/NoSignal`（`trading/signal.gleam:24-31`） | ⚠️ **两边不一致**：owner 逐字（长对话 L5579）是 **四态** `Action { Buy Hold Sell Watch }` —— **glib 多出的 Call/Put 在 owner 的逐字里没有**；glibe 现三态是旧的转录（`RULINGS.md:2194` 已记为错）。**目标态 = 四态**，Phase 18-01。**owner 2026-12-09 追加了原因**：*"glib六态源自ibOptions目前不再需要那样划分策略信号了"* —— 六态是 **ibOptions 时代的历史包袱**，Call/Put **不恢复、不移植**（R94 §3） |
 | `Action` | 不存在（用 `SignalType`） | 不存在（**故意不建**） | ✅ **glibe 有意不同** —— owner 逐字 L6375 *"Action itself is the same as Signal, but a different name"* ⇒ 不另建同义 type |
 | `SourceBar` | `sourcebar.gleam` 单模块，变体含 `closed` | `api/sourcebar.gleam`，**九变体**，每个含 `closed: Option(Bool)` | ✅ **glibe 有意不同** —— owner 2026-11-19 逐字 *"定义变体才是对的，glib 是错误的，后面进行不下去"* |
 | provider 转换 | `sourcebar.to_databar` 在 api 层；**无 `to_sourcebar`**（provider 直接给标准 bar） | `to_sourcebar` 在**每个 provider 自己模块**（`binance/kline.gleam` / `ib/sourcebar.gleam`） | ✅ **glibe 有意不同** —— owner 2026-11-30 逐字（"只有标准SourceBar的变体可以进入instrument和timeframe等内部部门"） |
@@ -98,5 +98,6 @@
   **且不得因"像 glib"而回退**。
 - **类型层：glibe 领先**（九变体、provider 各自转换、四态 Signal 目标），但
   **Signal 的目标态与 glib 的六态差 Call/Put 两个** —— owner 逐字只给了四态，
-  **按 owner 走**（Phase 18-01）。
+  **且 2026-12-09 说明了原因：glib 的六态源自 ibOptions，那个划分策略信号的方式
+  现在不需要了**（R94 §3）⇒ 按 owner 的四态走，**不移植 Call/Put**。
 - **三个真正需要 owner 开口的点**：§7 的 A / B / C。

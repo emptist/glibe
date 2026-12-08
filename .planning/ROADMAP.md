@@ -90,6 +90,7 @@ Plans:
 | 18. Signal / strategy | 0/2 | Planned 2026-12-07 | 18-01 four states / 18-02 function module; owner settled, no decisions pending |
 | 19. Closeout | 0/1 | Planned 2026-12-07 | WAE **9** item-by-item (8 IB skeleton + 1 `broker_at` birth todo) + six gates + mutation-proven guards |
 | 20. Top-down structure repair | 1/5 | In progress 2026-12-09 | 20-02 DONE (`archived_databar`, 159 passed); 20-01 gate/convert (R93 §2.2/§2.3) · 20-03 部门层 · 20-04 路由+birth · 20-05 上一根 bar 传参（R93 §3.2） |
+| 21. kdj rsv + indicators on archived_databar | 0/4 | Planned 2026-12-09 | owner 批注（`kdj.gleam:18-24`）：21-01 `DataBar.rsv` 字段 · 21-02 5 处 A 类读点接 `archived_databar` · 21-03 退役 sma 旧链 · 21-04 Signal 四态（glib 六态 = ibOptions 遗留） |
 
 ### Phase 15: State dict for indicators (R92)
 **Goal**: indicator process state moves from wide `DataBar` fields into one
@@ -174,6 +175,22 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   longer imports `gleam/dict` at all. 165 passed, numbers unchanged. **Remaining**: retire
   `sma.sma_stream` / `sma.sma_series` (production-dead, kept only as a test baseline) and
   move the remaining dict reads into the `timeframe` adapters.
+  **⚠ 2026-12-09 owner 批注（`src/glibe/kdj.gleam:18-24`，R94 §1）**：kdj 仍未用上
+  `archived_databar`；**其他指标同样存在**（实测 A 类 5 处：sma ×1、bollinger ×1、
+  kdj ×2；B 类 2 处按算法定义仍须查 dict）。⇒ **20-05 的剩余部分与 20-06 是同一件事**。
+
+### Phase 21: kdj 的 rsv 字段 + 指标接上 archived_databar（owner 2026-12-09 批注，R94）
+**Goal**: owner 批注的两条真缺口 —— ① kdj（及其他指标）**没有利用
+`archived_databar`**；② **`databar` 应该存 `rsv`**（*"glib如果按照我要求做的，就必定存了"*
+—— 实测 glib 没存，是 ibOptions 之后的新要求）。**Depends on**: Phase 20（20-05 剩余）。
+**Plans**: 待写（下次会话按 create-plans skill 先出计划）。
+- [ ] 21-01: `DataBar` 新增 `rsv: Float`（R32 按所有权加字段；WRITER
+  `timeframe.calc_kdj`，READERS 策略/图表层；写进 `databar.gleam` 的 R47 声明）。
+- [ ] 21-02: 5 处 A 类读点改由 `timeframe` 侧把上一根**作为参数**传入
+  （`kdj` ×2 · `sma` ×1 · `bollinger` ×1 · 另核实 `timeframe` 侧余下 1 处）。
+- [ ] 21-03: 退役 `sma.sma_stream` / `sma.sma_series`（生产零调用，只被测试当基准）。
+- [ ] 21-04: **Signal 四态**（R94 §3）：`Buy/Hold/Sell/Watch` ——
+  **glib 的六态是 ibOptions 历史包袱，不移植 Call/Put**（owner 2026-12-09 逐字）。
 - [ ] 20-03: **部门层** — Desk 之下建分析部门与交易部门（自动 + 手动两条路径），
   按 R50/R80 定归属；Order / Fill 类型无 owner 逐字依据，**先查
   `docs/QUESTIONS-2026-12-08-trading-path.md` 的记录，不编造字段**。
