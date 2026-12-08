@@ -15,6 +15,14 @@
 //// R19 status: bodies moved verbatim from `timeframe.gleam` (2026-11-23) —
 //// the arithmetic is unchanged, only the module changed.
 ////
+//// <**human:kdj计算你对比过glib吗？指出几个问题：
+//// 1）没有利用 archived_databar 
+//// 2) databar 有没有存 rsv？应该存，glib如果按照我要求做的，就必定存了 
+//// 3) 其他计算过程我没细看, 只要记住不需要分别查询最高、最低，因为可以一次性递归解决
+//// 
+//// 没有利用 archived_databar 这个问题，在计算其他指标时，是否同样存在？
+//// **>
+//// 
 //// PHASE 10 / S1 (owner 2026-11-28, `DICT-REFACTOR-ANALYSIS:60-65`): the
 //// settled bars are `Dict(Int, DataBar)` keyed by `DataBar.idx`. Cached K/D/J
 //// state is read at `working_databar.idx - 1`; the leaving databar that
