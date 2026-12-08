@@ -206,26 +206,27 @@ pub fn sma_series(
   )
 }
 
-/// The PURE computation behind `calc_sma_tiny`: the O(1) add-arriving /
+/// The ONE pure SMA computation for all five series: the O(1) add-arriving /
 /// subtract-leaving mean, expressed over the raw values it actually needs.
-/// No `DataBar`, no `Dict`, no `Timeframe` — the caller extracts these five
-/// values and does the write-back on its own side (owner 2026-12-08:
-/// *"具体计算的函数不需要知道timeframe，甚至不需要知道working_databar"*).
+/// No `DataBar`, no `Dict`, no `Timeframe`, no `SmaSeries` name — the caller
+/// extracts these five values and does the write-back on its own side (owner
+/// 2026-12-08: *"具体计算的函数不需要知道timeframe，甚至不需要知道working_databar"*).
 ///
-/// The five arguments are exactly what `sma_stream` reads for the tiny series:
+/// The five arguments are exactly what `sma_stream` reads for ANY series:
 ///   `arriving`      — this bar's `close`;
-///   `previous_mean` — the settled bar at idx-1's carried `sma_tiny`, absent
-///                     when nothing is settled yet;
+///   `previous_mean` — the settled bar at idx-1's carried mean for the series,
+///                     absent when nothing is settled yet;
 ///   `settled_count` — `dict.size` of the settled bars (stands in for the
 ///                     window while it is not yet full);
 ///   `leaving`       — the close of the bar at idx-window dropping out of a
 ///                     full window, absent during warm-up;
 ///   `window`        — the series' window size in bars.
 ///
-/// The three branches mirror `sma_stream` line for line, so the layered form
-/// is arithmetically identical to the black-box form (pinned by
-/// `test/glibe/sma_step_test.gleam`).
-pub fn sma_tiny_value(
+/// One pure function, five thin `calc_sma_*` steps in `timeframe.gleam` call it
+/// with different windows and different write-back fields. The three branches
+/// mirror `sma_stream` line for line, so the layered form is arithmetically
+/// identical to the black-box form (pinned by `test/glibe/sma_step_test.gleam`).
+pub fn sma_value(
   arriving: Float,
   previous_mean: Option(Float),
   settled_count: Int,

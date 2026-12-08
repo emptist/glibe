@@ -66,11 +66,39 @@ owner 逐字：*"你那个一堆东西塞进一个function的写法，起因是�
 
 推广时的硬约束：每加一个指标，先问"这个纯计算能不能单独发到一个进程、只带它要的裸值、把结果送回来"——能，才符合本设计。
 
-## 7. 状态
+## 7. 管道中套管道（owner 2026-12-08，本规格的顶层形态）
+
+owner 逐字：*"databar_processing() 我在设计中就反复讲解，这是一个汇总，里面会有管道，把所有的工作（workings）functions 放在里面，而技术指标计算，是其中一个，而技术指标计算，概念上的一个东西，你可以用一个形式上的function去归总，目的是看上去清洁，然而实际上还是一个一个分别去call对应module的function完成计算，整个是管道中套管道，每一步都是清晰的，也是自然就可以分布式计算的"*。
+
+层级（两层都是 `Timeframe |> step -> Timeframe` 的经典管道，R40/R41）：
+
+```
+databar_processing(Timeframe)          ← 外层汇总：所有 workings
+  |> indicator(settings)               ← 一个 working；形式上的归总 function
+       |> calc_sma_tiny(window)         ← 内层管道：一个一个分别 call 对应 module
+       |> calc_sma_small(window)
+       |> calc_sma_medium(window)
+       |> calc_sma_large(window)
+       |> calc_sma_huge(window)
+       |> calc_bb(...)
+       |> calc_kdj(...)
+  |> bar_admitted                       ← 其余 workings
+  |> leaves(...)
+  |> branches(...)
+  |> strategy
+  |> working_databar_archived
+```
+
+**关键**：`indicator` 只是"看上去清洁"的形式归总，它自己就是一条内层管道；真正在算的是每个 `calc_xxx`，各自 call 对应 module 的纯计算函数（sma / bollinger / kdj），传实际需要的裸值，update 在 timeframe 侧完成。5 个 SMA 共用 sma 的一个通用纯函数，只是 window 不同——不写 5 个重复的纯函数。
+
+这也回答了 §4 试点留下的抉择：不是"5 个独立纯函数 vs 一个通用纯函数"的二选一，而是**一个通用纯函数 + 5 个薄 calc 步骤**；`indicator` 作为内层管道的归总入口。
+
+## 8. 状态
 
 - [x] 规格写出（2026-12-08）
 - [x] 临时项目 A/B 空框架实验（两者 check 0）
 - [x] 主项目单指标试点 `calc_sma_tiny`（GDLTDD，RED `348f622` / GREEN `7dadabb`，对拍结果与旧 `sma_series` 完全相同，155 passed）
-- [ ] 全量推广 + 六门禁
+- [x] 顶层架构固化：管道中套管道（§7）
+- [ ] `indicator` 改为内层管道 + 全量对拍 + 六门禁
 
 本文件是设计规格，不制造新 ruling；R 编号仅引用既有裁定。

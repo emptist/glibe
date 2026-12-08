@@ -102,10 +102,12 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
+import glibe/bollinger
 import glibe/branch.{type DataBranch}
 import glibe/config.{type IndicatorNumbers}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/indicator
+import glibe/kdj
 import glibe/leaf.{type DataLeaf}
 import glibe/sma
 import glibe/trading/signal
@@ -334,37 +336,62 @@ pub fn bar_admitted(timeframe: Timeframe) -> Timeframe {
   }
 }
 
-/// Step: indicators, computed IN the working databar. `settings` supplies the
-/// window sizes / KDJ periods / band multiplier from `config.gleam` (R46: a
-/// pipe-call argument, not a field on this record).
-///
-/// This is the pipeline's THIN ADAPTER; the arithmetic lives in
-/// `indicator.gleam` — the module that owns it (owner 2026-11-23: *"他的补充
-/// 完全是敷衍，所以全部塞进不应该塞进去的模块，而不去新建应该用的模块"*;
-/// frozen glib `indicator.gleam` is its own file and glib's `timeframe.gleam`
-/// calls it the same way, `glib/timeframe.gleam:369-379`).
-///
-/// The step keeps the pipeline shape `fn(Timeframe, ...extra) -> Timeframe`
-/// (R40 / R40-A / R41, owner 逐字 2026-11-12 — *"整个流程的在databar
-/// processing 内部的主体就是一个简单的gleam经典：timeframe |> function1 |>
-/// function2 …"*), so the shape stays compiler-enforced; the pure computation
-/// stays in a module that never names the record (glib `indicator.gleam:9-13`:
-/// *"a function that names the record cannot leave the record"*).
-///
-/// The COMPLETE frozen-glib indicator set (owner 2026-11-23: *"所有技术指标，
-/// glib有的，你不能残缺不全"*), in the exact order of glib
-/// `indicator.gleam:35-54` — see `indicator.gleam` for the list and for the
-/// O(1) argument of each recurrence.
+/// The `indicator` working — an INNER PIPE (owner 2026-12-08: *"管道中套管道"*).
+/// It is the form-only grouping of the technical-indicator computation: its
+/// body is one step per indicator, and each step calls the pure function in
+/// its own module (sma / bollinger / kdj), passing only the values it needs.
+/// There is NO `compute_bar` black box — that was the "混杂庞杂 function" the
+/// owner ruled out. Every step takes and returns a `Timeframe`, so the whole
+/// indicator set can be read as one classic Gleam pipe and each step is a
+/// self-contained computation that could run on its own process.
 pub fn indicator(
   timeframe: Timeframe,
   settings: IndicatorNumbers,
 ) -> Timeframe {
+  timeframe
+  |> calc_sma_tiny(settings.sma_tiny_window_size)
+  |> calc_sma_small(settings.sma_small_window_size)
+  |> calc_sma_medium(settings.sma_medium_window_size)
+  |> calc_sma_large(settings.sma_large_window_size)
+  |> calc_sma_huge(settings.sma_huge_window_size)
+  |> calc_bb(settings)
+  |> calc_kdj(settings)
+}
+
+/// The Bollinger step: five thin reads from the timeframe, then the pure
+/// bollinger functions (centre via sma.sma_of, σ, band), write-back here.
+pub fn calc_bb(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
+  case timeframe.working_databar {
+    None -> timeframe
+    Some(working_databar) -> {
+      let bb_m = sma.sma_of(working_databar, settings.sma_for_bbm)
+      let #(sigma, sigma_state) =
+        bollinger.sigma_stream(
+          working_databar,
+          timeframe.databar_dict,
+          sma.size_of(settings, settings.sma_for_bbm),
+        )
+      let lines = bollinger.band(bb_m, sigma, settings.bb_multiplier)
+      Timeframe(
+        ..timeframe,
+        working_databar: Some(bollinger.write_band(
+          working_databar,
+          lines,
+          sigma_state,
+        )),
+      )
+    }
+  }
+}
+
+/// The KDJ step: a thin adapter calling `kdj.kdj_stream` in its own module.
+pub fn calc_kdj(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) ->
       Timeframe(
         ..timeframe,
-        working_databar: Some(indicator.compute_bar(
+        working_databar: Some(kdj.kdj_stream(
           working_databar,
           timeframe.databar_dict,
           settings,
@@ -373,17 +400,21 @@ pub fn indicator(
   }
 }
 
-/// The `calc_sma_tiny` pipe step (owner 2026-12-08 layering). This is the
-/// THIN ADAPTER: it has the `Timeframe` and reads from it only the raw values
-/// the tiny SMA recurrence actually needs, calls the pure `sma.sma_tiny_value`
+/// The five SMA calc steps (owner 2026-12-08 layering). Each is a THIN ADAPTER
+/// in the `indicator` inner pipe: it has the `Timeframe`, reads from it only
+/// the raw values the O(1) recurrence needs, calls the ONE pure `sma.sma_value`
 /// with those values, and performs the write-back HERE on the timeframe side.
-/// The pure function knows neither `Timeframe` nor `DataBar` nor `Dict`.
+/// The pure function knows neither `Timeframe` nor `DataBar` nor `Dict`, and is
+/// shared by all five — only the window and the write-back field differ.
 ///
-/// The five extracted values are exactly the ones `sma_stream` reads for the
-/// tiny series (raw = close, mean = sma_tiny): the arriving close from the
-/// working bar; the previous carried mean at `idx - 1`; the settled count;
-/// the leaving close at `idx - window`; and the window itself.
-pub fn calc_sma_tiny(timeframe: Timeframe, window: Int) -> Timeframe {
+/// These steps are arithmetically identical to the five `sma.sma_series` calls
+/// they replace (pinned by `test/glibe/sma_step_test.gleam`, all three branches).
+fn calc_sma(
+  timeframe: Timeframe,
+  window: Int,
+  previous_of: fn(DataBar) -> Float,
+  write: fn(DataBar, Float) -> DataBar,
+) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) -> {
@@ -391,7 +422,7 @@ pub fn calc_sma_tiny(timeframe: Timeframe, window: Int) -> Timeframe {
       let previous_mean = case
         dict.get(timeframe.databar_dict, working_databar.idx - 1)
       {
-        Ok(previous) -> Some(previous.sma_tiny)
+        Ok(previous) -> Some(previous_of(previous))
         Error(_) -> None
       }
       let settled_count = dict.size(timeframe.databar_dict)
@@ -402,19 +433,43 @@ pub fn calc_sma_tiny(timeframe: Timeframe, window: Int) -> Timeframe {
         Error(_) -> None
       }
       let value =
-        sma.sma_tiny_value(
-          arriving,
-          previous_mean,
-          settled_count,
-          leaving,
-          window,
-        )
+        sma.sma_value(arriving, previous_mean, settled_count, leaving, window)
       Timeframe(
         ..timeframe,
-        working_databar: Some(DataBar(..working_databar, sma_tiny: value)),
+        working_databar: Some(write(working_databar, value)),
       )
     }
   }
+}
+
+pub fn calc_sma_tiny(timeframe: Timeframe, window: Int) -> Timeframe {
+  calc_sma(timeframe, window, fn(bar) { bar.sma_tiny }, fn(bar, value) {
+    DataBar(..bar, sma_tiny: value)
+  })
+}
+
+pub fn calc_sma_small(timeframe: Timeframe, window: Int) -> Timeframe {
+  calc_sma(timeframe, window, fn(bar) { bar.sma_small }, fn(bar, value) {
+    DataBar(..bar, sma_small: value)
+  })
+}
+
+pub fn calc_sma_medium(timeframe: Timeframe, window: Int) -> Timeframe {
+  calc_sma(timeframe, window, fn(bar) { bar.sma_medium }, fn(bar, value) {
+    DataBar(..bar, sma_medium: value)
+  })
+}
+
+pub fn calc_sma_large(timeframe: Timeframe, window: Int) -> Timeframe {
+  calc_sma(timeframe, window, fn(bar) { bar.sma_large }, fn(bar, value) {
+    DataBar(..bar, sma_large: value)
+  })
+}
+
+pub fn calc_sma_huge(timeframe: Timeframe, window: Int) -> Timeframe {
+  calc_sma(timeframe, window, fn(bar) { bar.sma_huge }, fn(bar, value) {
+    DataBar(..bar, sma_huge: value)
+  })
 }
 
 /// Step: `YinLeaf` / `YangLeaf` recognition; a settled leaf is written into

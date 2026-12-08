@@ -39,7 +39,7 @@ pub fn main() {
 /// the signature — the compiler enforces this binding.
 pub fn sma_tiny_value_signature_test() {
   let _pure: fn(Float, Option(Float), Int, Option(Float), Int) -> Float =
-    sma.sma_tiny_value
+    sma.sma_value
   Nil
 }
 

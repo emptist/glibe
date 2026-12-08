@@ -32,73 +32,20 @@
 //// newest-first List. No arithmetic changes: the five SMA series, Welford σ
 //// and KDJ still read the previous bar at `working_databar.idx - 1` and the
 //// bar leaving a window of `size` at `working_databar.idx - size`.
+//// WHY THERE IS NO `compute_bar` HERE ANYMORE (owner 2026-12-08):
+//// *"databar_processing 用来拆分，你又把它混合起来"*. The black box that
+//// called all five SMA series + σ + band + KDJ in one function body was the
+//// exact "混杂庞杂 function" the owner ruled out. The computation now lives
+//// as the `indicator` INNER PIPE in `timeframe.gleam` — one `calc_xxx` step
+//// per indicator, each calling the pure function in its own module. This
+//// file keeps only the bar-admission test (`single_bar_test`), which is a
+//// separate concern: it validates the bar the pipe produced, it does not
+//// compute indicators.
 
-import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/list
-import glibe/bollinger
-import glibe/config.{
-  type IndicatorNumbers, SmaHuge, SmaLarge, SmaMedium, SmaSmall, SmaTiny,
-}
 import glibe/databar.{type DataBar}
-import glibe/kdj
-import glibe/sma
-
-/// One call per indicator, in one order. `databar` is the bar just closed;
-/// `databar_dict` is the settled bars, keyed by idx, which do **not** yet
-/// contain it — it is computed against them, and the archive step joins it last.
-///
-/// The COMPLETE frozen-glib indicator set (owner 2026-11-23: *"所有技术指标，
-/// glib有的，你不能残缺不全"*), in the exact order of glib
-/// `indicator.gleam:35-54`:
-///   1. all five SMA series (tiny/small/medium/large/huge);
-///   2. `bb_m` = the SELECTED centre, never a hard-coded `sma_medium`
-///      (glib `indicator.gleam:45`); the week and the month select small/tiny,
-///      which is possible because the bar carries all five series;
-///   3. Welford σ over that centre's OWN span — the selected centre's window
-///      (glib `bollinger.gleam:165`);
-///   4. all seven Bollinger lines — `band` + `write_band`; the lower edge is
-///      floored BEFORE the 0.618/0.382 interpolation;
-///   5. KDJ — cached-extreme RSV, K/D/J and M.
-///
-/// Every recurrence is O(1): add-arriving/subtract-leaving (SMA, M), a Welford
-/// M2 state (σ), cached-extreme amortised extrema from the window (KDJ).
-/// No `Σx²−(Σx)²/n`, no per-databar window walk.
-pub fn compute_bar(
-  databar: DataBar,
-  databar_dict: Dict(Int, DataBar),
-  settings: IndicatorNumbers,
-) -> DataBar {
-  // 1. All five SMA series — each an O(1) add-arriving / subtract-leaving
-  //    recurrence carried on its own field (glib indicator.gleam:40-44).
-  let working_databar = sma.sma_series(databar, databar_dict, settings, SmaTiny)
-  let working_databar =
-    sma.sma_series(working_databar, databar_dict, settings, SmaSmall)
-  let working_databar =
-    sma.sma_series(working_databar, databar_dict, settings, SmaMedium)
-  let working_databar =
-    sma.sma_series(working_databar, databar_dict, settings, SmaLarge)
-  let working_databar =
-    sma.sma_series(working_databar, databar_dict, settings, SmaHuge)
-  // 2. bb_m is the SELECTED centre, never recomputed (glib
-  //    indicator.gleam:45). σ spans that centre's own window (glib
-  //    bollinger.gleam:165): week/month select small/tiny, now possible
-  //    because the bar carries all five series.
-  let bb_m = sma.sma_of(working_databar, settings.sma_for_bbm)
-  let #(sigma, sigma_state) =
-    bollinger.sigma_stream(
-      working_databar,
-      databar_dict,
-      sma.size_of(settings, settings.sma_for_bbm),
-    )
-  // 3. All seven Bollinger lines, lower edge floored then interpolated.
-  let lines = bollinger.band(bb_m, sigma, settings.bb_multiplier)
-  let working_databar =
-    bollinger.write_band(working_databar, lines, sigma_state)
-  // 4. KDJ — cached-extreme RSV, K/D/J and the O(1) rolling mean M.
-  kdj.kdj_stream(working_databar, databar_dict, settings)
-}
 
 /// Why `single_bar_test` refused a bar — glib `indicator.gleam:80-82`. Names
 /// the two bands that broke the strict order and the bar they broke it on, so
