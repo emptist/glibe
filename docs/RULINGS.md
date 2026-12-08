@@ -7956,6 +7956,55 @@ R71 裁定二：*"`sourcebar_gate` 要读 timeframe中定义的field growing_tar
 > **配对语义需要 owner 一句话** —— 已登记 `docs/PENDING_DECISIONS.md`。
 > **既不擅自删除（无据），也不擅自发明新语义（会造 owner 没说的东西）。**
 
+##### 2.3.1 owner 2026-12-09 给出答案：这条「张力」是我的误解，字段的用途是**另一个东西**
+
+owner 逐字（回答「`growing_sourcebar` 为什么需要？」）：*"因为有些数据源，会需要他。
+例如某数据源，以1hour data为例，他会每隔几秒钟给你一个1hour bar注意，他每次给你的
+都不同，为什么，因为没结束，这时候，**不是小周期合成大周期问题，他已经是1hour bar，
+可是没有完成**"*
+
+**关键区分（我此前一直混为一谈）**：
+
+| | 小周期合成大周期 | **同一周期未闭合 bar 的反复到达** |
+|---|---|---|
+| 例 | IB 的 5 秒 bar 合成 1 分钟 bar | 某数据源每隔几秒给一个 **1hour bar**，每次值都不同，因为**这根还没结束** |
+| 交付的 bar 的周期 | 小周期 → 大周期 | **已经是 1hour 变体**，只是 `closed` 为假 |
+| 谁做 | provider 侧（`ib/sourcebar.gleam` 的 `five_second_to_*`） | **Timeframe 层** —— 这正是 `growing_target_sourcebar` 的职责 |
+| 状态存哪 | provider 自己的类型（`Option(IbSourceBar)`） | **`Timeframe.growing_target_sourcebar: Option(SourceBar)`** |
+
+⇒ **我上面写的「张力」不成立**：provider 侧的小周期合成与本字段**是两件不同的事**，
+互不冲突。owner 描述的场景里，provider 交付的是**标准 SourceBar 变体、但 `closed`
+为 `Some(False)`**（未完成），gate 把它与 `growing_target_sourcebar` 里的那根
+**正在生长的同周期 bar** 配对：合并 → 继续生长；最终 `closed` 为真时产出完整的
+DataBar 并清空 growing。
+
+**基础设施已备好（2026-12-09 实测）**：`SourceBar` 的**每个变体**都有
+`closed: Option(Bool)`（`api/sourcebar.gleam:147-227`），正是 owner 2026-11-30 逐字
+说的 *"标准SourceBar 仅需一个 closed: option(Boolean) field"*。三态含义：
+- `Some(True)` —— 已闭合（Binance 全是这个：`binance/kline.gleam:279-349`）；
+- `Some(False)` —— **未闭合，正在生长**（owner 2026-12-09 描述的场景；
+  **当前无 provider 交付它**）；
+- `None` —— **"这个数据源不告诉我"**，不是"未闭合"（IB 的官方八字段没有 closed
+  标志，`ib/sourcebar.gleam:396-446` 填 `None`；两者不同，因为类型是
+  `Option(Bool)` 不是 `Bool`）。
+
+⇒ **R71 裁定二的配对职责有明确落点**，且**不需要删除任何东西**：
+`growing_target_sourcebar` 保留（owner 11-13 定）、由 gate 消费（R71 裁定二）、
+承载的正是 owner 2026-12-09 描述的「正在生长的同周期 bar」。
+
+**⇒ 本文件 `docs/PENDING_DECISIONS.md` 的「决策 A」撤销**（owner 已回答，
+登记它是我把该自己读懂的事包装成了提问）。**实现归属**：Phase 20-01
+（R93 §2：gate 返回 SourceBar 变体 + `timeframe.sourcebar_to_databar`）——
+**gate 的新形状必须让「未闭合 bar 与 growing 配对」这件事落在 gate 里**，
+那正是它名字里那个 "bar gate" 的职责，也是 R71 裁定二要的。
+
+**未决的只剩实现细节（不是裁决，我自己定）**：
+- 未闭合 bar 到达时：与 `growing_target_sourcebar` 合并（取 high 的较大者、
+  low 的较小者、volume 累加、close 取最新），写回 growing，**不产出 DataBar**；
+- 闭合 bar 到达时：与 growing 配对后产出**一根完整 DataBar**，growing 清空；
+- 无 growing 而来的是闭合 bar：直接产出 DataBar（当前路径）；
+- 无 growing 而来的是未闭合 bar：建立 growing。
+
 ### 3. `working_databar_archived` 新增 `archived_databar` 字段
 
 - **裁定**：`working_databar_archived` 在归档时，把**过去的 working_databar**（即刚被

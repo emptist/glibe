@@ -159,10 +159,15 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   `working_databar_archived`, first reader `calc_sma` (the dict lookup stays as the fallback
   for the first bar). 159 passed; five gates 0; WAE still 9. **It is a SEMANTIC change, not a
   speed-up** (R93 §3.1).
-- [ ] 20-05: the other 5 of the 6 "read the previous bar" sites (R93 §3.2) — `sma.sma_stream`,
-  `bollinger.sigma_stream`, `kdj.kdj_stream`, `kdj.rsv_extrema`, `leaf.cma_recurrence` each
-  look up `idx - 1` INSIDE a pure function. The previous bar becomes a PARAMETER taken at the
-  `timeframe` call site — **not** a `Timeframe` argument (owner 2026-12-08 layering).
+- [ ] 20-05: the other 5 of the 6 "read the previous bar" sites (R93 §3.2/§3.3) — the pure
+  modules must not touch the dict at all (owner 2026-12-09: *"模块之外也不应该需要
+  dict.size之类的东西，因为你所有的之外都是从timeframe里面call的，所以function参数设计好
+  就可以直接传递需要的东西"*). **PARTIAL DONE 2026-12-09** (`3b47d53` RED →
+  `98e980a` GREEN): `leaf.cma_value` · `bollinger.sigma_value` · `kdj.kdj_value` are the
+  new pure steps; `sma_stream` now delegates to the pure `sma.sma_value`; `leaf.gleam` no
+  longer imports `gleam/dict` at all. 165 passed, numbers unchanged. **Remaining**: retire
+  `sma.sma_stream` / `sma.sma_series` (production-dead, kept only as a test baseline) and
+  move the remaining dict reads into the `timeframe` adapters.
 - [ ] 20-03: **部门层** — Desk 之下建分析部门与交易部门（自动 + 手动两条路径），
   按 R50/R80 定归属；Order / Fill 类型无 owner 逐字依据，**先查
   `docs/QUESTIONS-2026-12-08-trading-path.md` 的记录，不编造字段**。
