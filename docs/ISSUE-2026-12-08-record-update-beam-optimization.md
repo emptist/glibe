@@ -98,6 +98,41 @@ Gleam **确实**为每个自定义类型生成了 `.hrl` 里的 `-record(bar, {.
 加裸 `element/2` 与 `{bar, ...}` 构造。record 声明只为外部 Erlang 互操作而存在，
 Gleam 自己的 codegen 不用它。于是 OTP 的 record 合并优化对 Gleam 代码完全不可用。
 
+## owner 再追问："连续 update 是针对单 value 的，因此被 BEAM 优化，不耗时"
+
+这句指出了我先前 probe 的**形态错误**，必须用真实形态重测。
+
+### 真实代码形态（源码取证）
+
+`indicator.gleam:75-100` 的 `compute_bar` 是 **8 次跨函数的单字段 update**：
+5 次 `sma.sma_series(...)` + `write_band` + `kdj.kdj_stream`（内部 k/d/j 与 m 各一次）；
+每次 `sma.gleam:91-95` / `kdj.gleam:64` 只改**一个字段** `DataBar(..bar, f: v)`。
+我先前 probe 写的是"一个函数内连续 8 次 inline update"，**不是真实形态**。
+
+### 重测结果（26 字段，N=200,000，同次运行交替）
+
+| 形态 | 耗时 |
+|---|---|
+| `read_only`（无 update） | 2.0 ms |
+| `one`（单次单字段 update） | 13.6 ms |
+| `combined`（一次改 8 字段） | 9.5–12.3 ms |
+| `eight_inline`（我先前 probe，单函数内 8 次） | 81 ms |
+| **`real_shape`（8 次跨函数单字段 update = compute_bar 真实形态）** | **91–107 ms** |
+
+**真实形态比 inline 形态更慢**（跨函数调用额外阻断了任何可能的合并）。
+
+### 单字段 update 生成的指令
+
+反汇编 `probe2-dis.txt`：**294 次 `get_tuple_element` + 17 次 `put_tuple`，零 `update_record`**。
+Gleam 的 `Bar(..b, a0: v)` 无论改 1 个还是 8 个字段，都重建整个 26 字段 tuple。
+
+### 判定
+
+owner 这句在**原生 Erlang record 语法**下成立（§发现 1：单 value update 被合并到 1.0×）；
+在 **Gleam 下不成立**——Gleam 从不发 `update_record`，每次单 value update 都是一次完整
+tuple 重建，8 次就是 8 次。我先前"比较公正"的说法**只在代码生成层成立，在形态层不成立**：
+先前 probe 低估了真实代价（81ms vs 91–107ms）。这使"流末一次组装"的收益**更大**，不是更小。
+
 ## 结论
 
 1. **owner 问"按理说不应该这样"——对**：BEAM 层面确实优化到 1.0×，没有浪费。
@@ -105,8 +140,10 @@ Gleam 自己的 codegen 不用它。于是 OTP 的 record 合并优化对 Gleam 
    **也不是容器选择**（读法 B：map 更慢 ~4×）。
    **根因是 Gleam codegen**：生成显式 `element/put_tuple` 重建，
    既没用自己发出的 `.hrl` record 声明，也没有等价的 `update_record` 合并。
-3. **比较公正**：同工具链、同字段数、只变写法；两种独立路径（Gleam 源码 / 显式 tuple）比值一致。
-4. **对"结果组装是否多余"的判断**：在 Gleam 现状下，流末一次组装仍有 ~8× 收益，**不多余**。
+3. **比较在代码生成层公正，在形态层曾不公**：同工具链、同字段数成立；但我最初用 inline 8 次
+   （81ms）低估了真实跨函数形态（91–107ms）。已按 `compute_bar` 真实形态重测。
+4. **对"结果组装是否多余"的判断**：在 Gleam 现状下，真实形态 ~91–107ms vs 一次组装 ~10ms，
+   约 **9–11×** 收益，**不多余**。
    但收益的根因是 Gleam 代码生成的欠缺，不是 BEAM 或 tuple 的固有限制。
    若将来 Gleam 生成 `update_record`，这层优化会变得无意义——待观察项，不是现在改的理由。
 5. **本 issue 零 `src/` 改动**，仅实测与记录。
