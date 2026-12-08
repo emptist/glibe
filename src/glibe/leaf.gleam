@@ -44,7 +44,6 @@
 //// the previous databar at `working_databar.idx - 1` (the old list head); the
 //// N_old = idx - start_idx arithmetic (R3) is unchanged.
 
-import gleam/dict.{type Dict}
 import gleam/int
 import gleam/option.{type Option, None, Some}
 import glibe/databar.{type DataBar, DataBar}
@@ -121,67 +120,93 @@ pub fn leaf_depth(leaf: DataLeaf) -> Float {
   }
 }
 
-/// One step of a leaf's running mean (R3). `leaf_cma` calls it with the
-/// leaf's `start_bar.idx` and two field readers. READS `databar.idx` and the
-/// previous databar's mean at `idx - 1` (Phase 10 S1: the dict key replacing
-/// the old newest-first list head); WRITES one `Float`. No walk of the dict.
-/// A leaf born this bar returns that bar's own raw value, never a zero sentinel (R3).
+/// One step of a leaf's running mean (R3). Owner 2026-12-09 (R93 §3.3): the
+/// history is prepared by the caller (`timeframe`), so this function takes the
+/// previous bar's mean AS A VALUE and never looks in the dict.
+///
+///   `databar`               — the bar in hand;
+///   `previous_mean`         — the previous bar's carried mean for this leaf's
+///                              polarity, `None` when there is no previous bar;
+///   `start_idx`             — the leaf's `start_bar.idx`;
+///   `cma_of_previous_bar`   — how to read the carried mean off a bar;
+///   `raw_of`                — how to read the raw value off a bar.
+///
+/// A leaf born on this bar returns that bar's own raw value, never a zero
+/// sentinel (R3).
 pub fn cma_recurrence(
   databar: DataBar,
-  databar_dict: Dict(Int, DataBar),
+  previous_mean: Option(Float),
   start_idx: Int,
-  cma_of_previous_databar: fn(DataBar) -> Float,
+  cma_of_previous_bar: fn(DataBar) -> Float,
   raw_of: fn(DataBar) -> Float,
 ) -> Float {
   // R3: N_old = idx - start_idx is the number of bars already held. Born on
   // this bar (N_old = 0) returns its own raw value, never 0.0. Otherwise the
-  // previous mean is read from `idx - 1` (DICT-REFACTOR-ANALYSIS:60) — the
-  // same bar the list head held.
+  // previous mean comes from the caller.
   let DataBar(idx: idx, ..) = databar
   let held = idx - start_idx
-  case held {
-    0 -> raw_of(databar)
-    _ ->
-      case dict.get(databar_dict, idx - 1) {
-        Error(_) -> raw_of(databar)
-        Ok(previous_databar) -> {
-          let numerator =
-            cma_of_previous_databar(previous_databar)
-            *. int.to_float(held)
-            +. raw_of(databar)
-          let denominator = int.to_float(held + 1)
-          numerator /. denominator
-        }
-      }
-  }
+  cma_value(raw_of(databar), previous_mean, held)
 }
 
 /// The leaf's running mean on this bar, of the selected moving average and
 /// NOT of the price (R3, owner, verbatim: *"CMA 当然同样是选定均线的均值
 /// 呀"*). `timeframe.leaves` calls it for both growing twins and writes
-/// the result onto `working_databar` (R39); `cma_recurrence` is its one
-/// step, with `leaf.start_bar.idx` as `start_idx`.
+/// the result onto `working_databar` (R39).
+///
+/// Owner 2026-12-09 (R93 §3.3): the previous bar comes in AS AN ARGUMENT —
+/// this module does not look in the dict. `previous_databar` is the bar before
+/// the one in hand (`None` when there is none).
 pub fn leaf_cma(
   databar: DataBar,
-  databar_dict: Dict(Int, DataBar),
+  previous_databar: Option(DataBar),
   leaf: DataLeaf,
 ) -> Float {
   // R3: the twin of the SAME polarity carries the previous mean; the raw
   // value averaged is the selected MA (sma_tiny), never the price. Ported from
-  // the frozen glib leaf.gleam:147-159. cma_recurrence reads the previous twin
-  // at `working_databar.idx - 1` (Phase 10 S1); a leaf born this bar returns
-  // its own MA.
-  let cma_of_previous_databar: fn(DataBar) -> Float = case leaf {
+  // the frozen glib leaf.gleam:147-159. A leaf born this bar returns its own MA.
+  let cma_of_previous_bar: fn(DataBar) -> Float = case leaf {
     YinLeaf(_, _, _) -> fn(databar: DataBar) { databar.yin_leaf_cma }
     YangLeaf(_, _, _) -> fn(databar: DataBar) { databar.yang_leaf_cma }
   }
+  let previous_mean = case previous_databar {
+    Some(previous) -> Some(cma_of_previous_bar(previous))
+    None -> None
+  }
   cma_recurrence(
     databar,
-    databar_dict,
+    previous_mean,
     leaf.start_bar.idx,
-    cma_of_previous_databar,
+    cma_of_previous_bar,
     fn(databar) { databar.sma_tiny },
   )
+}
+
+/// THE PURE STEP of the leaf's running mean (R3). Owner 2026-12-09 (R93 §3.3):
+/// a function in this module takes the values it needs as ARGUMENTS and never
+/// asks the dict what it contains — the caller (`timeframe`) prepares them,
+/// because it is the one layer that knows about history.
+///
+///   `raw`            — this bar's selected MA (`sma_tiny`), never the price (R3);
+///   `previous_mean`  — the previous bar's carried mean for this leaf's polarity,
+///                      `None` when there is no previous bar;
+///   `held`           — how many bars this leaf has already held
+///                      (`idx - start_bar.idx`).
+///
+/// A leaf born on this bar (`held == 0`) returns its own raw value, never a
+/// zero sentinel (R3).
+pub fn cma_value(raw: Float, previous_mean: Option(Float), held: Int) -> Float {
+  case held {
+    0 -> raw
+    _ ->
+      case previous_mean {
+        None -> raw
+        Some(previous) -> {
+          let numerator = previous *. int.to_float(held) +. raw
+          let denominator = int.to_float(held + 1)
+          numerator /. denominator
+        }
+      }
+  }
 }
 
 /// One bar of a yin leaf's life. `timeframe.leaves` reads

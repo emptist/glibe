@@ -133,6 +133,12 @@ pub fn size_of(settings: IndicatorNumbers, name: SmaSeries) -> Int {
 /// The previous bar is `working_databar.idx - 1`; the leaving bar is
 /// `working_databar.idx - size` (DICT-REFACTOR-ANALYSIS:60,62). Both idx
 /// expressions are exactly the list version's head / split-tail positions.
+///
+/// Owner 2026-12-09 (R93 §3.3): this is the THIN ADAPTER — the arithmetic is
+/// the pure `sma_value`; the history (the previous bar, the leaving bar, how
+/// many bars are settled) is read HERE, at the one layer that knows about the
+/// dict, and handed over as values. The three branches are the same ones
+/// `sma_value` has, so the numbers do not move.
 pub fn sma_stream(
   working_databar: DataBar,
   databar_dict: Dict(Int, DataBar),
@@ -147,40 +153,28 @@ pub fn sma_stream(
     Error(_) -> write_mean(working_databar, arriving_close)
     Ok(previous_databar) -> {
       let held = dict.size(databar_dict)
-      case held >= size {
-        // Fewer settled than the span: none has left; divide by databars held.
-        // `held` replaces `list.length(held)`; O(1) in both carriers.
-        False -> {
-          let divisor = int.to_float(held)
-          let mean =
-            { divisor *. read_mean(previous_databar) +. arriving_close }
-            /. { divisor +. 1.0 }
-          write_mean(working_databar, mean)
-        }
-        // Full window: add the arriving value, subtract the one that left.
-        True -> {
-          let divisor = int.to_float(size)
-          let leaving_value = case
-            dict.get(databar_dict, working_databar.idx - size)
-          {
-            Ok(leaving_databar) -> raw_of(leaving_databar)
-            // Unreachable while idx is continuous from 0 with no gaps and
-            // every archived bar is keyed by its own idx. Keeping the
-            // previous bar as the fallback avoids a panic (core §7) and
-            // makes a broken invariant show up as a wrong mean, not a crash.
-            Error(_) -> read_mean(previous_databar)
-          }
-          let mean =
-            {
-              divisor
-              *. read_mean(previous_databar)
-              +. arriving_close
-              -. leaving_value
-            }
-            /. divisor
-          write_mean(working_databar, mean)
-        }
+      // `held` replaces `list.length(held)`; O(1) in both carriers.
+      let leaving_value = case
+        dict.get(databar_dict, working_databar.idx - size)
+      {
+        Ok(leaving_databar) -> Some(raw_of(leaving_databar))
+        // Unreachable while idx is continuous from 0 with no gaps and every
+        // archived bar is keyed by its own idx. `sma_value` falls back to the
+        // previous mean in that case — the same fallback this function used
+        // before the split, so the numbers do not move (core §7: a broken
+        // invariant shows up as a wrong mean, not a crash).
+        Error(_) -> None
       }
+      write_mean(
+        working_databar,
+        sma_value(
+          arriving_close,
+          Some(read_mean(previous_databar)),
+          held,
+          leaving_value,
+          size,
+        ),
+      )
     }
   }
 }

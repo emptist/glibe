@@ -552,20 +552,24 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       }
       // Frozen glib timeframe.gleam:542-545: the CMA is written onto the bar
       // carried by the GROWING twin after this bar's growth (on a death bar,
-      // the newborn). leaf_cma reads the previous twin's CMA at
-      // `working_databar.idx - 1` (O(log n) dict lookup); a bar born this bar
-      // returns its own sma_tiny.
+      // the newborn). Owner 2026-12-09 (R93 §3.3): the previous bar comes
+      // from `archived_databar` — this module no longer hands the leaf module
+      // a dict to dig in. A bar born this bar returns its own sma_tiny.
+      let previous_databar_option = case previous_databar {
+        Ok(databar) -> Some(databar)
+        Error(_) -> None
+      }
       let computed_databar =
         databar.DataBar(
           ..working_databar,
           yin_leaf_cma: leaf.leaf_cma(
             working_databar,
-            timeframe.databar_dict,
+            previous_databar_option,
             growing_yin_leaf,
           ),
           yang_leaf_cma: leaf.leaf_cma(
             working_databar,
-            timeframe.databar_dict,
+            previous_databar_option,
             growing_yang_leaf,
           ),
         )

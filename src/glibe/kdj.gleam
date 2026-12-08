@@ -26,6 +26,7 @@
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
+import gleam/option.{type Option, None, Some}
 import glibe/config.{type IndicatorNumbers}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
@@ -35,31 +36,63 @@ import glibe/sma
 /// leaving databar WAS an extreme), then K/D/J rolling with one alpha seeded
 /// at 50, then M: the O(1) rolling mean of this bar's freshly computed K over
 /// `kdj_m_period`.
-/// Phase 10 S1: `databar_dict` is keyed by idx; cached extremes come from
-/// `working_databar.idx - 1` (the old list head), K's streaming mean from the
-/// same dict via `sma.sma_stream` (DICT-REFACTOR-ANALYSIS:60,62).
+///
+/// Owner 2026-12-09 (R93 §3.3): the previous bar's K / D come in as VALUES
+/// (the caller prepares them); the arithmetic is the pure `kdj_value` and the
+/// pure `sma.sma_value`. The window's extremes are still computed here, because
+/// the amortised rescan needs the whole idx RANGE (R93 §3.1.1 class C) —
+/// that one is the algorithm's own requirement, not a convenience lookup.
 pub fn kdj_stream(
   working_databar: DataBar,
   databar_dict: Dict(Int, DataBar),
   settings: IndicatorNumbers,
 ) -> DataBar {
+  kdj_stream_with(
+    working_databar,
+    databar_dict,
+    settings,
+    previous_kdj(working_databar, databar_dict),
+  )
+}
+
+/// The previous bar's K and D, read where the history lives (the `timeframe`
+/// side in production; this adapter keeps the same shape for the offline
+/// tests). `None` when nothing is settled yet — the oscillator then seeds
+/// K and D at 50.
+fn previous_kdj(
+  working_databar: DataBar,
+  databar_dict: Dict(Int, DataBar),
+) -> #(Option(Float), Option(Float)) {
+  case dict.get(databar_dict, working_databar.idx - 1) {
+    Ok(databar) -> #(Some(databar.k), Some(databar.d))
+    Error(_) -> #(None, None)
+  }
+}
+
+/// The oscillator, given the previous bar's K and D.
+pub fn kdj_stream_with(
+  working_databar: DataBar,
+  databar_dict: Dict(Int, DataBar),
+  settings: IndicatorNumbers,
+  previous: #(Option(Float), Option(Float)),
+) -> DataBar {
   let #(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx) =
     rsv_extrema(working_databar, databar_dict, settings.kdj_window_size)
-  let rsv = case kdj_h -. kdj_l <=. 0.0001 {
-    True -> 50.0
-    False -> { working_databar.close -. kdj_l } /. { kdj_h -. kdj_l } *. 100.0
-  }
   let alpha = 1.0 /. int.to_float(settings.kdj_k_period)
-  let #(kdj_k, kdj_d) = case dict.get(databar_dict, working_databar.idx - 1) {
-    Ok(databar) -> #(databar.k, databar.d)
-    Error(_) -> #(50.0, 50.0)
-  }
-  let k = { 1.0 -. alpha } *. kdj_k +. alpha *. rsv
-  let d = { 1.0 -. alpha } *. kdj_d +. alpha *. k
-  let j = 3.0 *. k -. 2.0 *. d
+  let #(k, d, j) =
+    kdj_value(
+      working_databar.high,
+      working_databar.low,
+      working_databar.close,
+      kdj_h,
+      kdj_l,
+      previous.0,
+      previous.1,
+      alpha,
+    )
   // K/D/J are written BEFORE M, because M reads this bar's freshly computed K
   // (glib kdj.gleam:46-63). M is the rolling mean of K over kdj_m_period, the
-  // same O(1) sma_stream recurrence — no array mean, no window walk.
+  // same O(1) `sma.sma_value` recurrence — no array mean, no window walk.
   let kdj_databar =
     DataBar(..working_databar, k: k, d: d, j: j)
     |> sma.sma_stream(
@@ -76,6 +109,52 @@ pub fn kdj_stream(
     kdj_l: kdj_l,
     kdj_l_idx: kdj_l_idx,
   )
+}
+
+/// THE PURE STEP of the KDJ oscillator (owner 2026-12-09, R93 §3.3): the
+/// arithmetic takes the values it needs as ARGUMENTS and never looks in the
+/// dict. The window's extremes are prepared by the caller (`timeframe`), which
+/// is the one layer that knows about history.
+///
+///   `high`      — this bar's high;
+///   `low`       — this bar's low;
+///   `close`     — this bar's close;
+///   `kdj_h`     — the window's highest high (prepared by the caller);
+///   `kdj_l`     — the window's lowest low (prepared by the caller);
+///   `previous_k`— the previous bar's K, `None` when nothing is settled;
+///   `previous_d`— the previous bar's D, `None` when nothing is settled;
+///   `alpha`     — the smoothing factor `1 / kdj_k_period`.
+///
+/// Returns K, D and J. M is NOT here: M is a moving mean of K, which is the
+/// O(1) `sma.sma_value` recurrence — the caller runs it with this bar's K.
+pub fn kdj_value(
+  high: Float,
+  low: Float,
+  close: Float,
+  kdj_h: Float,
+  kdj_l: Float,
+  previous_k: Option(Float),
+  previous_d: Option(Float),
+  alpha: Float,
+) -> #(Float, Float, Float) {
+  // A flat window is not an error — RSV is the conventional neutral 50 (glib
+  // `kdj.gleam:29`).
+  let rsv = case kdj_h -. kdj_l <=. 0.0001 {
+    True -> 50.0
+    False -> { close -. kdj_l } /. { kdj_h -. kdj_l } *. 100.0
+  }
+  let previous_k_value = case previous_k {
+    Some(value) -> value
+    None -> 50.0
+  }
+  let previous_d_value = case previous_d {
+    Some(value) -> value
+    None -> 50.0
+  }
+  let k = { 1.0 -. alpha } *. previous_k_value +. alpha *. rsv
+  let d = { 1.0 -. alpha } *. previous_d_value +. alpha *. k
+  let j = 3.0 *. k -. 2.0 *. d
+  #(k, d, j)
 }
 
 /// The cached highest-high / lowest-low of the window ending at

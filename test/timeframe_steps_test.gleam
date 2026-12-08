@@ -189,13 +189,15 @@ pub fn indicator_preserves_identity_and_list_test() {
 /// (`sma_tiny`), not of price, and its carried mean is the twin of the SAME
 /// polarity. A yin leaf reads `yin_leaf_cma` off the previous bar; a yang leaf
 /// reads `yang_leaf_cma`. Born this bar (held=0) returns its own sma_tiny.
+/// Owner 2026-12-09 (R93 §3.3): the previous bar is an ARGUMENT now — this
+/// module no longer digs in the dict. The numbers below are unchanged.
 pub fn leaf_cma_reads_twin_and_selected_ma_test() {
   let start = databar_at(10, 100.0, 101.0, 99.0, 100.0)
   let yin = leaf.YinLeaf(start, option.None, start)
   let yang = leaf.YangLeaf(start, option.None, start)
-  // born this bar: N=0 -> the bar's own sma_tiny; the dict is irrelevant
-  assert leaf.leaf_cma(start, dict.new(), yin) == 100.0
-  assert leaf.leaf_cma(start, dict.new(), yang) == 100.0
+  // born this bar: N=0 -> the bar's own sma_tiny; there is no previous bar
+  assert leaf.leaf_cma(start, option.None, yin) == 100.0
+  assert leaf.leaf_cma(start, option.None, yang) == 100.0
   // second bar: N=1, previous CMA 100, this bar's sma_tiny 80 -> 90
   let previous_databar =
     databar.DataBar(
@@ -204,11 +206,9 @@ pub fn leaf_cma_reads_twin_and_selected_ma_test() {
       yang_leaf_cma: 60.0,
     )
   let cur = databar_at(11, 80.0, 81.0, 79.0, 80.0)
-  // Phase 10 S1: the previous databar is keyed by its own idx (10 = cur.idx - 1).
-  let settled = dict.from_list([#(previous_databar.idx, previous_databar)])
-  assert leaf.leaf_cma(cur, settled, yin) == 90.0
+  assert leaf.leaf_cma(cur, option.Some(previous_databar), yin) == 90.0
   // yang uses ITS twin: previous yang_leaf_cma 60, raw 80 -> 70
-  assert leaf.leaf_cma(cur, settled, yang) == 70.0
+  assert leaf.leaf_cma(cur, option.Some(previous_databar), yang) == 70.0
   Nil
 }
 

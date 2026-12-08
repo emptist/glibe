@@ -21,8 +21,8 @@ import gleam/dict
 import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp
 import gleeunit
-import glibe/databar.{type DataBar, DataBar}
 import glibe/bollinger
+import glibe/databar.{type DataBar, DataBar}
 import glibe/kdj
 import glibe/leaf
 import glibe/sma
@@ -33,7 +33,13 @@ pub fn main() {
 }
 
 /// A bar with chosen idx / close / high / low and chosen carried SMA.
-fn databar_at(idx: Int, close: Float, high: Float, low: Float, sma: Float) -> DataBar {
+fn databar_at(
+  idx: Int,
+  close: Float,
+  high: Float,
+  low: Float,
+  sma: Float,
+) -> DataBar {
   DataBar(
     idx: idx,
     timestamp: timestamp.from_unix_seconds(1_499_040_000 + idx),
@@ -85,38 +91,33 @@ pub fn sma_value_takes_only_raw_values_test() {
 /// Welford state and the leaving bar's close AS VALUES — it must not be
 /// handed a `Dict` to dig in. The compiler enforces the binding.
 pub fn sigma_takes_values_not_a_dict_test() {
-  let _sigma:
-    fn(
-      Float,
-      Int,
-      Float,
-      Float,
-      Option(Float),
-      Int,
-    ) -> #(Float, #(Int, Float, Float)) = bollinger.sigma_value
+  let _sigma: fn(Float, Int, Float, Float, Option(Float), Int) ->
+    #(Float, #(Int, Float, Float)) = bollinger.sigma_value
   Nil
 }
 
-/// Promise 1c (SHAPE): the KDJ step takes the previous bar's K / D and the
-/// values its M recurrence needs — no `Dict` in sight.
+/// Promise 1c (SHAPE): the KDJ oscillator takes the window's extremes, this
+/// bar's OHLC, the previous bar's K / D and the alpha AS VALUES — no `Dict`.
+/// The window extremes are prepared on the timeframe side (that is where the
+/// dict lives); the oscillator itself is arithmetic.
 pub fn kdj_takes_values_not_a_dict_test() {
-  let _kdj:
-    fn(
-      Float,
-      Float,
-      Option(Float),
-      Option(Float),
-      Int,
-      Float,
-      Float,
-    ) -> #(Float, Float, Float, Float) = kdj.kdj_value
+  let _kdj: fn(
+    Float,
+    Float,
+    Float,
+    Float,
+    Float,
+    Option(Float),
+    Option(Float),
+    Float,
+  ) -> #(Float, Float, Float) = kdj.kdj_value
   Nil
 }
 
 /// Promise 1d (SHAPE): the leaf's CMA step takes the previous bar's mean as a
 /// value — no `Dict`.
 pub fn leaf_cma_takes_values_not_a_dict_test() {
-  let _cma: fn(Float, Float, Int, Option(Float)) -> Float = leaf.cma_value
+  let _cma: fn(Float, Option(Float), Int) -> Float = leaf.cma_value
   Nil
 }
 
@@ -130,8 +131,9 @@ pub fn sma_value_numbers_are_unchanged_test() {
   // Warm-up: one bar held, no leaving.
   assert sma.sma_value(10.0, Some(8.0), 1, None, 2) == 9.0
 
-  // Full window: two bars held, the leaving bar's value is subtracted.
-  assert sma.sma_value(12.0, Some(9.0), 2, Some(6.0), 2) == 7.5
+  // Full window: two bars held, the leaving bar's value is subtracted:
+  // (2 * 9 + 12 - 6) / 2 = 24 / 2 = 12.
+  assert sma.sma_value(12.0, Some(9.0), 2, Some(6.0), 2) == 12.0
 
   // Nothing settled: the bar's own value.
   assert sma.sma_value(5.0, None, 0, None, 2) == 5.0
@@ -148,9 +150,10 @@ fn values_from(
   leaving_close_of: fn(DataBar) -> Float,
   window: Int,
 ) -> #(Option(Float), Int, Option(Float)) {
-  let settled_count = dict.size(dict.from_list(
-    list_map_indexed(settled, fn(bar) { #(bar.idx, bar) }),
-  ))
+  let settled_count =
+    dict.size(
+      dict.from_list(list_map_indexed(settled, fn(bar) { #(bar.idx, bar) })),
+    )
   let previous_mean = case first_of(settled) {
     Some(bar) -> Some(previous_mean_of(bar))
     None -> None
@@ -223,7 +226,13 @@ pub fn prepared_values_equal_dict_read_values_test() {
         Ok(old) -> Some(old.close)
         Error(_) -> None
       }
-      sma.sma_value(second.close, Some(previous.sma_tiny), count, leaving_value, 2)
+      sma.sma_value(
+        second.close,
+        Some(previous.sma_tiny),
+        count,
+        leaving_value,
+        2,
+      )
     }
     Error(_) -> sma.sma_value(second.close, None, 0, None, 2)
   }

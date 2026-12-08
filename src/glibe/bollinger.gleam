@@ -29,6 +29,7 @@
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
+import gleam/option.{type Option, None, Some}
 import gleam/result
 import glibe/databar.{type DataBar, DataBar}
 
@@ -37,10 +38,11 @@ import glibe/databar.{type DataBar, DataBar}
 /// (glib `bollinger.gleam:160-186`). `sigma_add` then the inverse
 /// `sigma_remove` keeps the window sliding in O(1) without materialising it
 /// (UC-63).
-/// Phase 10 S1: `databar_dict` is keyed by idx; the carried Welford state is
-/// read from `working_databar.idx - 1` (the old list head) and the leaving
-/// observation from `working_databar.idx - window_size` (the old
-/// `list.drop(..., window_size - 1) |> list.first`). DICT-REFACTOR-ANALYSIS:60,62.
+///
+/// Owner 2026-12-09 (R93 §3.3): this is the THIN ADAPTER — the arithmetic
+/// lives in the pure `sigma_value`; the history (the previous bar's Welford
+/// state and the leaving bar's close) is read HERE, at the one layer that
+/// knows about the dict, and handed over as values.
 pub fn sigma_stream(
   working_databar: DataBar,
   databar_dict: Dict(Int, DataBar),
@@ -52,24 +54,61 @@ pub fn sigma_stream(
     Ok(databar) -> #(databar.sigma_n, databar.sigma_mean, databar.sigma_m2)
     Error(_) -> #(0, 0.0, 0.0)
   }
+  let leaving_close = case
+    dict.get(databar_dict, working_databar.idx - window_size)
+  {
+    Ok(databar) -> Some(databar.close)
+    Error(_) -> None
+  }
+  sigma_value(
+    working_databar.close,
+    sigma_n,
+    sigma_mean,
+    sigma_m2,
+    leaving_close,
+    window_size,
+  )
+}
+
+/// THE PURE STEP of the Welford σ (owner 2026-12-09, R93 §3.3): this function
+/// takes the values it needs as ARGUMENTS and never looks in the dict. The
+/// caller (`timeframe`) prepares them, because it is the one layer that knows
+/// about history.
+///
+///   `close`        — this bar's close (the observation being added);
+///   `sigma_n`      — the previous bar's Welford count;
+///   `sigma_mean`   — the previous bar's Welford mean;
+///   `sigma_m2`     — the previous bar's Welford M2;
+///   `leaving_close`— the close of the bar dropping out of a full window,
+///                     `None` while the window is still filling;
+///   `window_size`  — the window in bars.
+///
+/// Returns σ and the carried state `(sigma_n, sigma_mean, sigma_m2)` to write
+/// onto this bar for the next one (glib `bollinger.gleam:160-186`). The window
+/// slides in O(1): `sigma_add` then the inverse `sigma_remove` — the window is
+/// never materialised (UC-63).
+pub fn sigma_value(
+  close: Float,
+  sigma_n: Int,
+  sigma_mean: Float,
+  sigma_m2: Float,
+  leaving_close: Option(Float),
+  window_size: Int,
+) -> #(Float, #(Int, Float, Float)) {
   let #(added_sigma_n, added_sigma_mean, added_sigma_m2) =
-    sigma_add(sigma_n, sigma_mean, sigma_m2, working_databar.close)
+    sigma_add(sigma_n, sigma_mean, sigma_m2, close)
   let sigma_state = case sigma_n >= window_size {
     True -> {
-      // Unreachable-miss fallback mirrors the old `Error` arm; under the
-      // continuous-idx invariant the key always exists when sigma_n >= size.
-      let leaving_databar_close = case
-        dict.get(databar_dict, working_databar.idx - window_size)
-      {
-        Ok(databar) -> databar.close
-        Error(_) -> working_databar.close
+      // The leaving bar is absent only when the invariant is broken (a gap in
+      // the idx sequence). The fallback mirrors the pre-refactor behaviour
+      // exactly — this bar's close stands in for the missing one — so the
+      // numbers do not move (R93 §3.3: this change relocates where values
+      // are READ, it must not alter what is computed).
+      let leaving = case leaving_close {
+        Some(value) -> value
+        None -> close
       }
-      sigma_remove(
-        added_sigma_n,
-        added_sigma_mean,
-        added_sigma_m2,
-        leaving_databar_close,
-      )
+      sigma_remove(added_sigma_n, added_sigma_mean, added_sigma_m2, leaving)
     }
     False -> #(added_sigma_n, added_sigma_mean, added_sigma_m2)
   }
