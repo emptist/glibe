@@ -13,13 +13,57 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2026-11-30（决策区当前 **0 项**）。原「决策 1 — IB 合成入口」**整条撤销**：
-> owner 2026-11-30 批注逐字裁定「你的问题完全不存在事实」——那不是待裁决分叉，
-> 是我把"转化"篡改成"合成"、把本该自己调研的工作包装成选择题。撤销记录见下方决策 1。
+> 最后更新：2026-12-09（决策区当前 **1 项** — 「决策 A：细周期合成的派发归
+> instrument 还是留 provider」，2026-12-09 登记）。
+> 原「决策 1 — IB 合成入口」**整条撤销**：owner 2026-11-30 批注逐字裁定
+> 「你的问题完全不存在事实」——那不是待裁决分叉，是我把"转化"篡改成"合成"、
+> 把本该自己调研的工作包装成选择题。撤销记录见下方决策 1。
 
 ---
 
 ## 需要你决定（只看这一节）
+
+### 决策 A — 细周期合成的「派发」归 instrument 还是留 provider？（`growing_target_sourcebar` 的读者与写者）
+
+> **状态**：2026-12-09 登记。**这是 owner 的设计问题，不是我的阅读缺口** ——
+> 下列三条都是 owner 自己的裁决，它们指向**两个不同的层**，我无权替 owner 调和。
+
+**owner 已裁定的三条（逐字 / 行号）**：
+
+1. **2026-11-13**：`growing_target_sourcebar` **是 `Timeframe` 的字段**
+   （`docs/RULINGS.md:6838` 引为「与 owner 2026-11-13 的裁定：**一致**」）——
+   即**形状 A′：该字段留在 `Timeframe`，不做 type 改动**。
+2. **2026-11-13（合成层归属）**：**合成层由 `instrument.gleam` 派发**
+   （`docs/RULINGS.md:6809-6811`：*"完整性的判定是
+   `interval.sourcebar_closed(...)`，它在 `ib/sourcebar.gleam` 的 `accumulate` 里
+   （合成层），而**合成层由 `instrument.gleam` 派发**"*）。
+   同日 owner 亦逐字：*"ib只有5秒钟realtime 数据给你的话，他的模块把标准化的5秒数据
+   给你 instrument 了，**看你 instrument 如何组织安排工作，去把标准的小sourcebar合成
+   标准的大sourcebar了**"*（决策 1 的批注原文）。
+3. **2026-11-24（R71 裁定二）**：*"`sourcebar_gate` 要读 timeframe 中定义的 field
+   `growing_target_sourcebar` 不是吗？怎么把它拿走？"* —— **gate 消费它**，
+   这是 gate 不能删、不能搬的理由。
+
+**2026-12-09 实测到的断裂**：
+
+- `Timeframe.growing_target_sourcebar` 现在**只写不读**（唯一写入
+  `src/glibe/instrument.gleam:106` 恒为 `None`，无任何读者）。
+- 合成（`accumulate`）现在住在 **provider 侧** `src/glibe/ib/sourcebar.gleam`
+  的 `five_second_to_*` 九臂，**`instrument.gleam` 不再派发**。
+- ⇒ **状态无生产者、gate 无消费者** —— 三条裁决描述的那条链
+  （instrument 派发 → 状态进 Timeframe → gate 消费）在代码里**断了**。
+
+**需要 owner 定的**（只问这一句，其余我自己做）：**细周期合成的「派发」应该
+回到 `instrument` 层（那么 `growing_target_sourcebar` 恢复生产者与消费者，
+R71 裁定二自然成立），还是留在 provider 侧（那么该字段在 Timeframe 上失去存在
+理由，须按 R32/R80 处置）？**
+
+**我已做 / 不会做的事**：R93 §2（gate 返回 SourceBar 变体 +
+`timeframe.sourcebar_to_databar` + 管道内一步）**与这一问无关，照做不误**；
+**不会擅自删除该字段**（owner 2026-12-09 已否定「它是错误设计」这个说法 ——
+*"你这句话毫无根据，是错误的"*），也**不会擅自发明**新的配对语义。
+
+---
 
 ### 已撤销（2026-11-30）— 原「决策 1：IB 合成入口」（我制造的三选一，owner 逐字否定）
 

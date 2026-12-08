@@ -7919,6 +7919,43 @@ R71 裁定二：*"`sourcebar_gate` 要读 timeframe中定义的field growing_tar
 正是 owner 说的"文档写好了，代码完全脱节"。按 R32「按所有权加字段」与 R80
 「一个文件一条归属关系」：**字段的存在必须有真实的读者与写者**。
 
+> **⚠ 2026-12-09 owner 当场否定本段的后半（自我更正）**
+>
+> owner 逐字：*"而 growing_target_sourcebar 是错误设计，应删除 你这句话毫无根据，是错误的"*
+> —— 他否定的是**「它是错误设计」这个说法**，以及据此推出的删除结论。
+>
+> **我读错了什么**：上一段的两个选项里我写了「它是历史遗留、该删除」，
+> 而我的**依据**（当时心里引的）是 R71 补段 owner 那句
+> *"你在混淆两个 implement 你自己的 glibe **错误定义** 和使用了 growing_target_sourcebar，
+> 不是 glib"*。
+> **那句里的「错误定义」指的是我自己实现里搞错的设计**（我把 growing 配对说成
+> "glib 也用"、以及 glibe 引入该字段偏离 glib 这件事），
+> **不是**指 `growing_target_sourcebar` 这个字段是错误设计。
+> **R71 补段我自己写下的第 2 点恰恰写着**："glibe 自己的 `growing_target_sourcebar`：
+> **合成层字段，owner 11-13 定**；是 glibe 独有，不是 glib 的" ——
+> **我把同一段里自己的结论也读反了。**
+>
+> **有据的处置（全部出自 RULINGS，不是推断）**：
+> 1. **owner 2026-11-13 的裁定**：*"growing_target_sourcebar 是 Timeframe 字段"*
+>    （`RULINGS.md:6838` 引为「与 owner 2026-11-13 的裁定：**一致**」）——
+>    即**形状 A′：该字段留在 `Timeframe`，不做 type 改动**。
+> 2. **字段的原始用途**（`RULINGS.md:5498`，owner 自己的设计）：合成层九臂的 todo
+>    文本写死 *"05-01: ib_sourcebar.five_second_to_*; **read and write
+>    growing_target_sourcebar**"* —— 它装的是**细周期合成中的那根半成品 bar**。
+> 3. **R71 裁定二**（owner 逐字）：*"`sourcebar_gate` 要读 timeframe 中定义的 field
+>    `growing_target_sourcebar` 不是吗？怎么把它拿走？"* —— **gate 必须消费它**，
+>    这是它不能删、不能搬的理由。
+> ⇒ **该字段保留**（owner 定过，删除无据）。**真正缺的是它的读者与写者**，
+>   不是它的存在。
+>
+> **仍然存在的技术张力（如实登记，不擅自决定）**：R71 裁定二要 gate 消费
+> **半根 bar**；而 R28 / 2026-11-30 边界要求**provider 侧完成合成，系统内只进标准
+> SourceBar 变体**（合成已搬进 `ib/sourcebar.gleam` 的 `five_second_to_*`，
+> `RULINGS.md:7157-7158` 记着这次搬迁）⇒ **provider 交付的已经是 closed 的标准 bar，
+> Timeframe 层没有半根可装**。这两条 owner 裁决在此有张力，
+> **配对语义需要 owner 一句话** —— 已登记 `docs/PENDING_DECISIONS.md`。
+> **既不擅自删除（无据），也不擅自发明新语义（会造 owner 没说的东西）。**
+
 ### 3. `working_databar_archived` 新增 `archived_databar` 字段
 
 - **裁定**：`working_databar_archived` 在归档时，把**过去的 working_databar**（即刚被
@@ -7991,7 +8028,56 @@ R71 裁定二：*"`sourcebar_gate` 要读 timeframe中定义的field growing_tar
 **教训**：owner 说「基本上满足」时，要按上面的三类表**逐点复核**，
 不要因为他认可了就停止检查（这正是 owner 反复教的"一处批注当一类缺陷扫全类"）。
 
-#### 3.2 举一反三：另外 5 处「读上一根」为什么**不**在 20-02 改（同属一类的其余成员）
+#### 3.3 owner 2026-12-09 的追加指令：模块之外不该需要 `dict.size`（纯函数不该碰容器）
+
+owner 逐字：*"模块之外也不应该需要dict.size之类的东西，因为你所有的之外都是从timeframe
+里面call的，所以function参数设计好就可以直接传递需要的东西"*
+
+**这条把 §3.2 的范围扩大了一档**：不只「上一根 bar」要由 `timeframe` 侧传入，
+**连 `dict.size` 这种容器状态查询也不该出现在纯函数模块内部**。理由与 owner 说的
+一致：这些函数的调用方**全部**在 `timeframe` 一侧（管道里），所以"需要什么就传什么"，
+纯函数不必知道 dict 的存在。
+
+**2026-12-09 实测的现状（这才是问题所在）**：
+
+| 函数 | 所在模块 | 是否碰 dict | 生产调用者 |
+|---|---|---|---|
+| `sma.sma_value` | `sma.gleam` | **不碰**（只收 5 个裸值） | `timeframe.calc_sma`（5 个步骤）✅ |
+| `sma.sma_stream` | `sma.gleam` | **碰**：`dict.get(idx-1)` · `dict.get(idx-size)` · **`dict.size`**（`:149`） | **`kdj.kdj_stream`**（`kdj.gleam:65`）⚠️ |
+| `sma.sma_series` | `sma.gleam` | **碰**（转调 `sma_stream`） | **生产零调用**；只有 `test/glibe/sma_step_test.gleam` 拿它当对拍基准 |
+| `bollinger.sigma_stream` | `bollinger.gleam` | **碰**：`dict.get(idx-1)` · `dict.get(idx-window_size)` | `timeframe.calc_bb` |
+| `kdj.kdj_stream` | `kdj.gleam` | **碰**：`dict.get(idx-1)` ×2 | `timeframe.calc_kdj` |
+| `leaf.leaf_cma` / `cma_recurrence` | `leaf.gleam` | **碰**：`dict.get(idx-1)` | `timeframe.leaves` |
+
+**关键发现（owner 这条指向的真问题）**：
+**`kdj.gleam:65` 内部调用 `sma.sma_stream`，于是 KDJ 这一路又自己查了 dict ——
+本该由 `timeframe` 侧准备好的东西，在模块内部又查了一遍。** owner 说
+*"你所有的之外都是从 timeframe 里面 call 的"* —— 实测：**`calc_sma` 一路已经做到了，
+`kdj → sma_stream` 这一路没有**。
+
+**因此本项的正确形态不是「给纯函数多传一个参数」，而是**：
+**把 `sma_stream` / `sma_series` 这条"查 dict 的旧链"整体退役**，让
+- `timeframe.calc_kdj` 走**纯 `sma.sma_value`**（与 `calc_sma_*` 同形），
+- `sma.sma_stream` / `sma.sma_series` **删除**（生产零调用 + 只被测试当基准），
+  对拍基准改为「旧链的数值」这一**已记录的常量/期望值**，或保留一份
+  `test/` 内的参考实现。
+
+**边界（不得越界）**：
+- **`bollinger.sigma_stream` 与 `kdj.rsv_extrema` 的 B / C 类需求仍需 dict**
+  （R93 §3.1.1）：离场 bar（`idx - window`）与整段 idx 区间（KDJ 的摊销重扫）
+  按定义必须取到那一根 / 那一段 —— **这不是"模块之外需要 dict.size"，是算法本身
+  需要历史数据**。正解是 `timeframe` 侧把这些**取好**再传进去（区间则传 dict 本身
+  或一个取值函数），**不是**让模块自己去查。
+- **不得**为了"消灭 dict"而把 KDJ 的摊销重扫改成每根 bar 全窗重扫（R82 禁 O(n²)）。
+- **不得**让纯函数接收 `Timeframe`（owner 2026-12-08 分层；R80）。
+
+**与 §3.2 的关系**：§3.2 说"5 处读上一根要改成参数传入"；本节（§3.3）说得更深 ——
+**其中 `sma_stream` 那条的正确解法是整条链退役**（因为它已被纯函数 `sma_value`
+取代），不是给它加参数。**两份计划合起来只剩 4 个函数需要处理**：
+`bollinger.sigma_stream` · `kdj.kdj_stream` · `kdj.rsv_extrema` ·
+`leaf.cma_recurrence` —— 加上 `sma.sma_stream` / `sma.sma_series` 的**删除**。
+
+#### 3.4 举一反三：另外 5 处「读上一根」为什么**不**在 20-02 改（同属一类的其余成员）
 
 2026-12-09 实测的 6 处「读上一根 bar」，本次只改了 `timeframe` 侧那一处。其余 5 处
 在**纯函数模块**里，签名是 `(working_databar, databar_dict, …)` —— **它们收不到
