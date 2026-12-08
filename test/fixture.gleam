@@ -61,6 +61,10 @@ pub fn timeframe_with(
     sourcebar_list: [],
     next_idx: 0,
     working_databar: working_databar,
+    // R93 §3: the last archived bar. This fixture builds a timeframe with a
+    // given working bar and a given history; the archive step is what holds
+    // a bar, so an empty history means nothing has been archived yet.
+    archived_databar: None,
     databar_dict: dict.from_list(
       list.map(settled_databars, fn(databar) { #(databar.idx, databar) }),
     ),

@@ -34,7 +34,13 @@ pub fn main() {
 
 /// A bar with chosen idx / close / high / low and chosen carried SMA. Every
 /// other field is neutral, so each test states only the values it relies on.
-fn databar_at(idx: Int, close: Float, high: Float, low: Float, sma: Float) -> DataBar {
+fn databar_at(
+  idx: Int,
+  close: Float,
+  high: Float,
+  low: Float,
+  sma: Float,
+) -> DataBar {
   DataBar(
     idx: idx,
     timestamp: timestamp.from_unix_seconds(1_499_040_000 + idx),
@@ -73,7 +79,10 @@ fn databar_at(idx: Int, close: Float, high: Float, low: Float, sma: Float) -> Da
 }
 
 /// A Timeframe carrying `working_databar` and the already-settled bars.
-fn with_working(working_databar: DataBar, settled: List(DataBar)) -> timeframe.Timeframe {
+fn with_working(
+  working_databar: DataBar,
+  settled: List(DataBar),
+) -> timeframe.Timeframe {
   fixture.timeframe_with(Some(working_databar), settled)
 }
 
@@ -127,7 +136,7 @@ pub fn archiving_twice_keeps_the_last_bar_test() {
   let first = databar_at(0, 10.0, 12.0, 9.0, 10.0)
   let second = databar_at(1, 11.0, 13.0, 10.5, 10.5)
 
-  let after_first = timeframe.working_databar_archived(with_working(first, []))
+  let _after_first = timeframe.working_databar_archived(with_working(first, []))
   let after_second =
     timeframe.working_databar_archived(with_working(second, [first]))
 

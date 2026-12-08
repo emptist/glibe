@@ -108,6 +108,8 @@ pub fn timeframe_at(instrument: Instrument, interval: Interval) -> Timeframe {
         sourcebar_list: [],
         next_idx: 0,
         working_databar: None,
+        // R93 §3: nothing archived yet, so no bar is held.
+        archived_databar: None,
         // Phase 10 S1: settled bars are a Dict keyed by DataBar.idx; the empty
         // holder is `dict.new()` (DICT-REFACTOR-ANALYSIS:48-51).
         databar_dict: dict.new(),

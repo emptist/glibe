@@ -158,6 +158,29 @@ pub type Timeframe {
     /// independently; a rejected bar never advances it. READER `sourcebar_gate`.
     next_idx: Int,
     working_databar: Option(DataBar),
+    /// The bar that was archived LAST — the one just before the bar in hand.
+    /// Owner 2026-12-09 (R93 §3, verbatim): *"working_databar_archived, 将asign 一个
+    /// archived_databar to hold the past working_databar,新bar到来时就方便获得idx，
+    /// 也能方便某些技术指标计算以及策略分析。"*
+    ///
+    /// WRITER: `working_databar_archived` — it assigns the bar it archives, in
+    /// the same update that clears `working_databar` and advances `next_idx`.
+    /// READERS: `calc_sma` (the previous bar's carried mean — see below).
+    ///
+    /// **It is a convenience reference, NOT a second carrier of history**:
+    /// `databar_dict` remains the one holder of every settled bar (R93 §1), and
+    /// `next_idx` remains the ordinal of the NEXT bar — the two fields answer
+    /// different questions and are never merged (R93 §3).
+    ///
+    /// **Why it exists**: the previous bar is needed on almost every bar — by
+    /// the O(1) recurrences (the carried mean of the SMA series, the KDJ K/D/M
+    /// state, the leaf CMA) and by the strategy layer. Reading it from
+    /// `databar_dict` at `idx - 1` is a lookup per read; here it is already in
+    /// hand, together with the values that were computed on it.
+    ///
+    /// `None` until the first bar is archived — never a fabricated zero-valued
+    /// bar pretending to be history (R46).
+    archived_databar: Option(DataBar),
     /// Settled databars, keyed by `DataBar.idx`. Phase 10 S1: the key is the
     /// bar's own idx, continuous from 0 (DICT-REFACTOR-ANALYSIS:49-58).
     databar_dict: Dict(Int, DataBar),
@@ -419,11 +442,18 @@ fn calc_sma(
     None -> timeframe
     Some(working_databar) -> {
       let arriving = working_databar.close
-      let previous_mean = case
-        dict.get(timeframe.databar_dict, working_databar.idx - 1)
-      {
-        Ok(previous) -> Some(previous_of(previous))
-        Error(_) -> None
+      // Owner 2026-12-09 (R93 §3): the previous bar is read from
+      // `archived_databar` — the bar the archive step HELD — not by looking
+      // `idx - 1` up in the dict. `archived_databar` is `None` only before the
+      // very first bar is archived, and the dict lookup stays as the fallback
+      // so a broken invariant shows up as a wrong mean, not a crash (core §7).
+      let previous_mean = case timeframe.archived_databar {
+        Some(previous) -> Some(previous_of(previous))
+        None ->
+          case dict.get(timeframe.databar_dict, working_databar.idx - 1) {
+            Ok(previous) -> Some(previous_of(previous))
+            Error(_) -> None
+          }
       }
       let settled_count = dict.size(timeframe.databar_dict)
       let leaving = case
@@ -776,6 +806,13 @@ pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
       Timeframe(
         ..timeframe,
         working_databar: None,
+        // Owner 2026-12-09 (R93 §3): the archived bar is HELD, not just
+        // stored. The next bar then has its predecessor at hand — its idx and
+        // the values computed on it — without a lookup (R93 §3's two uses:
+        // *"新bar到来时就方便获得idx，也能方便某些技术指标计算以及策略分析"*).
+        // It is a reference, not a second carrier: `databar_dict` below still
+        // holds every settled bar (R93 §1).
+        archived_databar: Some(working_databar),
         // Owner 2026-12-05: the ONLY writer of next_idx. Derived from the bar
           // just archived (idx + 1), NOT an independently incremented counter;
           // a rejected bar never reaches here so idx does not advance.
