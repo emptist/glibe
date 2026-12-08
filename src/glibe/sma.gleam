@@ -52,6 +52,7 @@
 
 import gleam/dict.{type Dict}
 import gleam/int
+import gleam/option.{type Option, None, Some}
 import glibe/config.{
   type IndicatorNumbers, type SmaSeries, SmaHuge, SmaLarge, SmaMedium, SmaSmall,
   SmaTiny,
@@ -203,4 +204,54 @@ pub fn sma_series(
     fn(databar) { sma_of(databar, name) },
     fn(databar, sma_value) { set_sma_of(databar, name, sma_value) },
   )
+}
+
+/// The PURE computation behind `calc_sma_tiny`: the O(1) add-arriving /
+/// subtract-leaving mean, expressed over the raw values it actually needs.
+/// No `DataBar`, no `Dict`, no `Timeframe` — the caller extracts these five
+/// values and does the write-back on its own side (owner 2026-12-08:
+/// *"具体计算的函数不需要知道timeframe，甚至不需要知道working_databar"*).
+///
+/// The five arguments are exactly what `sma_stream` reads for the tiny series:
+///   `arriving`      — this bar's `close`;
+///   `previous_mean` — the settled bar at idx-1's carried `sma_tiny`, absent
+///                     when nothing is settled yet;
+///   `settled_count` — `dict.size` of the settled bars (stands in for the
+///                     window while it is not yet full);
+///   `leaving`       — the close of the bar at idx-window dropping out of a
+///                     full window, absent during warm-up;
+///   `window`        — the series' window size in bars.
+///
+/// The three branches mirror `sma_stream` line for line, so the layered form
+/// is arithmetically identical to the black-box form (pinned by
+/// `test/glibe/sma_step_test.gleam`).
+pub fn sma_tiny_value(
+  arriving: Float,
+  previous_mean: Option(Float),
+  settled_count: Int,
+  leaving: Option(Float),
+  window: Int,
+) -> Float {
+  case previous_mean {
+    // Nothing settled: the mean is this bar's own close.
+    None -> arriving
+    Some(prev) ->
+      case settled_count >= window {
+        // Fewer settled than the span: divide by databars held, no leaving.
+        False -> {
+          let divisor = int.to_float(settled_count)
+          { divisor *. prev +. arriving } /. { divisor +. 1.0 }
+        }
+        // Full window: add arriving, subtract the bar that left. `sma_stream`
+        // falls back to the previous mean when the leaving bar is missing.
+        True -> {
+          let divisor = int.to_float(window)
+          let leaving_value = case leaving {
+            Some(value) -> value
+            None -> prev
+          }
+          { divisor *. prev +. arriving -. leaving_value } /. divisor
+        }
+      }
+  }
 }

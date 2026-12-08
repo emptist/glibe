@@ -21,7 +21,7 @@
 import fixture
 import gleam/dict
 import gleam/list
-import gleam/option.{type Option, None, Some}
+import gleam/option.{type Option, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/config

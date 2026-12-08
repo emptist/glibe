@@ -104,9 +104,10 @@ import gleam/option.{type Option, None, Some}
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/branch.{type DataBranch}
 import glibe/config.{type IndicatorNumbers}
-import glibe/databar.{type DataBar}
+import glibe/databar.{type DataBar, DataBar}
 import glibe/indicator
 import glibe/leaf.{type DataLeaf}
+import glibe/sma
 import glibe/trading/signal
 
 /// One symbol at one interval — but it stores NEITHER as a name.
@@ -369,6 +370,50 @@ pub fn indicator(
           settings,
         )),
       )
+  }
+}
+
+/// The `calc_sma_tiny` pipe step (owner 2026-12-08 layering). This is the
+/// THIN ADAPTER: it has the `Timeframe` and reads from it only the raw values
+/// the tiny SMA recurrence actually needs, calls the pure `sma.sma_tiny_value`
+/// with those values, and performs the write-back HERE on the timeframe side.
+/// The pure function knows neither `Timeframe` nor `DataBar` nor `Dict`.
+///
+/// The five extracted values are exactly the ones `sma_stream` reads for the
+/// tiny series (raw = close, mean = sma_tiny): the arriving close from the
+/// working bar; the previous carried mean at `idx - 1`; the settled count;
+/// the leaving close at `idx - window`; and the window itself.
+pub fn calc_sma_tiny(timeframe: Timeframe, window: Int) -> Timeframe {
+  case timeframe.working_databar {
+    None -> timeframe
+    Some(working_databar) -> {
+      let arriving = working_databar.close
+      let previous_mean = case
+        dict.get(timeframe.databar_dict, working_databar.idx - 1)
+      {
+        Ok(previous) -> Some(previous.sma_tiny)
+        Error(_) -> None
+      }
+      let settled_count = dict.size(timeframe.databar_dict)
+      let leaving = case
+        dict.get(timeframe.databar_dict, working_databar.idx - window)
+      {
+        Ok(old) -> Some(old.close)
+        Error(_) -> None
+      }
+      let value =
+        sma.sma_tiny_value(
+          arriving,
+          previous_mean,
+          settled_count,
+          leaving,
+          window,
+        )
+      Timeframe(
+        ..timeframe,
+        working_databar: Some(DataBar(..working_databar, sma_tiny: value)),
+      )
+    }
   }
 }
 
