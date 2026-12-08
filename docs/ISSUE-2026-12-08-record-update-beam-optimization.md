@@ -63,14 +63,52 @@ Gleam 与显式 tuple 的比值一致（~8×），证明差距**来自代码生�
 且是**非公平对照的附带发现**。本次用当前工具链的真实 Gleam 生成代码测得 **~8×**。
 27–31× 数字作废，8× 为当前可信值。方向不变：在 Gleam 里连续 update 确实更慢。
 
+## owner 追问："根因会不会是 tuple 造成的问题"
+
+两种读法，都用实测回答：
+
+### 读法 A：tuple 这种数据结构天生更新慢？——**否**
+
+Erlang record 的底层**就是 tuple**（`R#b{a=V}` 即 `{b, ...}` 的 update）。
+同一台 OTP 29、同一批字段，原生 record 语法 8 次 update = **3.09 ms**，
+一次合并 = **3.11 ms**，比值 **1.0×**。tuple 没造成任何浪费——
+BEAM 用 `update_record` 把连续更新合并了。**慢的不是 tuple，是 Gleam 发出的指令。**
+
+### 读法 B：换掉 tuple、用 map 装字段就能快？——**否，更慢**
+
+`/tmp/glibe-record-probe/map_bench.erl`：12 字段 map（≤32 键 = OTP flat map），
+8 次 `maps:put` vs 一次合并 `put_map_assoc`：
+
+| 容器 | 8 次连续 update | 1 次合并 update |
+|---|---|---|
+| 原生 record（tuple） | **3.09 ms** | 3.11 ms |
+| map（flat map） | 12.9 ms | 11.9 ms |
+| 显式 tuple 重建（Gleam 形态） | 30.3 ms | 3.75 ms |
+
+map 比**优化后的 record 慢 ~4×**，即使它只写 12 字段（record 探针同 12 字段）。
+原因：map 更新是 `put_map_assoc`，无 `update_record` 类合并优化；
+读是 `maps:get` 而非 `element/2`。这也印证 `ISSUE-2026-12-06-databar-indicator-dict.md`
+的 dict 对照结论。**换容器不是解法。**
+
+### 代码生成层的事实（为什么 Gleam 没走上 record 路径）
+
+Gleam **确实**为每个自定义类型生成了 `.hrl` 里的 `-record(bar, {...})` 声明
+（`build/.../include/glibe_record_probe_Bar.hrl`），但生成的模块体**零 `include`、零 `#bar{}`**
+（`probe-ac.txt` 中 `include.*hrl|#bar{` 计数 = 0）。模块体用 `-type bar() :: {bar, ...}`
+加裸 `element/2` 与 `{bar, ...}` 构造。record 声明只为外部 Erlang 互操作而存在，
+Gleam 自己的 codegen 不用它。于是 OTP 的 record 合并优化对 Gleam 代码完全不可用。
+
 ## 结论
 
 1. **owner 问"按理说不应该这样"——对**：BEAM 层面确实优化到 1.0×，没有浪费。
-2. **浪费在 Gleam 代码生成**：Gleam 没产出 Erlang record update 语法，绕开了 OTP 优化。
+2. **根因不是 tuple**（读法 A 已否证：record 底层就是 tuple，却 1.0×），
+   **也不是容器选择**（读法 B：map 更慢 ~4×）。
+   **根因是 Gleam codegen**：生成显式 `element/put_tuple` 重建，
+   既没用自己发出的 `.hrl` record 声明，也没有等价的 `update_record` 合并。
 3. **比较公正**：同工具链、同字段数、只变写法；两种独立路径（Gleam 源码 / 显式 tuple）比值一致。
 4. **对"结果组装是否多余"的判断**：在 Gleam 现状下，流末一次组装仍有 ~8× 收益，**不多余**。
-   但收益的根因是 Gleam 代码生成的欠缺，不是 BEAM 的固有限制。
-   若将来 Gleam 生成 `update_record`，这层优化会变得无意义——这是一条待观察项，不是现在改的理由。
+   但收益的根因是 Gleam 代码生成的欠缺，不是 BEAM 或 tuple 的固有限制。
+   若将来 Gleam 生成 `update_record`，这层优化会变得无意义——待观察项，不是现在改的理由。
 5. **本 issue 零 `src/` 改动**，仅实测与记录。
 
 *状态：实测完成。待 owner 就"是否据此调整 17-01/17-02 的组装改动"做裁决。*
