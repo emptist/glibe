@@ -7944,7 +7944,6 @@ R71 裁定二：*"`sourcebar_gate` 要读 timeframe中定义的field growing_tar
   （`databar_dict` 仍是完整历史的唯一载体，R93 §1）。
 
 #### 3.1 落地记录（2026-12-09，Phase 20-02，commit `6e3fe15`）
-
 - **字段已加**：`Timeframe.archived_databar: Option(DataBar)`。WRITER
   `working_databar_archived`（在清 `working_databar`、推进 `next_idx` 的**同一次更新**里
   赋值）；READER `calc_sma`（`timeframe.gleam:450`）。生产构造点
@@ -7962,7 +7961,37 @@ R71 裁定二：*"`sourcebar_gate` 要读 timeframe中定义的field growing_tar
   KDJ 中间量、leaf CMA）随它一起在手边** —— 后者才是 owner 说的
   *"方便某些技术指标计算以及策略分析"*。**禁止**把它包装成性能优化。
 
-#### 3.2 举一反三：另外 5 处「读上一根」为什么**不**在本次改（同属一类的其余成员）
+**owner 2026-12-09 的验收（逐字）**：*"archived_databar 基本上把需要查询之前一个index
+或者数据的需求给满足了，完全没有成本"* —— **本条的裁定：成立**。下面把这个「基本上」
+精确化，并记录 owner 验收后补接的一处。
+
+#### 3.1.1 「上一根」需求的完整分类（2026-12-09 实测）
+
+全仓查表点按**需要多早的历史**分三类（实测 `grep -rn "dict.get(databar_dict\|dict.get(timeframe.databar_dict"`）：
+
+| 类 | 需要什么 | 查表点 | `archived_databar` 能否满足 |
+|---|---|---|---|
+| **A. 上一根** | `idx - 1` 那根 | `sma.gleam:145` · `bollinger.gleam:50` · `kdj.gleam:53,92` · `leaf.gleam:145` · `timeframe.gleam:453`(calc_sma) · `timeframe.gleam:523`(leaves) | **能** —— 它就是上一根 |
+| **B. 更早的单根** | `idx - window` / `idx - size`（离场的那根） | `sma.gleam:164` · `bollinger.gleam:62` · `timeframe.gleam:460` | **不能** —— 那是窗口另一端的 bar，必须查 dict |
+| **C. 区间遍历** | 整段 idx 区间 | `kdj.gleam:171`（`fold_window` 的摊销重扫） | **不能** —— 区间必须逐根取 |
+| **D. 本 bar** | 用 bar 自身作 key | `timeframe.gleam:771`（`strategy` 读 `yang_branch_dict`） | 不适用 |
+
+**「基本上满足」的准确含义**：
+- **A 类（上一根）全部可由 `archived_databar` 满足，且零成本** —— 值已经在字段里，
+  读它就是读一个 record 字段，不查表。**这正是 owner 说的"完全没有成本"。**
+- **B / C 类（更早的 bar、整段区间）本来就必须查 `databar_dict`** ——
+  **这不是缺陷，是算法本质**：离场 bar 与摊销重扫的定义就是要取到那一根 / 那一段。
+  `archived_databar` 帮不上，也不该帮。
+- ⇒ **准确表述**：*`archived_databar` 满足「上一根」的全部需求（A 类），零成本；
+  B / C 类按定义仍走 `databar_dict`。*
+
+**owner 验收后补接的一处**：2026-12-09 复核发现 `timeframe.leaves`
+（`timeframe.gleam:523`）也属 A 类，但 20-02 只接了 `calc_sma` —— **已补接**，
+`leaves` 现在从 `archived_databar` 读上一根，dict 查找保留为首根 bar 的 fallback。
+**教训**：owner 说「基本上满足」时，要按上面的三类表**逐点复核**，
+不要因为他认可了就停止检查（这正是 owner 反复教的"一处批注当一类缺陷扫全类"）。
+
+#### 3.2 举一反三：另外 5 处「读上一根」为什么**不**在 20-02 改（同属一类的其余成员）
 
 2026-12-09 实测的 6 处「读上一根 bar」，本次只改了 `timeframe` 侧那一处。其余 5 处
 在**纯函数模块**里，签名是 `(working_databar, databar_dict, …)` —— **它们收不到

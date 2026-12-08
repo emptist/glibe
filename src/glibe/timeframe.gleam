@@ -519,8 +519,15 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       // bar the list head held (DICT-REFACTOR-ANALYSIS:60). A growing leaf
       // implies a prior bar; match explicitly (core §7) and carry the leaf
       // unchanged if it is absent.
-      let previous_databar =
-        dict.get(timeframe.databar_dict, working_databar.idx - 1)
+      //
+      // Owner 2026-12-09 (R93 §3): the previous bar is HELD by
+      // `archived_databar` — read it from there; the dict lookup is the
+      // fallback for the very first bar (no bar archived yet). Same shape as
+      // `calc_sma`'s previous-bar read.
+      let previous_databar = case timeframe.archived_databar {
+        Some(databar) -> Ok(databar)
+        None -> dict.get(timeframe.databar_dict, working_databar.idx - 1)
+      }
       let #(yin_leaf_settled, growing_yin_leaf) = case
         timeframe.growing_yin_leaf
       {
