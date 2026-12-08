@@ -89,7 +89,7 @@ Plans:
 | 17. Assignment fixes | **1/3** | In progress | 17-01 **DONE 2026-12-08** (`6fd9f49`): `databar_processing` no longer takes the settings bag — it derives this interval's numbers from the closed `SourceBar` variant at the head of `sourcebar_list`; each step receives only the value its own body reads. 155 passed. 17-02 / 17-03 pending |
 | 18. Signal / strategy | 0/2 | Planned 2026-12-07 | 18-01 four states / 18-02 function module; owner settled, no decisions pending |
 | 19. Closeout | 0/1 | Planned 2026-12-07 | WAE **9** item-by-item (8 IB skeleton + 1 `broker_at` birth todo) + six gates + mutation-proven guards |
-| 20. Top-down structure repair | 0/4 | Planned 2026-12-09 | R93 §2 gate+convert · R93 §3 archived_databar · 部门层（分析/交易，自动+手动）· Desk→下路由 + broker_at birth |
+| 20. Top-down structure repair | 1/5 | In progress 2026-12-09 | 20-02 DONE (`archived_databar`, 159 passed); 20-01 gate/convert (R93 §2.2/§2.3) · 20-03 部门层 · 20-04 路由+birth · 20-05 上一根 bar 传参（R93 §3.2） |
 
 ### Phase 15: State dict for indicators (R92)
 **Goal**: indicator process state moves from wide `DataBar` fields into one
@@ -153,8 +153,16 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   `timeframe` · conversion precedes `working_databar`.
 - [ ] 20-02: **R93 §3** — `Timeframe.archived_databar`: `working_databar_archived` assigns the
   just-archived bar to it, so the next bar reads `idx` and the previous bar's computed values
-  (SME series, bb lines, KDJ state) without re-querying `databar_dict`. Readers: the SMA /
+  (SMA series, bb lines, KDJ state) without re-querying `databar_dict`. Readers: the SMA /
   Bollinger / KDJ / leaf steps and `strategy`. MUST NOT replace `databar_dict` (R93 §1).
+  **DONE 2026-12-09** (`bf103d0` RED → `6e3fe15` GREEN): field added, writer
+  `working_databar_archived`, first reader `calc_sma` (the dict lookup stays as the fallback
+  for the first bar). 159 passed; five gates 0; WAE still 9. **It is a SEMANTIC change, not a
+  speed-up** (R93 §3.1).
+- [ ] 20-05: the other 5 of the 6 "read the previous bar" sites (R93 §3.2) — `sma.sma_stream`,
+  `bollinger.sigma_stream`, `kdj.kdj_stream`, `kdj.rsv_extrema`, `leaf.cma_recurrence` each
+  look up `idx - 1` INSIDE a pure function. The previous bar becomes a PARAMETER taken at the
+  `timeframe` call site — **not** a `Timeframe` argument (owner 2026-12-08 layering).
 - [ ] 20-03: **部门层** — Desk 之下建分析部门与交易部门（自动 + 手动两条路径），
   按 R50/R80 定归属；Order / Fill 类型无 owner 逐字依据，**先查
   `docs/QUESTIONS-2026-12-08-trading-path.md` 的记录，不编造字段**。

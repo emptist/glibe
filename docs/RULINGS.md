@@ -7943,6 +7943,49 @@ R71 裁定二：*"`sourcebar_gate` 要读 timeframe中定义的field growing_tar
   写、由需要上一根 bar 的步骤读。**不得**用它替代 `databar_dict` 里的条目
   （`databar_dict` 仍是完整历史的唯一载体，R93 §1）。
 
+#### 3.1 落地记录（2026-12-09，Phase 20-02，commit `6e3fe15`）
+
+- **字段已加**：`Timeframe.archived_databar: Option(DataBar)`。WRITER
+  `working_databar_archived`（在清 `working_databar`、推进 `next_idx` 的**同一次更新**里
+  赋值）；READER `calc_sma`（`timeframe.gleam:450`）。生产构造点
+  `instrument.timeframe_at`（`:112`）与测试 fixture 各加一行。
+- **一条真实读点已接上**：`calc_sma` 的"上一根 bar"改从 `archived_databar` 读，
+  `dict.get(databar_dict, idx - 1)` 保留为 fallback（首根 bar 时 `archived_databar`
+  是 `None`）——**core §7：破损的不变量表现为错误的均值，不是崩溃**。
+- **测试**：`test/glibe/archived_databar_test.gleam`，4 个用例（归档即持有 / 上一根
+  可直取且与 dict 一致 / 空态是 `None` / 连归档两次取最后那根）。RED commit
+  `bf103d0` 在 GREEN commit `6e3fe15` **之前**（R19）。**159 passed**，五门禁 0，
+  WAE 仍 9 条（无新增）。
+- **性质要说准：这是语义改进，不是性能优化。** 它把「每根 SMA 步骤一次 map 查找」
+  换成「读一个字段」，**没有数量级提速**；它的价值是 **① 上一根 bar 的取得在
+  `timeframe` 侧成为直读**、**② 上一根**算好的值**（五个 SMA 均值、bb 七线、
+  KDJ 中间量、leaf CMA）随它一起在手边** —— 后者才是 owner 说的
+  *"方便某些技术指标计算以及策略分析"*。**禁止**把它包装成性能优化。
+
+#### 3.2 举一反三：另外 5 处「读上一根」为什么**不**在本次改（同属一类的其余成员）
+
+2026-12-09 实测的 6 处「读上一根 bar」，本次只改了 `timeframe` 侧那一处。其余 5 处
+在**纯函数模块**里，签名是 `(working_databar, databar_dict, …)` —— **它们收不到
+`Timeframe`**：
+
+| 读点 | 模块 | 读的是什么 |
+|---|---|---|
+| `sma.gleam:145` | `sma.sma_stream` | 上一根的 carried mean |
+| `bollinger.gleam:50` | `bollinger.sigma_stream` | 上一根的 Welford 三元组 |
+| `kdj.gleam:53` | `kdj.kdj_stream` | 上一根的 K / D |
+| `kdj.gleam:92` | `kdj.rsv_extrema` | 上一根的缓存极值与 idx |
+| `leaf.gleam:145` | `leaf.cma_recurrence` | 上一根的 leaf CMA |
+
+**不得**为了让它们少查一次表，就把 `Timeframe` 塞进这些纯函数的签名 —— 那会破坏
+owner 2026-12-08 定下的分层（*"计算函数不需要知道 timeframe/working_databar"*），
+并让纯函数依赖一个 record。**正解是保持纯函数纯净，由 `timeframe` 侧的调用点
+取上一根、传进去** —— 这与 R92 是同一个结构（过程状态由调用方准备，纯函数只收裸值）。
+
+**因此这是一条独立的后续工作（Phase 20-05，尚未实施）**：把「上一根 bar」作为
+**参数**从 `timeframe` 侧传入这 5 个纯函数（不是传 `Timeframe`），使
+`dict.get(dict, idx - 1)` 从**函数内部**移到**调用点**。**在那之前，如实记录：
+6 处中 1 处已接上 `archived_databar`，5 处仍各自查 dict。**
+
 ### 4. 附带确认（owner 2026-12-09）
 
 - **glib 放弃原因**（再次确认，与 `docs/AUDIT-2026-12-07` §1.3 一致）：*"放弃原因是我们要彻底
@@ -7988,6 +8031,44 @@ owner 在 `src/` 里留了五条 `<human: …>` 批注。**2026-12-09 实测，�
 ### 6. 代码内文档的审核结果（2026-12-09 实测）
 
 owner 2026-12-09 的任务之一是*"再进一步审核代码和代码中的文档"*。本节是那次审核的结果。
+
+#### 6.0 历史数据取用的效率核查（owner 2026-12-09 专门提问）
+
+owner 逐字：*"在计算kdj以及其他可能需要历史数据的指标时，具体实现需要充分利用新的dict
+设计，例如kdj需要取得某区间的最高值最低值，这时候，现在glibe的代码和glib的代码，是否最
+有效我没有去看，但是应该用recursive方式，用dict借助idx的范围，来每次取得一个值与当前
+最高值最低值比较，从而产生结果。若你看到的代码不是这样做的，而是用list去算max min，那就
+都要改正，因为那个效率是最低的。"*
+
+**2026-12-09 实测结论：glibe 已经是 owner 要的形态，且比 glib 优；无 `list` 算
+max/min 的残留。**
+
+| 指标 | glib（冻结源） | glibe（实测） | 判定 |
+|---|---|---|---|
+| KDJ 窗口极值 | `kdj.gleam:119-139`：`list.take(databar_list, w - 1) \|> list.fold(...)` —— **取一段 list 再折叠** | `kdj.gleam:140-178`：`batch_window` → `fold_window(databar_dict, idx, end_idx, extrema)` **尾递归**，逐个 `dict.get(databar_dict, idx)` 取值与当前 max/min 比较 | ✅ glibe 已是 owner 要的形态 |
+| KDJ 的摊销 | 同上，`list.fold` 每根都可能走 | `rsv_extrema`（`kdj.gleam:85-132`）：**只有离场的那根命中缓存极值时才重扫一次**（UC-64 摊销），否则只折入新 bar | ✅ 两边都摊销；glibe 的载体是 dict |
+| SMA 五序列 | `sma.gleam:60-108`：加新值、减离场值 | `sma.gleam:134-175` `sma_stream`：**同一递推**，`dict.get(idx - 1)` 取 carried mean、`dict.get(idx - size)` 取离场值 | ✅ 等价，载体是 dict |
+| Bollinger σ | `bollinger.gleam:160-186` Welford 增删 | `bollinger.gleam:44-88` `sigma_stream`：Welford `sigma_add` / `sigma_remove`，**O(1) 滑动，不物化窗口**（UC-63） | ✅ 等价 |
+| leaf CMA | `leaf.gleam:147-159` | `leaf.gleam:129-158` `cma_recurrence`：`idx - start_idx` 计数 + `dict.get(idx - 1)` 取上一根均值，**O(1)** | ✅ 等价 |
+
+**关键事实：glibe 全仓没有任何 `list.max` / `list.min` / 窗口 list 折叠。**
+2026-12-09 实测 `grep -rn "list.max\|list.min\|list.fold\|list.take" src/glibe/`：
+命中全部是**注释里的历史说明**（`kdj.gleam:136`「the old `list.take(..., size - 1)`
+becomes…」、`kdj.gleam:181`「glib's `list.fold` lambda, unchanged」、
+`bollinger.gleam:43`「the old `list.drop(...) |> list.first`」），
+**没有一处活代码用 list 算 max/min**。实际用 list 的只有三处正当用途：
+`timeframe.gleam:300` `list.first(sourcebar_list)`（取头部那根 bar，O(1)）、
+`config.gleam` 的 `interval.all()` 映射（配置表，非热路径）、
+`sourcebar_export.gleam` 的逐条写出（R89：退出时一次性写）。
+
+**结论**：owner 担心的「用 list 去算 max min」在 glibe **不存在**；
+**这是 glibe 已经领先 glib 的地方**（glib 用 `list.take` + `list.fold` 取窗口），
+正是 Phase 10 list→dict 的成果。**不得**为此改动任何算法 ——
+**改就是回归**（R42：glibe 是抄 glib + owner 修正，不是退回 glib）。
+
+**唯一真实的改进空间**（已立项 Phase 20-05）：6 处「读上一根 bar」里有 5 处
+**在纯函数内部**查 `dict.get(dict, idx - 1)`；正解是由 `timeframe` 侧取上一根
+（`archived_databar`，Phase 20-02）**作为参数传入**，纯函数保持纯净。详见 R93 §3.2。
 
 #### 6.1 已修：`databar.gleam` 的 WRITER / READER 声明写的是旧函数名
 
