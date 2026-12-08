@@ -37,9 +37,20 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   `Timeframe.archived_databar`）。**实测纠正 hy4 时期的多处错误**：顶层四层骨架**已在**
   （owner 说的"没做出来"= Desk 之下**分析/交易两部门层**未落地）；owner 五条 human 批注
   **3 已解决 2 仍在**；WAE 实为 **9 条**、test **155**（旧文档写 8 / 145）。
-  **真死字段**：`Timeframe.growing_target_sourcebar` 只写不读（R71 配对职责从未实现）；
+  **真死字段**：`Timeframe.growing_target_sourcebar` 只写不读 → **owner 2026-12-09 已给
+  用途**（同一周期未闭合 bar 的反复到达，与 provider 侧小周期合成**是两回事**）→
+  Phase 20-01 实现配对；**不得删**（owner 否决过「它是错误设计」）。
   `to_databar` 住在 `api/sourcebar.gleam` 与 R71「转换函数在 timeframe」相反 = 落地遗留。
-  Phase 20 = 20-01 gate/转换 · 20-02 archived_databar · 20-03 部门层 · 20-04 路由+birth。
+- **2026-12-09 续（owner 三条追加指令已落码）**：
+  ① **历史数据取用**：glibe 已是 dict+递归（KDJ `fold_window` 逐根比较），**比 glib 的
+  `list.take`+`list.fold` 优**；全仓无 list.max/min；**不得为此改算法（改=回归 R42）**。
+  ② **`archived_databar` 落地**（20-02，165 passed）：A 类（上一根）零成本覆盖；
+  B 类（离场 bar）/C 类（KDJ 区间重扫）按算法定义仍须查 dict；**是语义改进非性能优化**。
+  ③ **纯函数只收值**（20-05 部分）：新 `leaf.cma_value` / `bollinger.sigma_value` /
+  `kdj.kdj_value`；`leaf.gleam` 完全不再 import dict；`sma_stream` 转调纯 `sma_value`。
+  **剩余**：退役 `sma.sma_stream`/`sma.sma_series`（生产零调用）。
+  **两次读反 owner 原话的错误**（growing_target_sourcebar 是错误设计 / 假「张力」登记成
+  待裁决）——教训：拿 owner 一句话当论据前，先确认它指什么，并读完同段里自己的结论。
 - Phase 09 VU cleanup DONE (2026-11-27): GUI layer zero value, deleted; 23 modules, pure domain model. Phase 07 draft stash deleted — never a design source.
 - Phase 10 list→dict DONE (2026-12-05): `908b668` S1 databar_dict · `19fa159` S1-rev+S3 six dicts · `8c6085c` S2 sourcebar_list · `a54501e` remove reverse · `f9c0ff0` S4 ETF export · `f7bcfa3` naming(S4) · `33a3229` R91 docs · `8e5e66c` R92 docs. 137 passed, six gates 0, WAE 8 = IB SKELETON only.
 - Long conversation `docs/conversation_wechat.md` (8822 lines) extracted to `docs/CONVERSATION-WECHAT-EXTRACT-2026-12-06.md`: owner 原话 + 对方理解后参考层. Key rulings R90/R91/R92 came from it.
