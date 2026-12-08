@@ -98,6 +98,41 @@ Gleam **确实**为每个自定义类型生成了 `.hrl` 里的 `-record(bar, {.
 加裸 `element/2` 与 `{bar, ...}` 构造。record 声明只为外部 Erlang 互操作而存在，
 Gleam 自己的 codegen 不用它。于是 OTP 的 record 合并优化对 Gleam 代码完全不可用。
 
+### 官方文档 / 源码取证（owner 要求查 gleam 官方与 hexdocs）
+
+1. **Gleam v1.7.0 发布博客**（2025-01-05, gleam.run/news/improved-performance-and-publishing，
+   "Faster record updates" 段，逐字）：
+   *"The compiler now instead **monomorphises** record updates, meaning it generates exactly
+   the most efficient code to **construct the new record** on a case-by-case basis..."*
+   官方用词是 **construct the new record**（构造新 record），不是 `setelement` / `update_record`。
+   标题是 "Faster"——相对旧的"运行时动态代码"更快，但仍是**构造**，不是原地更新。
+2. **编译器源码**（`compiler-core/src/erlang.rs`, `TypedExpr::RecordUpdate` 分支，逐字）：
+   ```rust
+   // Then a record update is simply a call!
+   self.call(builder, *location, constructor, arguments);
+   ```
+   `call()` 对 record constructor 走 `FunctionCall::BuildRecord`，
+   落到 `build_record()`：
+   ```rust
+   let tuple = builder.start_tuple(location);
+   builder.atom_expression(location, &to_snake_case(record_name));
+   for argument in arguments { self.maybe_block_expr(builder, &argument.value); }
+   builder.end_tuple(tuple);
+   ```
+   即：**每次更新 = 构造一个完整 tagged tuple**。全文件无 `setelement` / `update_record`
+   用于 record update。这是有意设计，不是 bug。
+3. **OTP 29.1.1 编译器发布说明**（github.com/erlang/otp, `lib/compiler/doc/notes.md`,
+   Compiler 10.0）：
+   *"Native records as described in EEP-79 has been implemented... considered experimental in
+   Erlang/OTP 29..."*，以及 *"the compiler will never emit code that uses the `set_tuple_element`
+   instruction"*——`update_record` 优化针对的是**原生 record / `setelement` 链**，
+   Gleam 发出的 `{tag, ...}` 构造不在其适用范围内。
+4. **hexdocs**：`gleam_stdlib` v1.3.1 文档只声明兼容 OTP 26+，
+   **无任何** record update 代码生成/性能的说明。语言层 codegen 不在 stdlib 文档范围。
+
+**结论**：官方文档与源码一致支持实测——Gleam 的 `Bar(..b, f: v)` 按设计构造完整 tuple，
+与 BEAM 的 `update_record` 优化路径正交。这不是测错，也不是可配置开关。
+
 ## owner 再追问："连续 update 是针对单 value 的，因此被 BEAM 优化，不耗时"
 
 这句指出了我先前 probe 的**形态错误**，必须用真实形态重测。
