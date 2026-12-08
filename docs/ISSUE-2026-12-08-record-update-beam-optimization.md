@@ -1,0 +1,76 @@
+# ISSUE — 连续 record update 在 BEAM/Gleam 上到底慢不慢（2026-12-08）
+
+## owner 的问题（原话，两轮）
+
+轮一：
+
+> gleam 的 `DataBar(databar, some_field_to_update: some_field)` 其实是有意义的，
+> 是为了 BEAM 的高效率并发或分布式计算，这是一个重要的设计，所以用 dict 中间状态组装，
+> 也许是多余的步骤，你要分析研究，最好找到官方文档或案例，加以判断抉择。
+
+轮二（澄清，把两类 dict 分开）：
+
+> 计算技术指标如 kdj 可能有一个中间状态作为辅助数据，是可能提升效率或者方便写出合理的代码的，
+> 跟我说的先用 dict 装一个一个的技术指标计算结果，最后进行组装，不是一回事。
+
+轮三（对实测结果的质疑）：
+
+> 所以连续的 update 还确实是一个耗费时间的操作？按理说，不应该这样。
+> 难道 BEAM 或 gleam 没有对此进行优化？或者你的比较代码本身隐藏了不公正比较？
+
+## owner 澄清后锁定的议题边界
+
+- **过程状态**（KDJ 缓存极值 / Welford `n,mean,m2`）：计算辅助，`state_dict_for_indicators`
+  归它用，无限制（`ISSUE-2026-12-06-state-dict-feasibility.md:149-160`）。**不在本 issue 范围**。
+- **结果组装**：把一个个算好的指标结果先存起来、流末一次性构造 DataBar。owner 质疑的是
+  "这层是否多余"。**这才是本 issue 的对象。**
+
+## 实测环境
+
+- Gleam 1.19.2 / OTP 29 / ERTS 17.1.1（`/opt/homebrew/bin`）。
+- 隔离工程 `/tmp/glibe-record-probe`，26 字段 record（对齐 `databar.gleam` 的 DataBar 宽度）。
+- 计时 `erlang:monotonic_time()`，预热 1000 次，N=200,000，同一进程同一次运行内交替跑两遍。
+
+## 三个决定性发现
+
+### 1. BEAM **有**优化 —— owner 的直觉对
+
+用**原生 Erlang record 语法**写 8 次连续 update，BEAM 反汇编只有 **1 条 `update_record`**
+指令（`eight/1`）；一次合并 update 也是 1 条。OTP 29 把连续 record 更新合并成一条原地更新。
+
+### 2. Gleam **没有**生成能触发该优化的代码
+
+同一个 26 字段 record，用 **Gleam** 写 8 次连续 update，反汇编是
+**9 次 `put_tuple` + 147 次 `get_tuple_element`，零 `update_record`**。
+Gleam 把 `Bar(..b, f: v)` 编译成"取旧 tuple 各字段 → 构造新 tuple"的显式表达式
+（见 `/tmp/probe-ac.txt:78`、`combined` 在 `:298`），编译器看不到"这是记录更新"的意图，
+于是 OTP 的 `update_record` 合并优化无从触发。
+
+### 3. 计时对齐代码生成，8 倍差距真实存在
+
+| 写法（同一 OTP 29） | 8 次连续 update | 1 次合并 update | 比值 |
+|---|---|---|---|
+| 原生 Erlang record 语法 | 3.09 ms | 3.11 ms | **1.0×（优化生效）** |
+| 显式 tuple / `setelement`（= Gleam 生成形态） | 30.3 ms | 3.75 ms | **8.1×** |
+| Gleam 源码（本工程实测） | 75.9 ms | 9.2 ms | **8.2×** |
+
+Gleam 与显式 tuple 的比值一致（~8×），证明差距**来自代码生成形态，不来自测量污染**。
+`read_only` 基线 2.2 ms，排除循环/闭包开销。
+
+## 与旧实测的关系（口径更正）
+
+`ISSUE-2026-12-06-perf-state-dict.md` 的 **27–31×** 用纯 Erlang `setelement` 对照，
+且是**非公平对照的附带发现**。本次用当前工具链的真实 Gleam 生成代码测得 **~8×**。
+27–31× 数字作废，8× 为当前可信值。方向不变：在 Gleam 里连续 update 确实更慢。
+
+## 结论
+
+1. **owner 问"按理说不应该这样"——对**：BEAM 层面确实优化到 1.0×，没有浪费。
+2. **浪费在 Gleam 代码生成**：Gleam 没产出 Erlang record update 语法，绕开了 OTP 优化。
+3. **比较公正**：同工具链、同字段数、只变写法；两种独立路径（Gleam 源码 / 显式 tuple）比值一致。
+4. **对"结果组装是否多余"的判断**：在 Gleam 现状下，流末一次组装仍有 ~8× 收益，**不多余**。
+   但收益的根因是 Gleam 代码生成的欠缺，不是 BEAM 的固有限制。
+   若将来 Gleam 生成 `update_record`，这层优化会变得无意义——这是一条待观察项，不是现在改的理由。
+5. **本 issue 零 `src/` 改动**，仅实测与记录。
+
+*状态：实测完成。待 owner 就"是否据此调整 17-01/17-02 的组装改动"做裁决。*
