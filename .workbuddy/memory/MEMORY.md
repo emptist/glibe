@@ -32,6 +32,14 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
 - Pending decisions ONLY docs/PENDING_DECISIONS.md. .gitignore before artifacts; one concern per commit; FF push ok, force/rewrite MUST ask; never rm -rf build. Toolchain: export PATH="/opt/homebrew/bin:$PATH". sed untrustworthy (toybox) — editor exact replace / ed / awk, no blind line numbers; NO Python.
 
 ## State (branch some-list-to-dict)
+- **2026-12-09 接手（hy4-flash → space-bunny）**：R93 = owner 三项 timeframe 改进
+  （databar_dict 已完成 / gate 返回 SourceBar 变体 + 新增 `timeframe.sourcebar_to_databar` /
+  `Timeframe.archived_databar`）。**实测纠正 hy4 时期的多处错误**：顶层四层骨架**已在**
+  （owner 说的"没做出来"= Desk 之下**分析/交易两部门层**未落地）；owner 五条 human 批注
+  **3 已解决 2 仍在**；WAE 实为 **9 条**、test **155**（旧文档写 8 / 145）。
+  **真死字段**：`Timeframe.growing_target_sourcebar` 只写不读（R71 配对职责从未实现）；
+  `to_databar` 住在 `api/sourcebar.gleam` 与 R71「转换函数在 timeframe」相反 = 落地遗留。
+  Phase 20 = 20-01 gate/转换 · 20-02 archived_databar · 20-03 部门层 · 20-04 路由+birth。
 - Phase 09 VU cleanup DONE (2026-11-27): GUI layer zero value, deleted; 23 modules, pure domain model. Phase 07 draft stash deleted — never a design source.
 - Phase 10 list→dict DONE (2026-12-05): `908b668` S1 databar_dict · `19fa159` S1-rev+S3 six dicts · `8c6085c` S2 sourcebar_list · `a54501e` remove reverse · `f9c0ff0` S4 ETF export · `f7bcfa3` naming(S4) · `33a3229` R91 docs · `8e5e66c` R92 docs. 137 passed, six gates 0, WAE 8 = IB SKELETON only.
 - Long conversation `docs/conversation_wechat.md` (8822 lines) extracted to `docs/CONVERSATION-WECHAT-EXTRACT-2026-12-06.md`: owner 原话 + 对方理解后参考层. Key rulings R90/R91/R92 came from it.

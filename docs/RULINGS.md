@@ -7856,6 +7856,69 @@ you are using string for indicatornames or use indicatorkey to replace the buggy
 SourceBar 变体」「转换发生在 timeframe 内」「转换在成为 working_databar 之前」）。
 按 GDLTDD：先写 RED 钉住这三句语义，再选形状。
 
+#### 2.2 与 R71 的关系：转换函数的归属有一处**代码未落实的缺口**
+
+R71（owner 2026-11-24 逐字）：*"转换函数放在 timeframe定义呀，在交给 databar_processing
+之前，转换好，转化函数完全可以读 databar_list, 所以idx不是问题。"* → 转换函数
+（SourceBar→DataBar，含 idx）**定义在 `timeframe.gleam`**。
+
+**2026-12-09 实测的实然**：`to_databar(sourcebar, idx) -> DataBar` 现在住在
+**`src/glibe/api/sourcebar.gleam:304`** —— 即**不在 `timeframe`**，与 R71 的归属要求相反。
+这不是新问题，是 R71 落地时的遗留（`api/sourcebar.gleam:104` 的注释仍写着
+*"`sourcebar_gate` passes it into `to_databar(sourcebar, idx)` at the ONE conversion
+door"*，措辞与归属不一致）。
+
+**R93 §2 的实现必须一并解决它**：
+- **R71 与 R93 在这一点上不冲突**：R93 说"in timeframe, add new function
+  `sourcebar_to_databar`" —— owner 明确要**在 `timeframe` 里有一个该功能的函数**。
+- **两条路可选，DCA 阶段按实测定**：
+  1. **把 `to_databar` 搬到 `timeframe.gleam`**，改名 `sourcebar_to_databar`
+     （最贴 R71 字面：转换函数就住在 timeframe）；
+  2. **在 `timeframe.gleam` 新写 `sourcebar_to_databar`**，它调用
+     `api/sourcebar.to_databar`（分工：api 层负责"一个 SourceBar 长成什么 DataBar"，
+     timeframe 层负责"哪一根、用什么 idx"）。
+- **判据（R50/R80：一条归属关系一个文件）**：`to_databar` 是**纯函数**（只依赖 bar 的值
+  与传入的 idx，不依赖 Timeframe 状态），按 R80「type/module 按所有权部署」，
+  纯函数留在 `api/sourcebar.gleam` 更合身；而**"用 `Timeframe.next_idx` 编号并把结果
+  写进 `working_databar`"这一层**属于 `timeframe`。
+  ⇒ **倾向路径 2**，但**必须先写 RED 钉住 owner 的三句语义**，不凭记忆定。
+- **无论哪条路，都不得**让 `api/sourcebar.gleam` 知道 `Timeframe`（那会倒置依赖方向，
+  且 `api` 层是 provider 转换的边界，R28/R50）。
+
+#### 2.3 `sourcebar_gate` 与 `growing_target_sourcebar` 的配对职责
+
+R71 裁定二：*"`sourcebar_gate` 要读 timeframe中定义的field growing_target_sourcebar
+不是吗？怎么把它拿走？"* —— 这是**职责层面**的要求：gate 是配对 closed sourcebar 的
+下游消费者，与该 field 绑定，**不能删**（R70 建议删 gate 已作废）。
+
+**2026-12-09 实测**：`sourcebar_gate` 现在的实现**不读** `growing_target_sourcebar`
+（`timeframe.gleam:245-256` 只做 `validate` + 记入 `sourcebar_list`）。
+按 R71 的字面要求，gate 应消费该 field（配对关系）。**这是 R93 §2 实施时必须一并核实的
+第二个点** —— 与 §2.2 的归属缺口同属「gate 未固定」这一处，**不得只改返回类型就当完成**。
+
+**更严重的实测结论：`Timeframe.growing_target_sourcebar` 是只写不读的死字段。**
+全仓（`src/` + `test/`）对该字段的引用只有三处，**没有一处读它的值**：
+
+| 位置 | 性质 |
+|---|---|
+| `timeframe.gleam:144` | 字段声明本身 |
+| `instrument.gleam:106` | 构造 `Timeframe` 时写 `None` —— **唯一的写入点，且永不改变** |
+| `timeframe.gleam:121` / `api/sourcebar.gleam:64` | 文档说明文字 |
+
+`ib/sourcebar.gleam` 里的 `growing_target_sourcebar` 是**另一个东西**（IB 自己的五秒合成
+状态，`Option(IbSourceBar)`），与 `Timeframe` 的这个字段无关 —— 名字撞车而已，
+**不要把它们当成同一个字段**（这正是 R71 补段警告过的"混淆 glib 与 glibe"陷阱重演）。
+
+**因此**：R71 裁定二要求的「gate 消费 `growing_target_sourcebar`」**至今完全没有实现**，
+且这个字段目前**没有任何消费者**。R93 §2 实施时必须决定：
+- 该字段**真的**要承载"细周期合成中的那根半成品 bar"（则 gate 要消费它，
+  且 provider 侧要往它写），**还是**
+- 它是历史遗留、该删除（则 R71 裁定二的前提作废，需如实记为裁决变更）。
+
+**不得默认留着**。一个只写不读、永不改变的字段，是"看起来像实现了某个职责"的假象 ——
+正是 owner 说的"文档写好了，代码完全脱节"。按 R32「按所有权加字段」与 R80
+「一个文件一条归属关系」：**字段的存在必须有真实的读者与写者**。
+
 ### 3. `working_databar_archived` 新增 `archived_databar` 字段
 
 - **裁定**：`working_databar_archived` 在归档时，把**过去的 working_databar**（即刚被
@@ -7921,3 +7984,72 @@ owner 在 `src/` 里留了五条 `<human: …>` 批注。**2026-12-09 实测，�
 ——它让人以为写者仍是那个已被拆掉的 `indicator` 黑箱。**已就地修正为真实写者。**
 **同批扫描结论**：全仓无被注释掉的代码；`todo` 共 4 处（`desk.gleam:82` +
 `ib/sourcebar.gleam` 3 处），每处都有明确归属，无隐藏的半成品。
+
+### 6. 代码内文档的审核结果（2026-12-09 实测）
+
+owner 2026-12-09 的任务之一是*"再进一步审核代码和代码中的文档"*。本节是那次审核的结果。
+
+#### 6.1 已修：`databar.gleam` 的 WRITER / READER 声明写的是旧函数名
+
+R47 要求声明**具体**的 readers / writers。`databar.gleam` 里多个字段声明写的是
+`timeframe.indicator` —— 那是 **`compute_bar` 黑箱时代**的名字（`compute_bar` 已于
+`3f6db81` 删除，`indicator` 改成真正的内层管道）。真实写者是分开的几个步骤：
+
+| 字段 | 声明曾写 | 真实写者 | 真实读者 |
+|---|---|---|---|
+| `sma_tiny` … `sma_huge`（5 个） | `timeframe.indicator` | `timeframe.calc_sma_tiny` … `calc_sma_huge`（各写各的） | 下一 bar 的同名 `calc_sma_*`（经 `databar_dict[idx-1]`） |
+| `bb_m` / `bb_u3` / `bb_l3` / `bb_u2` / `bb_u1` / `bb_l1` / `bb_l2` | `timeframe.indicator` | `timeframe.calc_bb`（经 `bollinger.write_band`） | `indicator.single_bar_test`（严格序 l3≤l2≤l1≤m≤u1≤u2≤u3） |
+| `sigma_n` / `sigma_mean` / `sigma_m2` | `timeframe.indicator` | `timeframe.calc_bb` | 下一 bar 的 `calc_bb` |
+| `k` / `d` / `j` / `m` | `timeframe.indicator` | `timeframe.calc_kdj`（经 `kdj.kdj_stream`） | `m` 由下一 bar 的 `calc_kdj` 递推读取 |
+| `kdj_h` / `kdj_h_idx` / `kdj_l` / `kdj_l_idx` | `timeframe.indicator` | `timeframe.calc_kdj` | 下一 bar 的 `calc_kdj`（摊销判定） |
+| `yin_leaf_cma` / `yang_leaf_cma` | `timeframe.leaves` ✅ 正确 | `timeframe.leaves`（经 `leaf.leaf_cma`） | 下一 bar 的 `leaf_cma` |
+| `signal` | `timeframe.strategy` ✅ 正确 | `timeframe.strategy` | 交易部门（**尚未落地**，见 Phase 20-03） |
+
+**同时删掉 4 处死引用**：`mutate.to_chart_bar` —— 该模块属 **2026-11-27 已删除的 VU 层**，
+`src/glibe/mutate.gleam` **不存在**。留着它会让人以为 chart 投影还在。
+
+**教训**：**声明失真比没有声明更糟** —— 它让人以为写者仍是那个已被拆掉的 `indicator`
+黑箱，正好掩盖了 owner 2026-12-08 亲手拆掉的东西。
+
+#### 6.2 已修：`HANDOFF` 与 `ROADMAP` 的基线数字过期
+
+`HANDOFF §1.1` 仍写 *"109 passed · WAE exit 0"*，实测是 **155 passed · WAE 9 条**；
+`ROADMAP` 的 17-01 仍记 `0/3 Planned`（实为 **1/3 DONE**）。**基线数字失真 = 下一位
+接手者按旧基线判断"还有多少工作"，必然重复劳动或漏做。**
+
+#### 6.3 已查实：不是死字段的那些（**不得**当死代码清理）
+
+扫全仓字段读写点后，下列"点读=0"的字段经核实**都有正当理由存在**：
+
+- **`binance/kline.gleam` 的 wire 字段**（`quote_asset_volume` / `number_of_trades` /
+  `taker_buy_base_asset_volume` / `taker_buy_quote_asset_volume` / `first_trade_id` /
+  `last_trade_id` / `symbol` / `ignore`）—— **解码必需**（线上的 kline 数组有这些位），
+  只是本系统目前不用。删字段 = 改 wire 契约，**禁止**。
+- **`ib/sourcebar.gleam` 的 IB 常量**（`bar_size` / `maximum_second_duration` 等）——
+  wire 侧的枚举值，provider 边界的一部分。
+- **`databar.gleam :: j`（KDJ 的 J 线）** —— 计算了并写入，但当前**无读者**
+  （`single_bar_test` 不检查它；chart 层已删）。**但它不是死字段**：它是 glib 冻结
+  源 `databar.gleam:60-63` 的 KDJ 四线之一，属**模型拥有的测量值**；
+  `databar.gleam` 头部的原则明写：*"A field the chart does not consume is still a
+  measurement the model owns; 'chart 不消费' is never a reason to omit one."*
+  ⇒ **保留**，等交易部门/策略层接上（J 线的自然读者是策略与图表投影）。
+- **`api/sourcebar.gleam` 的 `closed`** —— `Option(Bool)`，闭/未闭标记，
+  `validate` 与 `interval` 读它（以**模式匹配**形式，不是 `.closed` 点读）。
+
+#### 6.4 真死字段：`Timeframe.growing_target_sourcebar`（详见 §2.3）
+
+全仓唯一写入点是 `instrument.gleam:106` 的构造 `None`，**永不改变、无任何读者**。
+它对应 R71 裁定二的配对职责，**至今未实现**。**这是本轮审核找到的唯一真死字段**，
+也是 R93 §2 必须处理的第三个点（连同 §2.2 归属缺口、§2.3 配对职责）。
+
+#### 6.5 本轮审核的方法（可复用）
+
+1. **不靠搜索碰运气** —— 按 owner 的资料地图逐模块读（`HANDOFF §0.1`）。
+2. **声明 vs 行为逐字段对表** —— 不是"看有没有 WRITER 字样"，而是**核真实写者是谁**
+   （`grep` 实际写入点，比对声明名）。
+3. **死字段要分三类**：① wire 契约必需（禁删）② 模型拥有的测量值（禁删，等读者）
+   ③ **伪装成已实现职责的死字段**（本轮唯一命中：`growing_target_sourcebar`）。
+   **只有第 ③ 类才是缺陷** —— 把 ①② 当死代码清理，是没读懂边界。
+4. **名字撞车要当心**：`ib/sourcebar.gleam` 的 `growing_target_sourcebar`（IB 自己的
+   五秒合成状态）与 `Timeframe.growing_target_sourcebar` **是两个不同东西** ——
+   R71 补段已警告过这个混淆（*"你在混淆…不是 glib"*），本轮再次遇到，**记下来**。
