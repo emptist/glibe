@@ -66,6 +66,7 @@ fn databar_at(
     k: 0.0,
     d: 0.0,
     j: 0.0,
+    rsv: 0.0,
     m: 0.0,
     kdj_h: 0.0,
     kdj_h_idx: 0,
@@ -96,12 +97,13 @@ pub fn sigma_takes_values_not_a_dict_test() {
 }
 
 /// Promise 1c (SHAPE): the KDJ oscillator takes the window's extremes, this
-/// bar's OHLC, the previous bar's K / D and the alpha AS VALUES — no `Dict`.
+/// bar's close, the previous bar's K / D and the alpha AS VALUES — no `Dict`.
 /// The window extremes are prepared on the timeframe side (that is where the
-/// dict lives); the oscillator itself is arithmetic.
+/// dict lives); the oscillator itself is arithmetic. It RETURNS the RSV as
+/// well (owner 2026-12-11: the bar must store it).
 pub fn kdj_takes_values_not_a_dict_test() {
   let _kdj: fn(Float, Float, Float, Option(Float), Option(Float), Float) ->
-    #(Float, Float, Float) = kdj.kdj_value
+    #(Float, Float, Float, Float) = kdj.kdj_value
   Nil
 }
 

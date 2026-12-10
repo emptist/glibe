@@ -87,7 +87,7 @@ pub fn kdj_stream_with(
   let #(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx) =
     rsv_extrema(working_databar, databar_dict, settings.kdj_window_size)
   let alpha = 1.0 /. int.to_float(settings.kdj_k_period)
-  let #(k, d, j) =
+  let #(rsv, k, d, j) =
     kdj_value(
       working_databar.close,
       kdj_h,
@@ -96,11 +96,12 @@ pub fn kdj_stream_with(
       previous.1,
       alpha,
     )
-  // K/D/J are written BEFORE M, because M reads this bar's freshly computed K
-  // (glib kdj.gleam:46-63). M is the rolling mean of K over kdj_m_period, the
-  // same O(1) `sma.sma_value` recurrence — no array mean, no window walk.
+  // K/D/J/RSV are written BEFORE M, because M reads this bar's freshly
+  // computed K (glib kdj.gleam:46-63). M is the rolling mean of K over
+  // kdj_m_period, the same O(1) `sma.sma_value` recurrence — no array mean, no
+  // window walk.
   let kdj_databar =
-    DataBar(..working_databar, k: k, d: d, j: j)
+    DataBar(..working_databar, k: k, d: d, j: j, rsv: rsv)
     |> sma.sma_stream(
       databar_dict,
       settings.kdj_m_period,
@@ -135,8 +136,12 @@ pub fn kdj_stream_with(
 /// which includes this bar). Passing them again would be a dead argument
 /// (R93 §3.3: no dead parameters).
 ///
-/// Returns K, D and J. M is NOT here: M is a moving mean of K, which is the
-/// O(1) `sma.sma_value` recurrence — the caller runs it with this bar's K.
+/// Returns RSV, K, D and J. M is NOT here: M is a moving mean of K, which is
+/// the O(1) `sma.sma_value` recurrence — the caller runs it with this bar's K.
+///
+/// **RSV is returned, not discarded** (owner 2026-12-11, R94 §1.2): *"databar
+/// 有没有存 rsv？应该存，glib如果按照我要求做的，就必定存了"* — the RSV is a
+/// measurement the model owns, so it goes onto the bar.
 pub fn kdj_value(
   close: Float,
   kdj_h: Float,
@@ -144,7 +149,7 @@ pub fn kdj_value(
   previous_k: Option(Float),
   previous_d: Option(Float),
   alpha: Float,
-) -> #(Float, Float, Float) {
+) -> #(Float, Float, Float, Float) {
   // A flat window is not an error — RSV is the conventional neutral 50 (glib
   // `kdj.gleam:29`).
   let rsv = case kdj_h -. kdj_l <=. 0.0001 {
@@ -162,7 +167,7 @@ pub fn kdj_value(
   let k = { 1.0 -. alpha } *. previous_k_value +. alpha *. rsv
   let d = { 1.0 -. alpha } *. previous_d_value +. alpha *. k
   let j = 3.0 *. k -. 2.0 *. d
-  #(k, d, j)
+  #(rsv, k, d, j)
 }
 
 /// The cached highest-high / lowest-low of the window ending at

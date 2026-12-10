@@ -133,10 +133,26 @@ pub type DataBar {
     sigma_mean: Float,
     /// See `sigma_n` — the running sum of squared deviations (Welford M2).
     sigma_m2: Float,
+    /// The Raw Stochastic Value of this bar — the un-smoothed oscillator the
+    /// KDJ is built from. Owner 2026-12-11 (R94 §1.2, verbatim): *"databar
+    /// 有没有存 rsv？应该存，glib如果按照我要求做的，就必定存了"* — glib does
+    /// NOT store it (its RSV is a local that is discarded), so this is a
+    /// **new requirement**, not a copy of the frozen source.
+    ///
+    /// WRITER: `timeframe.calc_kdj` (via `kdj.kdj_value`, which now RETURNS
+    /// the RSV instead of dropping it). READERS: the strategy layer and the
+    /// chart projection (it is a measurement the model owns — "chart 不消费"
+    /// is never a reason to omit one, same law as the other fields here).
+    ///
+    /// RSV is the raw oscillator over the KDJ window:
+    /// `(close - lowest) / (highest - lowest) × 100`, and 50 when the window
+    /// is flat. It is a function of the WINDOW (not of the bar alone), so it
+    /// is a measurement like `sma_tiny`, not an intrinsic property.
+    /// Born 0.0.
+    rsv: Float,
     /// KDJ oscillator — K, D, J and M of frozen glib `databar.gleam:60-63`.
-    /// WRITER: `timeframe.calc_kdj` (via `kdj.kdj_stream`; RSV from cached
-    /// extremes, one alpha for K/D, J = 3K−2D, M the rolling mean of K —
-    /// glib `kdj.gleam:15-72`).
+    /// WRITER: `timeframe.calc_kdj` (via `kdj.kdj_stream`; one alpha for
+    /// K/D, J = 3K−2D, M the rolling mean of K — glib `kdj.gleam:15-72`).
     /// M is the carried mean of K, read at key `working_databar.idx - 1` in
     /// `databar_dict` on the next bar for the O(1) `sma_stream` recurrence.
     /// Born 0.0.

@@ -117,6 +117,20 @@ pub fn top_level_pipe_archives_test() {
   assert archived.idx == 0
 }
 
+/// Owner 2026-12-11 (R94 §1.2, verbatim): *"databar 有没有存 rsv？应该存"*.
+/// The archived bar carries the RSV computed for it — the KDJ step computes
+/// it and the bar HOLDS it (it used to be a local that was dropped).
+pub fn archived_bar_holds_the_rsv_test() {
+  let timeframe = fixture_timeframe()
+  let after =
+    timeframe.sourcebar_ingested(timeframe, a_sourcebar(10.5, 12.0, 9.0))
+
+  let assert Some(archived) = after.archived_databar
+  // One bar in the window: highest = its high (12), lowest = its low (9), so
+  // RSV = (close - low) / (high - low) * 100 = (10.5 - 9) / (12 - 9) * 100 = 50.
+  assert archived.rsv == 50.0
+}
+
 /// A Timeframe with nothing in flight and no history.
 fn fixture_timeframe() -> timeframe.Timeframe {
   timeframe.Timeframe(

@@ -81,6 +81,7 @@ fn bar(idx: Int, close: Float, sma_tiny: Float) -> DataBar {
     k: 0.0,
     d: 0.0,
     j: 0.0,
+    rsv: 0.0,
     m: 0.0,
     kdj_h: 0.0,
     kdj_h_idx: 0,
