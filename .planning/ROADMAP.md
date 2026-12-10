@@ -148,16 +148,17 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
 两个部门，交易同时支持自动 + 手动** — plus the three `timeframe` improvements of R93.
 **Depends on**: Phase 16 (four-level skeleton exists), Phase 17 (17-02 is R93 §2).
 **Plans**: to be written with the create-plans skill (P stage) before any code.
-- [ ] 20-01: **R93 §2** — `sourcebar_gate` returns the SourceBar variant; NEW
-  `timeframe.sourcebar_to_databar` converts it; the conversion is a step inside
-  `databar_processing` (R93 §2.1). RED pins: gate returns a variant · conversion happens in
-  `timeframe` · conversion precedes `working_databar`.
-  **⚠ 2026-12-09 挂起一处**：R93 §2.1 的"管道内一步"这个调用位置，撞上 **待决定 B**
-  （glib 是 `databar_processing(tf, databar, publish)`，有 owner 2026-09-22 逐字背书；
-  glibe 是 `databar_processing(tf)`，有 R40/R41）。**两处都有 owner 依据，不自己拍。**
-  ⇒ **可先做不依赖该选择的部分**（gate 返回 SourceBar 变体 + `sourcebar_to_databar`
-  的存在与归属 + growing 配对），待 B 定了再定"这一步在管道内还是管道外"。
-  另：R71 的"转换函数住在 timeframe"仍未落实（`to_databar` 现在在 `api/sourcebar.gleam`）。
+- [ ] 20-01: **R93 §2 / R95** — **DONE 2026-12-11** (`2e012aa` RED → `f4c41b9` GREEN):
+  the handover between the two eras. `sourcebar_gate(sourcebar)` returns the
+  qualified SourceBar (no Timeframe in or out); NEW `sourcebar_to_databar(
+  timeframe, sourcebar)` records it in `sourcebar_list`, numbers it with
+  `next_idx` and writes `working_databar`; `databar_processing` is the INNER
+  pipe only; NEW `sourcebar_ingested` is the OUTER pipe
+  (`sourcebar_to_databar |> databar_processing |> working_databar_archived`).
+  `databar_processing` does NOT take a `databar` argument (glib's is not
+  ported). `working_databar_born` retired. 172 passed, five gates 0, WAE 9.
+  **Still open**: `growing_target_sourcebar` pairing (R93 §2.3.1 — the field
+  stays, the gate must consume it) and `apply_manual_strategy` (Phase 18).
 - [ ] 20-02: **R93 §3** — `Timeframe.archived_databar`: `working_databar_archived` assigns the
   just-archived bar to it, so the next bar reads `idx` and the previous bar's computed values
   (SMA series, bb lines, KDJ state) without re-querying `databar_dict`. Readers: the SMA /
@@ -184,11 +185,17 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
 `archived_databar`**；② **`databar` 应该存 `rsv`**（*"glib如果按照我要求做的，就必定存了"*
 —— 实测 glib 没存，是 ibOptions 之后的新要求）。**Depends on**: Phase 20（20-05 剩余）。
 **Plans**: 待写（下次会话按 create-plans skill 先出计划）。
-- [ ] 21-01: `DataBar` 新增 `rsv: Float`（R32 按所有权加字段；WRITER
+- [x] 21-01: `DataBar` 新增 `rsv: Float`（R32 按所有权加字段；WRITER
   `timeframe.calc_kdj`，READERS 策略/图表层；写进 `databar.gleam` 的 R47 声明）。
-- [ ] 21-02: 5 处 A 类读点改由 `timeframe` 侧把上一根**作为参数**传入
-  （`kdj` ×2 · `sma` ×1 · `bollinger` ×1 · 另核实 `timeframe` 侧余下 1 处）。
-- [ ] 21-03: 退役 `sma.sma_stream` / `sma.sma_series`（生产零调用，只被测试当基准）。
+  **DONE 2026-12-11** (`4bf6997`): 字段落地，出生 0.0；`kdj.kdj_value` 现在**返回**
+  RSV 而不丢弃；测试钉住归档 bar 带着 RSV。
+- [x] 21-02: A 类读点改由 `timeframe` 侧把上一根**作为参数**传入
+  （kdj ×2 · sma ×1 · bollinger ×1）。**DONE 2026-12-11** (`61e89a2`): 五个函数
+  都收 `previous_databar: Option(DataBar)`；**`dict.size` 从指标模块彻底消失**
+  （owner 2026-12-09 点名的那一处）；剩下的 dict 读只有 B/C 类（离场根、KDJ 区间
+  重扫）—— 按算法定义必须。175 passed。
+- [ ] 21-03: 退役 `sma.sma_stream` / `sma.sma_series`（生产零调用，只被测试当基准；
+  退役时基准改成「已记录的期望值」或 `test/` 内参考实现，**不留已退役的函数**）。
 - [ ] 21-04: **Signal 四态**（R94 §3）：`Buy/Hold/Sell/Watch` ——
   **glib 的六态是 ibOptions 历史包袱，不移植 Call/Put**（owner 2026-12-09 逐字）。
 - [ ] 20-03: **部门层** — Desk 之下建分析部门与交易部门（自动 + 手动两条路径），

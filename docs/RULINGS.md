@@ -8441,3 +8441,58 @@ owner 逐字：*"glib六态源自ibOptions目前不再需要那样划分策略�
 **教训**：这条我在 12-09 判为"两边都有 owner 依据、不自己拍"并登记为待决 —— **是对的**
 （登记本身避免了拍错），但**我该更早看出 owner 伪代码的形态线索**：R93 §2.1 我写
 "管道内一步"时，**没有回头核对 glib 的管道层级**，而那正是分歧所在。
+
+---
+
+## R96 — owner 2026-12-11 的 kdj 批注已落地：rsv 入 bar + 指标接 archived_databar
+
+> **本条是「落地记录」**（R94 §1 是分析记录）。owner 2026-12-11 在
+> `src/glibe/kdj.gleam:18-24` 的批注，21-01 与 21-02 已实施。
+
+### 21-01 落地：`DataBar.rsv`（owner 批注第 2 条）
+
+- **新字段** `DataBar.rsv: Float`，出生中性 0.0（R3：不编造值）。
+- **WRITER**：`timeframe.calc_kdj`（经 `kdj.kdj_value` —— 它现在**返回** RSV，
+  不再丢弃）。**READERS**：策略层与图表投影。
+- **实测依据**：**glib 的 `databar.gleam` 没有 `rsv` 字段**（0 处命中），glib 的
+  RSV 是算完即弃的局部变量 ⇒ **这是新要求，不是抄 glib**（owner 逐字：
+  *"glib如果按照我要求做的，就必定存了"* —— glib 没做到）。
+- **RSV 是窗口的函数**（`(close - lowest) / (highest - lowest) × 100`，平窗口取 50），
+  不是 bar 的内在属性 —— 与 `sma_tiny` 同类（模型拥有的测量值）。
+- 测试钉住：归档后的 bar 带着它的 RSV（`(10.5-9)/(12-9)×100 = 50`）。
+
+### 21-02 落地：指标接上 `archived_databar`（owner 批注第 1 + 4 条）
+
+**上一根 bar 由 `timeframe` 侧递进来，指标模块不再自己查**：
+
+| 函数 | 新增参数 |
+|---|---|
+| `kdj.kdj_stream` / `kdj_stream_with` / `rsv_extrema` | `previous_databar: Option(DataBar)`、`settled_count: Int` |
+| `bollinger.sigma_stream` | `previous_databar: Option(DataBar)` |
+| `sma.sma_stream` / `sma_series` | `previous_databar: Option(DataBar)`、`settled_count: Int` |
+
+**`dict.size` 从指标模块里彻底消失** —— 那正是 owner 2026-12-09 点名的那一处
+（*"模块之外也不应该需要 dict.size 之类的东西"*）。`timeframe` 侧传
+`dict.size(timeframe.databar_dict)`。
+
+**剩下的 dict 读，全是算法定义要求的**（R93 §3.1.1 的 B / C 类）：
+`sma:164` 与 `bollinger:60` 读**离场根**（`idx - size`，窗口另一端）；
+`kdj:282` 是**摊销重扫的整段 idx 区间**。**这三处不是"顺手查一下"，是定义本身。**
+
+### 过程中抓到的真 bug（值得记）
+
+新写的测试 helper 取"上一根"用了 `list.first(settled)` —— **那个列表是 idx 升序的，
+头部是最老的一根**，不是上一根。必须按 idx 取（`working.idx - 1`）。
+被分层 vs 旧路径的对拍抓住（25.0 vs 20.0）。
+**教训**：`list.first` 只能用于 **newest-first** 的列表（owner 的约定）；
+**本项目的测试数据里两种都有**，取"上一根"一律按 idx。
+
+### 剩余（下次）
+
+- **21-03**：`sma.sma_stream` / `sma.sma_series` 退役 —— `sma_series` **生产零调用**
+  （只被 `test/glibe/sma_step_test.gleam` 当对拍基准）；退役时对拍基准要改成
+  「已记录的期望值」或 `test/` 内的独立参考实现（**不得为了让测试过而留着已退役的函数**）。
+- **21-04**：Signal 四态（`Buy/Hold/Sell/Watch`）—— glib 的六态是 **ibOptions 时代
+  的历史包袱**（owner 2026-12-09 逐字），`Call`/`Put` **不恢复、不移植**。
+- **20-01 剩余**：`growing_target_sourcebar` 的配对（R93 §2.3.1 —— 字段保留，
+  gate 消费它）；`apply_manual_strategy`（Phase 18）。

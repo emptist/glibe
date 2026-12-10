@@ -68,3 +68,12 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
 - **OPEN (R92)**: implement 每指标一个 dict + IndicatorKey + 流末组装 Databar; current glibe has typed state fields on Timeframe and no IndicatorKey. Owner ruled this is the target; needs issue + GDLTDD. Do NOT treat as optional.
 - **OPEN (extract §4)**: Signal 三态 vs 四态 (conversation converge Buy/Hold/Sell/Watch vs current R13/R15 three); strategy 层 design (module not container / timeframe-local / Action=Signal). Both await owner 裁决.
 - Lesson: owner-mandated path (read→compare→analyze→plan→GDLTDD) is the only way to find all bugs; skipping = owner points one, I fake-green another. Also: NEVER misread owner by siding with the other AI's rejected reasoning (R92 incident).
+- **2026-12-11 续（owner 批注落地）**：R95 = owner 伪代码裁决决策 B（**转换是顶层管道
+  的一步**，不是 databar_processing 内部；`sourcebar_gate` 只接 sourcebar；
+  `sourcebar_to_databar(tf, sourcebar)`；**glib 的 `databar_processing(tf,databar,publish)`
+  不移植**）→ 20-01 落地。R96 = owner kdj 批注落地：21-01 `DataBar.rsv`（**glib 没有
+  这个字段 ⇒ 新要求**）· 21-02 指标接 `archived_databar`（五个函数收
+  `previous_databar: Option(DataBar)`）**且 `dict.size` 从指标模块彻底消失**（owner
+  12-09 点名处）；剩的 dict 读只有 B/C 类。**21-03 退役 sma 旧链 · 21-04 Signal 四态**
+  待做。**教训：`list.first` 只适用 newest-first 列表（owner 约定），但本项目测试数据
+  两种都有 —— 取"上一根"一律按 idx**（被对拍抓住 25.0 vs 20.0）。
