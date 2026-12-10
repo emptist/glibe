@@ -141,6 +141,8 @@ pub fn size_of(settings: IndicatorNumbers, name: SmaSeries) -> Int {
 /// `sma_value` has, so the numbers do not move.
 pub fn sma_stream(
   working_databar: DataBar,
+  previous_databar: Option(DataBar),
+  settled_count: Int,
   databar_dict: Dict(Int, DataBar),
   size: Int,
   raw_of: fn(DataBar) -> Float,
@@ -148,12 +150,16 @@ pub fn sma_stream(
   write_mean: fn(DataBar, Float) -> DataBar,
 ) -> DataBar {
   let arriving_close = raw_of(working_databar)
-  case dict.get(databar_dict, working_databar.idx - 1) {
+  case previous_databar {
     // Nothing settled (or a span of one): the mean is the databar's own value.
-    Error(_) -> write_mean(working_databar, arriving_close)
-    Ok(previous_databar) -> {
-      let held = dict.size(databar_dict)
-      // `held` replaces `list.length(held)`; O(1) in both carriers.
+    None -> write_mean(working_databar, arriving_close)
+    Some(previous_databar) -> {
+      // `settled_count` is how many bars are already settled — the caller
+      // counts them (owner 2026-12-09: *"模块之外也不应该需要 dict.size 之类的
+      // 东西…function 参数设计好就可以直接传递需要的东西"*).
+      // The LEAVING bar (the one dropping out of a full window) is still read
+      // from the dict: it is further back than the previous bar, and the
+      // window's own definition needs it (R93 §3.1.1 class B).
       let leaving_value = case
         dict.get(databar_dict, working_databar.idx - size)
       {
@@ -170,7 +176,7 @@ pub fn sma_stream(
         sma_value(
           arriving_close,
           Some(read_mean(previous_databar)),
-          held,
+          settled_count,
           leaving_value,
           size,
         ),
@@ -186,12 +192,16 @@ pub fn sma_stream(
 /// WRITER: `indicator.indicator` — once per bar, once per series (five calls).
 pub fn sma_series(
   working_databar: DataBar,
+  previous_databar: Option(DataBar),
+  settled_count: Int,
   databar_dict: Dict(Int, DataBar),
   settings: IndicatorNumbers,
   name: SmaSeries,
 ) -> DataBar {
   sma_stream(
     working_databar,
+    previous_databar,
+    settled_count,
     databar_dict,
     size_of(settings, name),
     fn(databar) { databar.close },

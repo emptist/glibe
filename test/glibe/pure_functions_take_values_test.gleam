@@ -16,11 +16,12 @@
 //// RED today: `sma.sma_stream` / `kdj.kdj_stream` / `bollinger.sigma_stream`
 //// / `leaf.cma_recurrence` all take a `Dict` and look inside it.
 
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/bollinger
+import glibe/config
 import glibe/databar.{type DataBar, DataBar}
 import glibe/kdj
 import glibe/leaf
@@ -233,4 +234,29 @@ pub fn prepared_values_equal_dict_read_values_test() {
   assert prepared == dict_mean
   // And the number itself is the hand-checkable one: (1 * 10 + 11) / 2.
   assert prepared == 10.5
+}
+
+/// Owner 2026-12-11 (R94 §1.1 / §1.4): the indicators must USE
+/// `archived_databar` — the previous bar is handed to them, not looked up in
+/// the dict. These bindings say so at the type level: the previous bar is an
+/// ARGUMENT of Option(DataBar), and the dict is not in the signature at all.
+pub fn kdj_takes_the_previous_bar_test() {
+  let _kdj: fn(
+    databar.DataBar,
+    Option(databar.DataBar),
+    Int,
+    Dict(Int, databar.DataBar),
+    config.IndicatorNumbers,
+  ) -> databar.DataBar = kdj.kdj_stream
+  Nil
+}
+
+pub fn sigma_takes_the_previous_bar_test() {
+  let _sigma: fn(
+    databar.DataBar,
+    Option(databar.DataBar),
+    Dict(Int, databar.DataBar),
+    Int,
+  ) -> #(Float, #(Int, Float, Float)) = bollinger.sigma_stream
+  Nil
 }

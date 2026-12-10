@@ -5,6 +5,7 @@
 //// `sma_stream` is written against, and `close` is the raw value.
 
 import gleam/dict
+import gleam/option
 import gleam/time/timestamp
 import glibe/config.{SmaTiny}
 import glibe/databar.{type DataBar, DataBar}
@@ -59,9 +60,12 @@ fn write_mean(databar: DataBar, sma_value: Float) -> DataBar {
 }
 
 pub fn sma_stream_empty_settled_is_own_value_test() {
+  // Owner 2026-12-11 (R94 §1.1): the previous bar is handed IN.
   let computed_databar =
     sma.sma_stream(
       databar(0, 5.0, 0.0),
+      option.None,
+      0,
       dict.new(),
       3,
       databar_close,
@@ -74,10 +78,13 @@ pub fn sma_stream_empty_settled_is_own_value_test() {
 pub fn sma_stream_partial_window_averages_held_test() {
   // Phase 10 S1: one settled databar at idx 0 with carried sma_tiny 4.0;
   // working idx 1; size 3; arriving 6.0 → (4+6)/2 = 5.0.
-  let databar_dict = dict.from_list([#(0, databar(0, 4.0, 4.0))])
+  let previous = databar(0, 4.0, 4.0)
+  let databar_dict = dict.from_list([#(0, previous)])
   let computed_databar =
     sma.sma_stream(
       databar(1, 6.0, 0.0),
+      option.Some(previous),
+      dict.size(databar_dict),
       databar_dict,
       3,
       databar_close,
@@ -91,11 +98,14 @@ pub fn sma_stream_full_window_subtracts_leaving_databar_test() {
   // Phase 10 S1: settled idx 1 (head, carried sma_tiny 9.0) and idx 0
   // (close 4.0). Working idx 2; size 2; leaving idx = 2 - 2 = 0;
   // arriving 6.0 → (2*9 + 6 - 4)/2 = 10.0.
+  let previous = databar(1, 12.0, 9.0)
   let databar_dict =
-    dict.from_list([#(1, databar(1, 12.0, 9.0)), #(0, databar(0, 4.0, 6.0))])
+    dict.from_list([#(1, previous), #(0, databar(0, 4.0, 6.0))])
   let computed_databar =
     sma.sma_stream(
       databar(2, 6.0, 0.0),
+      option.Some(previous),
+      dict.size(databar_dict),
       databar_dict,
       2,
       databar_close,

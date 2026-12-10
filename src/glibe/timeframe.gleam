@@ -439,6 +439,7 @@ pub fn calc_bb(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
       let #(sigma, sigma_state) =
         bollinger.sigma_stream(
           working_databar,
+          timeframe.archived_databar,
           timeframe.databar_dict,
           sma.size_of(settings, settings.sma_for_bbm),
         )
@@ -464,6 +465,8 @@ pub fn calc_kdj(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
         ..timeframe,
         working_databar: Some(kdj.kdj_stream(
           working_databar,
+          timeframe.archived_databar,
+          dict.size(timeframe.databar_dict),
           timeframe.databar_dict,
           settings,
         )),

@@ -21,7 +21,7 @@
 import fixture
 import gleam/dict
 import gleam/list
-import gleam/option.{type Option, Some}
+import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/config
@@ -117,8 +117,23 @@ fn assert_layered_matches_old(
 ) {
   let settled_dict =
     dict.from_list(list.map(settled, fn(databar) { #(databar.idx, databar) }))
+  // Owner 2026-12-11 (R94 §1.1): the previous bar is handed IN to the
+  // indicator, not looked up inside it. It is the bar at `working.idx - 1` —
+  // found by idx, NOT by the list head (this list is idx-ascending, so the
+  // head is the OLDEST bar).
+  let previous = case dict.get(settled_dict, working.idx - 1) {
+    Ok(bar) -> Some(bar)
+    Error(_) -> None
+  }
   let expected =
-    sma.sma_series(working, settled_dict, tiny_numbers(window), config.SmaTiny).sma_tiny
+    sma.sma_series(
+      working,
+      previous,
+      dict.size(settled_dict),
+      settled_dict,
+      tiny_numbers(window),
+      config.SmaTiny,
+    ).sma_tiny
   let timeframe = fixture.timeframe_with(Some(working), settled)
   let updated = timeframe.calc_sma_tiny(timeframe, window)
   let assert Some(new_bar) = updated.working_databar

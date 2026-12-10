@@ -45,15 +45,17 @@ import glibe/databar.{type DataBar, DataBar}
 /// knows about the dict, and handed over as values.
 pub fn sigma_stream(
   working_databar: DataBar,
+  previous_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
   window_size: Int,
 ) -> #(Float, #(Int, Float, Float)) {
-  let #(sigma_n, sigma_mean, sigma_m2) = case
-    dict.get(databar_dict, working_databar.idx - 1)
-  {
-    Ok(databar) -> #(databar.sigma_n, databar.sigma_mean, databar.sigma_m2)
-    Error(_) -> #(0, 0.0, 0.0)
+  let #(sigma_n, sigma_mean, sigma_m2) = case previous_databar {
+    Some(databar) -> #(databar.sigma_n, databar.sigma_mean, databar.sigma_m2)
+    None -> #(0, 0.0, 0.0)
   }
+  // The LEAVING bar (the one dropping out of a full window) is still read
+  // from the dict: it is further back than the previous bar, and the window's
+  // own definition needs it (R93 §3.1.1 class B).
   let leaving_close = case
     dict.get(databar_dict, working_databar.idx - window_size)
   {

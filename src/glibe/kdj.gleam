@@ -52,40 +52,50 @@ import glibe/sma
 /// that one is the algorithm's own requirement, not a convenience lookup.
 pub fn kdj_stream(
   working_databar: DataBar,
+  previous_databar: Option(DataBar),
+  settled_count: Int,
   databar_dict: Dict(Int, DataBar),
   settings: IndicatorNumbers,
 ) -> DataBar {
   kdj_stream_with(
     working_databar,
+    previous_databar,
+    settled_count,
     databar_dict,
     settings,
-    previous_kdj(working_databar, databar_dict),
+    previous_kdj(previous_databar),
   )
 }
 
-/// The previous bar's K and D, read where the history lives (the `timeframe`
-/// side in production; this adapter keeps the same shape for the offline
-/// tests). `None` when nothing is settled yet — the oscillator then seeds
-/// K and D at 50.
+/// The previous bar's K and D. Owner 2026-12-11 (R94 §1.1): the previous bar
+/// is HANDED IN (the `timeframe` layer holds it in `archived_databar`) — this
+/// function does not look it up. `None` when there is no previous bar — the
+/// oscillator then seeds K and D at 50.
 fn previous_kdj(
-  working_databar: DataBar,
-  databar_dict: Dict(Int, DataBar),
+  previous_databar: Option(DataBar),
 ) -> #(Option(Float), Option(Float)) {
-  case dict.get(databar_dict, working_databar.idx - 1) {
-    Ok(databar) -> #(Some(databar.k), Some(databar.d))
-    Error(_) -> #(None, None)
+  case previous_databar {
+    Some(databar) -> #(Some(databar.k), Some(databar.d))
+    None -> #(None, None)
   }
 }
 
 /// The oscillator, given the previous bar's K and D.
 pub fn kdj_stream_with(
   working_databar: DataBar,
+  previous_databar: Option(DataBar),
+  settled_count: Int,
   databar_dict: Dict(Int, DataBar),
   settings: IndicatorNumbers,
   previous: #(Option(Float), Option(Float)),
 ) -> DataBar {
   let #(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx) =
-    rsv_extrema(working_databar, databar_dict, settings.kdj_window_size)
+    rsv_extrema(
+      working_databar,
+      previous_databar,
+      databar_dict,
+      settings.kdj_window_size,
+    )
   let alpha = 1.0 /. int.to_float(settings.kdj_k_period)
   let #(rsv, k, d, j) =
     kdj_value(
@@ -103,6 +113,8 @@ pub fn kdj_stream_with(
   let kdj_databar =
     DataBar(..working_databar, k: k, d: d, j: j, rsv: rsv)
     |> sma.sma_stream(
+      previous_databar,
+      settled_count,
       databar_dict,
       settings.kdj_m_period,
       fn(databar) { databar.k },
@@ -174,22 +186,29 @@ pub fn kdj_value(
 /// `working_databar` and the idx of each (glib `kdj.gleam:79-114`). If the bar
 /// leaving the window is not a cached extreme, only the new databar is folded
 /// in; if it is, the window is fetched once with `batch_window`.
+///
+/// Owner 2026-12-11 (R94 §1.1): the PREVIOUS bar comes in as an argument
+/// (`archived_databar`, held by the `timeframe` layer) — this function does
+/// not look it up. The dict is still needed for ONE thing only: the window
+/// RESCAN needs the whole idx RANGE (R93 §3.1.1 class C — that is the
+/// algorithm's own requirement, not a convenience lookup).
 fn rsv_extrema(
   working_databar: DataBar,
+  previous_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
   kdj_window_size: Int,
 ) -> #(Float, Int, Float, Int) {
-  // Phase 10 S1: the cached state is the previous bar at idx - 1.
+  // The cached state is the previous bar's.
   let #(cached_kdj_h, cached_kdj_h_idx, cached_kdj_l, cached_kdj_l_idx) = case
-    dict.get(databar_dict, working_databar.idx - 1)
+    previous_databar
   {
-    Ok(databar) -> #(
+    Some(databar) -> #(
       databar.kdj_h,
       databar.kdj_h_idx,
       databar.kdj_l,
       databar.kdj_l_idx,
     )
-    Error(_) -> #(
+    None -> #(
       working_databar.high,
       working_databar.idx,
       working_databar.low,
