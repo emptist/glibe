@@ -26,22 +26,38 @@
 
 ## 需要你决定（只看这一节）
 
-> **当前 3 项** —— 全部来自 2026-12-09 的 glib ↔ glibe 逐项对比
-> （`docs/COMPARE-2026-12-09-glib-vs-glibe.md` §7）。**这三处我分析不明白：
-> 两边都有 owner 依据，或两条 owner 裁决在此有张力。** 我不自己拍板。
+> **当前 2 项** —— 决策 B 已由 owner 2026-12-11 的伪代码裁决并关闭（见下方原文，
+> 完整裁定见 `docs/RULINGS.md` R95）。剩下的两项来自 2026-12-09 的 glib ↔ glibe
+> 逐项对比（`docs/COMPARE-2026-12-09-glib-vs-glibe.md` §7）：决策 C `closed` 判定 ·
+> 决策 D provider 侧小周期合成的归属。**这两处两边都有 owner 依据，我不自己拍板。**
 
-### 决策 B — `databar_processing` 的形状：接 `databar` 参数，还是管道内转换？
+### 决策 B — ✅ 已裁决（2026-12-11 owner 逐字，见下方原文）
 
-| | 形态 | owner 依据 |
-|---|---|---|
-| **glib（冻结）** | `databar_processing(timeframe, databar: DataBar, publish) -> Timeframe` —— **接 bar 作参数**，进去后被塞进 `working_databar` 字段 | 逐字（glib `timeframe.gleam:344-345`，标 [user 2026-09-22]）：*"the super function must have at least one argument: `databar: DataBar`, which is to be worked on"* |
-| **glibe（当前）** | `databar_processing(timeframe) -> Timeframe` —— **管道内转换**，每步只吃 `Timeframe`（R40/R41） | R40/R41（owner 2026-12-07/08 定管道形状）；owner 2026-12-08 逐字 *"管道中套管道"*；R93 §2.1 我据此裁定"转换是管道内一步" |
+**owner 2026-12-11 的伪代码已给出答案**（原文保留在下方）：转换是**顶层管道上、
+`databar_processing` 之前**的一步；`sourcebar_gate(sourcebar:)` **只接 sourcebar**；
+`sourcebar_to_databar(timeframe:, sourcebar:)` **接 Timeframe 作 subject + sourcebar 作参数**；
+`databar_processing` **不接 `databar` 参数**（⇒ glib 的 `databar_processing(tf, databar, publish)`
+**不移植**）。
 
-**我为什么分析不明白**：owner 2026-12-08 逐字 *"管道中套管道"* 讲的是**管道的形状**
-（每步一个指标、指标内部再套管道），**没有直接裁决"从 SourceBar 转成 DataBar 这一步
-算不算管道的一步"**。glib 的逐字更早（2026-09-22），按权威序新话可覆盖旧话 ——
-但新话没有说到这一点，**我不能自己认定"新话覆盖了旧话"**。
+**完整裁定与实施依据见 `docs/RULINGS.md` R95。** 本条关闭。
 
+**owner 原文（2026-12-11 批注，保留）**：
+
+<**human: 这里核心考虑是，sourcebar 和 databar 分别属于两个时代，转换这一步，是两个时代的交接点，从这个角度看，把它放在 sourcebar_gate 和 databar_processing 之间，会比较合乎逻辑。在转换之后，立即用他更新了 working_databar, return newly timeframe； since sourcebar_to_databar(timeframe:,sourcebar:) also has timeframe as subject, it could be something like(pseudo code here):
+
+  sourcebar_gate(sourcebar:)            // preparing sourcebar
+  timeframe
+    |> sourcebar_to_databar(sourcebar:) // timeframe gets the working_databar
+    |> databar_processing               // timeframe works on working_databar
+    |> working_databar_archived         // timeframe archived working_databar
+
+  inside databar_processing, there is also pipeline:
+  timeframe
+    |> calc_sma_tiny(...)
+    |> ...
+    |> apply_manual_strategy
+    |> ...
+    
 **两种都能实现 owner 的每一条已给逐字**，差别只在"转换这一步放在管道内还是管道外"。
 
 ### 决策 C — closed 判定：provider 交付 `closed`，还是用时钟？

@@ -8373,3 +8373,71 @@ owner 逐字：*"glib六态源自ibOptions目前不再需要那样划分策略�
 
 **教训（第二次）**：对比 glib 时**遇到"glib 有而 owner 逐字没有"的东西，要多问一句
 "glib 为什么有"** —— 这次答案是历史包袱，不是设计意图。**glib 有 ≠ 该有。**
+
+---
+
+## R95 — owner 2026-12-11 裁决决策 B：转换是顶层管道的一步，gate 只接 sourcebar（本条即实施依据）
+
+> **owner 逐字（2026-12-11，批注在 `docs/PENDING_DECISIONS.md` 决策 B 处，原文保留在
+> 该文件）**：*"这里核心考虑是，sourcebar 和 databar 分别属于两个时代，转换这一步，是两个
+> 时代的交接点，从这个角度看，把它放在 sourcebar_gate 和 databar_processing 之间，会比较
+> 合乎逻辑。在转换之后，立即用他更新了 working_databar, return newly timeframe； since
+> sourcebar_to_databar(timeframe:,sourcebar:) also has timeframe as subject, it could be
+> something like(pseudo code here):*
+>
+> ```
+> sourcebar_gate(sourcebar:)            // preparing sourcebar
+> timeframe
+>   |> sourcebar_to_databar(sourcebar:) // timeframe gets the working_databar
+>   |> databar_processing               // timeframe works on working_databar
+>   |> working_databar_archived         // timeframe archived working_databar
+>
+> inside databar_processing, there is also pipeline:
+> timeframe
+>   |> calc_sma_tiny(...)
+>   |> ...
+>   |> apply_manual_strategy
+>   |> ...
+> ```"
+
+### 裁定（三条，全部由伪代码直接给出）
+
+1. **`sourcebar_gate(sourcebar:)` 只接一根 sourcebar** —— **不再接 `Timeframe`，不再返回
+   `Timeframe`**。它做的是 "preparing sourcebar"：校验 → 返回**合格的那根 SourceBar**。
+   ⇒ 与 R93 §2 的第一句一致（gate 返回 SourceBar 变体），且**签名比 R93 记的更窄**。
+2. **`sourcebar_to_databar(timeframe:, sourcebar:) -> Timeframe`** —— 转换函数**接
+   `Timeframe` 作 subject**（R40：subject 在前）+ **接那根 sourcebar 作参数**。
+   转换完**立即更新 `working_databar`** 并返回新的 timeframe。
+   ⇒ **修正 R93 §2.1 的措辞**：转换**不是** `databar_processing` 内部的一步，
+   而是**顶层管道上、`databar_processing` 之前**的一步。R93 §2.1 说"管道内一步"时
+   指的管道层级错了（当时以为 `databar_processing` 是那根管道）。
+   ⇒ 同时**落实 R71**：*"转换函数放在 timeframe定义呀"* —— 它现在住在 `timeframe`，
+   且**接 `Timeframe` 作 subject**（R71 原话正是"转换函数完全可以读 databar_list"）。
+3. **顶层管道三步**：`sourcebar_to_databar` → `databar_processing` → `working_databar_archived`。
+   **`databar_processing` 内部另有管道**（`calc_sma_tiny` → … → `apply_manual_strategy` → …），
+   即 R40/R41 的"管道中套管道"（owner 2026-12-08）。
+   ⇒ **`databar_processing` 不接 `databar` 参数**（与 glib 的
+   `databar_processing(tf, databar, publish)` 不同）—— **决策 B 就此关闭**。
+
+### 附带的两处推论（我据此实施，非 owner 逐字）
+
+- **`sourcebar_list`（Phase 10 S2 的记录，供 ETF export）谁写**：gate 不再接 timeframe，
+  就**写不了** timeframe 的字段 ⇒ 由 **`sourcebar_to_databar`** 写（它接 timeframe，
+  且它就是"这根 bar 进入系统"的那一刻）。**export 的读法不变**
+  （`sourcebar_export.gleam` 读 `Timeframe.sourcebar_list`）。
+- **`apply_manual_strategy` 出现在管道里** ⇒ 手动路径是 `databar_processing` 内部管道的一步
+  （与 owner 长期说的"交易同时支持自动 + 手动"一致）。**本轮不实现它** ——
+  它属 Phase 18（Signal 四态 + strategy 函数模块），此处只记位置。
+
+### 与既有裁决的关系
+
+- **R93 §2**（gate 返回 SourceBar 变体）→ **被 R95 细化并取代**（签名更窄）。
+- **R93 §2.1**（"转换是 `databar_processing` 管道内的一步"）→ **层级说错了**，由 R95 改正。
+- **R71**（转换函数住在 timeframe）→ **本条落实**。
+- **R40/R41**（管道：subject 在前、返回同一 subject；每步只吃 Timeframe）→ **本条完全符合**。
+- **glib 的 `databar_processing(tf, databar, publish)`** → **不移植**（owner 2026-12-11
+  的伪代码明确 `|> databar_processing` 无第二参数）。
+
+**教训**：这条我在 12-09 判为"两边都有 owner 依据、不自己拍"并登记为待决 —— **是对的**
+（登记本身避免了拍错），但**我该更早看出 owner 伪代码的形态线索**：R93 §2.1 我写
+"管道内一步"时，**没有回头核对 glib 的管道层级**，而那正是分歧所在。
