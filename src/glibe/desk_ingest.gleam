@@ -47,27 +47,22 @@ pub fn feed(
   let broker = desk.broker_at(desk, broker_id)
   let instrument = broker.instrument_at(broker, symbol)
   let timeframe = instrument.timeframe_at(instrument, interval)
-  // Owner 2026-12-05: the gate takes the plain SourceBar; it reads next_idx
-  // off its own Timeframe. This layer assigns no ordinal (no with_idx, no
-  // dict.size) — it only routes by identity and reads the archived bar back.
-  use gated_timeframe <- result.try(
-    result.map_error(timeframe.sourcebar_gate(timeframe, sourcebar), fn(_) {
-      Nil
-    }),
+  // Owner 2026-12-11 (R95): the gate is a DOOR — it takes the bar and hands
+  // back the qualified one (or rejects it). It holds no state and takes no
+  // Timeframe. The three steps after it are the timeframe's own pipe:
+  // convert -> process -> archive.
+  use qualified <- result.try(
+    result.map_error(timeframe.sourcebar_gate(sourcebar), fn(_) { Nil }),
   )
-  // Owner 2026-12-06: sourcebar_gate only validates and records the qualified
-  // bar; it builds no databar. The birth is timeframe.working_databar_born —
-  // it needs Timeframe.next_idx, so it stays in the timeframe module.
-  let born_timeframe = timeframe.working_databar_born(gated_timeframe)
-  // `working_databar` is THE bar in flight: its idx is the key the archive
-  // step uses (Phase 10 S1, 10-00-PLAN §2). Read the final bar back by that
-  // key, never by guessing the largest key in the dict.
-  use working_databar <- result.try(case born_timeframe.working_databar {
-    Some(working_databar) -> Ok(working_databar)
+  let processed_timeframe = timeframe.sourcebar_ingested(timeframe, qualified)
+  // The bar that was just archived IS the one this call is about — the
+  // archive step held it (R93 §3). Read it back by its own idx, never by
+  // guessing the largest key in the dict (Phase 10 S1, 10-00-PLAN §2).
+  use archived_databar <- result.try(case processed_timeframe.archived_databar {
+    Some(archived_databar) -> Ok(archived_databar)
     None -> Error(Nil)
   })
-  let processed_timeframe = timeframe.databar_processing(born_timeframe)
-  case dict.get(processed_timeframe.databar_dict, working_databar.idx) {
+  case dict.get(processed_timeframe.databar_dict, archived_databar.idx) {
     Error(_) -> Error(Nil)
     Ok(databar) -> {
       let updated_instrument =

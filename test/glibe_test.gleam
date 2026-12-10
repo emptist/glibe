@@ -85,7 +85,7 @@ pub fn databar_processing_shape_test() {
 /// that was a dead argument (WAE Unused) and a second encoding of the same fact.
 /// It never asks the Timeframe for its own identity (R37).
 pub fn sourcebar_gate_shape_test() {
-  let _gate: fn(Timeframe, SourceBar) -> Result(Timeframe, SourceBarRejection) =
+  let _gate: fn(SourceBar) -> Result(SourceBar, SourceBarRejection) =
     timeframe.sourcebar_gate
   Nil
 }
@@ -908,11 +908,14 @@ pub fn branch_exited_by_bar_test() {
 }
 
 /// R39 / R8: sourcebar_gate is the ONE door for the SOURCEBAR — it validates
-/// and records the qualified bar; it does NOT build a databar (owner
-/// 2026-12-06: "sourcebar_gate() as its name only return sourcebar"). The birth
-/// of `working_databar` happens outside the gate, in desk_ingest.feed, with idx
-/// from `Timeframe.next_idx` (owner 2026-12-05) — covered by the feed tests.
-/// An unqualified bar is refused with a typed reason (reject, never repair).
+/// and hands back the qualified bar; it does NOT build a databar (owner
+/// 2026-12-06: "sourcebar_gate() as its name only return sourcebar").
+/// Owner 2026-12-11 (R95): it holds NO state and takes no Timeframe — it is a
+/// DOOR, not a container operation. The RECORDING and the birth of
+/// `working_databar` are the next step, `sourcebar_to_databar` (which has the
+/// Timeframe as its subject), with idx from `Timeframe.next_idx` (owner
+/// 2026-12-05). An unqualified bar is refused with a typed reason (reject,
+/// never repair).
 pub fn timeframe_sourcebar_gate_test() {
   let t = timestamp.from_unix_seconds(1_499_040_000)
   let qualified =
@@ -925,23 +928,25 @@ pub fn timeframe_sourcebar_gate_test() {
       volume: 5,
       closed: None,
     )
-  let assert Ok(updated) =
-    timeframe.sourcebar_gate(empty_timeframe(), qualified)
-  // the gate records the qualified sourcebar, and builds NO databar
+  let assert Ok(passed) = timeframe.sourcebar_gate(qualified)
+  // the gate hands back the SAME qualified bar and builds NO databar
+  assert passed == qualified
+  // the RECORDING happens in the next step, the handover
+  let updated = timeframe.sourcebar_to_databar(empty_timeframe(), passed)
   assert updated.sourcebar_list == [qualified]
-  assert updated.working_databar == None
-  // an unqualified bar (negative volume) is refused, nothing recorded
+  assert updated.working_databar != None
+  // an unqualified bar (negative volume) is refused
   let bad = sourcebar.SourceBarOneHour(..qualified, volume: -1)
-  assert timeframe.sourcebar_gate(empty_timeframe(), bad)
+  assert timeframe.sourcebar_gate(bad)
     == Error(sourcebar.SourceBarRejectionUnqualified)
   Nil
 }
 
-/// Owner 2026-12-06: born is a step AFTER sourcebar_gate, in the timeframe
-/// module because it needs next_idx. It reads the qualified bar at the head of
-/// sourcebar_list and stamps it with next_idx (initial 0; a 41 here proves it
-/// reads that field, no dict.size / with_idx). An empty list is a no-op.
-pub fn working_databar_born_test() {
+/// Owner 2026-12-11 (R95): the handover step — `sourcebar_to_databar` takes
+/// the Timeframe as subject and the qualified bar as an argument, stamps it
+/// with `next_idx` (initial 0; a 41 here proves it reads that field, no
+/// dict.size / with_idx), and writes it into `working_databar`.
+pub fn sourcebar_to_databar_test() {
   let t = timestamp.from_unix_seconds(1_499_040_000)
   let qualified =
     sourcebar.SourceBarOneHour(
@@ -953,20 +958,15 @@ pub fn working_databar_born_test() {
       volume: 5,
       closed: None,
     )
-  let assert Ok(gated) = timeframe.sourcebar_gate(empty_timeframe(), qualified)
-  let born = timeframe.working_databar_born(gated)
+  let born = timeframe.sourcebar_to_databar(empty_timeframe(), qualified)
   let assert Some(bar) = born.working_databar
   assert bar.idx == 0 as "initial next_idx is 0"
-  assert bar.close == 11.0 as "born from the head qualified bar"
+  assert bar.close == 11.0 as "born from the qualified bar"
   // a 41 written by the previous archive step is carried into the new bar
   let advanced = Timeframe(..empty_timeframe(), next_idx: 41)
-  let assert Ok(gated41) = timeframe.sourcebar_gate(advanced, qualified)
-  let born41 = timeframe.working_databar_born(gated41)
+  let born41 = timeframe.sourcebar_to_databar(advanced, qualified)
   let assert Some(bar41) = born41.working_databar
   assert bar41.idx == 41 as "idx comes from Timeframe.next_idx"
-  // no recorded bar -> no birth
-  assert timeframe.working_databar_born(empty_timeframe()).working_databar
-    == None
   Nil
 }
 
@@ -986,11 +986,13 @@ pub fn sourcebar_gate_captures_qualified_bar_test() {
       volume: 5,
       closed: None,
     )
-  let assert Ok(updated) = timeframe.sourcebar_gate(empty_timeframe(), good)
+  // Owner 2026-12-11 (R95): the RECORDING moved to the handover step — the
+  // gate is a door with no state, so it cannot write a Timeframe field.
+  let updated = timeframe.sourcebar_to_databar(empty_timeframe(), good)
   assert updated.sourcebar_list == [good] as "the one qualified bar is captured"
   // a rejected bar (negative volume) returns Error and captures nothing
   let bad = sourcebar.SourceBarOneHour(..good, volume: -1)
-  assert timeframe.sourcebar_gate(updated, bad)
+  assert timeframe.sourcebar_gate(bad)
     == Error(sourcebar.SourceBarRejectionUnqualified)
   Nil
 }
@@ -1012,8 +1014,9 @@ pub fn sourcebar_gate_captures_newest_first_test() {
       closed: None,
     )
   let second = sourcebar.SourceBarOneHour(..first, close: 12.0)
-  let assert Ok(t1) = timeframe.sourcebar_gate(empty_timeframe(), first)
-  let assert Ok(t2) = timeframe.sourcebar_gate(t1, second)
+  // Owner 2026-12-11 (R95): the recording is the handover step's job now.
+  let t1 = timeframe.sourcebar_to_databar(empty_timeframe(), first)
+  let t2 = timeframe.sourcebar_to_databar(t1, second)
   assert t2.sourcebar_list == [second, first] as "newest bar sits at the head"
   assert t1.sourcebar_list == [first] as "the earlier timeframe is untouched"
   Nil

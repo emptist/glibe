@@ -29,9 +29,7 @@ import gleam/option.{None, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
-import glibe/databar
 import glibe/timeframe
-import glibe/trading/signal
 
 pub fn main() {
   gleeunit.main()
@@ -87,7 +85,8 @@ pub fn top_level_pipe_shape_test() {
 /// converted bar — same close, same idx (the Timeframe's `next_idx`).
 pub fn conversion_fills_working_databar_test() {
   let timeframe = fixture_timeframe()
-  let converted = timeframe.sourcebar_to_databar(timeframe, a_sourcebar(10.5, 12.0, 9.0))
+  let converted =
+    timeframe.sourcebar_to_databar(timeframe, a_sourcebar(10.5, 12.0, 9.0))
 
   let assert Some(working) = converted.working_databar
   assert working.close == 10.5
@@ -109,7 +108,8 @@ pub fn gate_passes_and_rejects_test() {
 /// archived bar is the one the pipe worked on.
 pub fn top_level_pipe_archives_test() {
   let timeframe = fixture_timeframe()
-  let after = timeframe.sourcebar_ingested(timeframe, a_sourcebar(10.5, 12.0, 9.0))
+  let after =
+    timeframe.sourcebar_ingested(timeframe, a_sourcebar(10.5, 12.0, 9.0))
 
   assert after.working_databar == None
   let assert Some(archived) = after.archived_databar

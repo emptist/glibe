@@ -68,10 +68,20 @@
 //// n times. R33: no actor, scheduler, clock, poll or heartbeat.
 ////
 //// R19 status: filled — `sourcebar_gate` (the ONE door for the SOURCEBAR:
-//// validate + record in sourcebar_list; NO databar built — owner 2026-12-06),
-//// `working_databar_archived` (insert by `working_databar.idx` into
-//// `databar_dict`, clear `working_databar`), and `databar_processing`
-//// (the single pipe shape, R40/R41).
+//// validate and hand back the qualified bar; NO databar built, NO state held
+//// — owner 2026-12-11 / R95), `sourcebar_to_databar` (the HANDOVER between
+//// the two eras: records the bar in `sourcebar_list` and writes the converted
+//// bar into `working_databar`), `working_databar_archived` (insert by
+//// `working_databar.idx` into `databar_dict`, clear `working_databar`), and
+//// `databar_processing` (the inner pipe shape, R40/R41).
+////
+//// OWNER 2026-12-11 (R95) — the two pipes:
+////   OUTER: `sourcebar_gate(sourcebar)` → `timeframe |> sourcebar_to_databar
+////   (sourcebar) |> databar_processing |> working_databar_archived`
+////   INNER (inside `databar_processing`): `indicator |> bar_admitted |> leaves
+////   |> branches |> strategy`
+//// The conversion is the HANDOVER between the SourceBar era and the DataBar
+//// era, and it sits between the two, on the outer pipe.
 //// Four remain: `indicator` / `leaves` / `branches` / `strategy` — every one
 //// needs a value the current skeleton holds back (a measurement series on
 //// DataBar, the leaf-death criterion, the branch_exit_leaf_size, the decision
@@ -143,19 +153,24 @@ pub type Timeframe {
   Timeframe(
     growing_target_sourcebar: Option(SourceBar),
     /// Every SourceBar that passed `sourcebar_gate`, newest first (Phase 10
-    /// S2). WRITER: `sourcebar_gate` conses the qualified bar in its `Ok`
-    /// arm only. READERS: a future S4 ETF export and offline tests; no
+    /// S2). WRITER: `sourcebar_to_databar` conses the qualified bar in
+    /// (owner 2026-12-11 / R95: the gate no longer holds a Timeframe, so it
+    /// cannot write this field — the handover step, which has the Timeframe
+    /// as its subject, is the one writer). READERS: a future S4 ETF export and
+    /// offline tests; no
     /// pipeline step reads it (R39). No reverse here: output order is not a
     /// property of the data (owner 2026-11-15 08:38), and a reader wanting
     /// oldest-first prepends as it reads (08:58). A RECORD, not a mechanism —
     /// unlike the six dict tables it is never addressed by idx, so it stays
     /// a list (owner 2026-12-05). NOT the banned glib name `sourcebar_buffer`.
     sourcebar_list: List(SourceBar),
-    /// The ordinal for the NEXT bar born by `sourcebar_gate`. Initial 0;
+    /// The ordinal for the NEXT bar born by `sourcebar_to_databar`. Initial 0;
     /// WRITER `working_databar_archived` sets it to `working_databar.idx + 1`
     /// on each archived bar (owner 2026-12-05, 分析文档 §5.2). NOT a parallel
     /// counter: its value is derived from the archived bar, not incremented
-    /// independently; a rejected bar never advances it. READER `sourcebar_gate`.
+    /// independently; a rejected bar never advances it. READER
+    /// `sourcebar_to_databar` (owner 2026-12-11 / R95: the conversion reads it,
+    /// not the gate).
     next_idx: Int,
     working_databar: Option(DataBar),
     /// The bar that was archived LAST — the one just before the bar in hand.
@@ -253,52 +268,63 @@ pub type Timeframe {
 /// 
 /// <**human: this function isnot fixed yet**>
 pub fn sourcebar_gate(
-  timeframe: Timeframe,
   sourcebar: SourceBar,
-) -> Result(Timeframe, SourceBarRejection) {
+) -> Result(SourceBar, SourceBarRejection) {
   // R8 / R39: the ONE door for the SOURCEBAR. validate rejects (never repairs);
-  // the qualified bar is recorded in sourcebar_list. This gate builds NO
-  // databar (owner 2026-12-06); desk_ingest.feed does that outside, reading
-  // this Timeframe's next_idx for the ordinal (owner 2026-12-05, "idx 在
-  // sourcebar 转化为 databar 前完成"). Composition of smaller→larger spans
-  // already happened in the source's own module (ib/sourcebar.gleam
-  // five_second_to_*). The ONE interval is carried by the bar's closed variant
-  // (2026-11-21 二选一): no separate `interval` argument — that was a dead
-  // param (WAE Unused) and a second encoding of the same fact.
-  case sourcebar.validate(sourcebar) {
-    Error(rejection) -> Error(rejection)
-    Ok(qualified) -> {
-      // Phase 10 S2: capture the QUALIFIED bar (never a rejected one) into
-      // the record, newest first. glib's `sourcebar_export.accumulate` is the
-      // same cons; here it is inlined — no one-line wrapper (R88). This list
-      // is a record for S4 ETF export / offline tests, never read by the
-      // pipeline (R39).
-      let sourcebar_list = [qualified, ..timeframe.sourcebar_list]
-      Ok(Timeframe(..timeframe, sourcebar_list: sourcebar_list))
-    }
-  }
+  // this gate builds NO databar and holds NO state — it hands back the
+  // QUALIFIED bar (owner 2026-12-06: *"sourcebar_gate() as its name only
+  // return sourcebar"*; owner 2026-12-11: *"sourcebar_gate(sourcebar:) //
+  // preparing sourcebar"*).
+  //
+  // Owner 2026-12-11 (R95): it no longer takes a `Timeframe` and no longer
+  // returns one — it is a DOOR, not a container operation. The bar is RECORDED
+  // (`sourcebar_list`) by the next step, `sourcebar_to_databar`, which is the
+  // one that has the Timeframe as its subject.
+  //
+  // Composition of smaller→larger spans already happened in the source's own
+  // module (ib/sourcebar.gleam five_second_to_*). The ONE interval is carried
+  // by the bar's closed variant (2026-11-21 二选一): no separate `interval`
+  // argument — that was a dead param (WAE Unused) and a second encoding of the
+  // same fact.
+  sourcebar.validate(sourcebar)
 }
 
-/// Step after `sourcebar_gate`: birth the `working_databar` from the qualified
-/// `SourceBar` the gate just recorded at the head of `sourcebar_list`. Owner
-/// 2026-12-06: `sourcebar_gate` only returns a sourcebar (validates + records);
-/// the databar birth is a SEPARATE step, and it lives HERE because it needs
-/// this Timeframe's `next_idx` (owner 2026-12-05: "idx 在 sourcebar 转化为
-/// databar 前完成"). One qualified SourceBar → one whole DataBar (R39), no
-/// fold accumulator, no `dict.size` / `with_idx`. `desk_ingest.feed` calls this
-/// right after the gate; the gate must have recorded a bar (list non-empty).
-pub fn working_databar_born(timeframe: Timeframe) -> Timeframe {
-  case timeframe.sourcebar_list {
-    [] -> timeframe
-    [qualified, ..] ->
-      Timeframe(
-        ..timeframe,
-        working_databar: Some(sourcebar.to_databar(
-          qualified,
-          timeframe.next_idx,
-        )),
-      )
-  }
+/// THE HANDOVER between the two eras (owner 2026-12-11, R95): this is the
+/// step that turns a qualified `SourceBar` into the `working_databar`.
+/// Owner verbatim: *"sourcebar 和 databar 分别属于两个时代，转换这一步，是两个时代的
+/// 交接点…在转换之后，立即用他更新了 working_databar, return newly timeframe；
+/// since sourcebar_to_databar(timeframe:,sourcebar:) also has timeframe as
+/// subject…"*
+///
+/// The Timeframe is the subject (R40: subject first, the same subject
+/// returned) and the bar is the argument. This is where R71 lands — the
+/// conversion function lives in `timeframe` and may read the Timeframe's own
+/// fields.
+///
+/// It does three things in one step:
+///   1. RECORDS the qualified bar in `sourcebar_list` (Phase 10 S2 — the
+///      export record; it used to be the gate's job, but the gate no longer
+///      holds a Timeframe);
+///   2. NUMBERS the bar with this Timeframe's `next_idx` (owner 2026-12-05:
+///      *"idx 在 sourcebar 转化为 databar 前完成"*);
+///   3. WRITES the result into `working_databar`.
+///
+/// One qualified SourceBar → one whole DataBar (R39): no fold accumulator, no
+/// `dict.size`, no `with_idx`.
+pub fn sourcebar_to_databar(
+  timeframe: Timeframe,
+  sourcebar: SourceBar,
+) -> Timeframe {
+  // Phase 10 S2: capture the QUALIFIED bar (never a rejected one) into the
+  // record, newest first. glib's `sourcebar_export.accumulate` is the same
+  // cons; here it is inlined — no one-line wrapper (R88). This list is a
+  // record for S4 ETF export / offline tests, never read by the pipeline (R39).
+  let sourcebar_list = [sourcebar, ..timeframe.sourcebar_list]
+  Timeframe(
+    ..timeframe,
+    sourcebar_list: sourcebar_list,
+    working_databar: Some(sourcebar.to_databar(sourcebar, timeframe.next_idx)),
+  )
 }
 
 /// The whole straight line. Its body is a single pipe of steps, each subject
@@ -320,6 +346,11 @@ pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
   // So it just needs to pass the interval information, or generate the settings
   // here, however, what are in this settings? if more than anyone would use, then
   // why send this big thing to each one?**>
+  //
+  // Owner 2026-12-11 (R95): this is the INNER pipe — it works on the bar in
+  // hand (`working_databar`). It does NOT archive: `working_databar_archived`
+  // is the LAST step of the OUTER pipe (`sourcebar_ingested`), so the three
+  // steps the owner gave are three separate steps, not two.
   case list.first(timeframe.sourcebar_list) {
     Error(_) -> timeframe
     Ok(qualified) -> {
@@ -330,9 +361,26 @@ pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
       |> leaves(settings.branch_exit_leaf_size)
       |> branches(settings.branch_exit_leaf_size)
       |> strategy
-      |> working_databar_archived
     }
   }
+}
+
+/// THE OUTER PIPE — the handover between the two eras, end to end (owner
+/// 2026-12-11, R95). Owner verbatim: *"sourcebar_gate(sourcebar:) //
+/// preparing sourcebar; timeframe |> sourcebar_to_databar(sourcebar:) // timeframe
+/// gets the working_databar |> databar_processing // timeframe works on
+/// working_databar |> working_databar_archived // timeframe archived
+/// working_databar"*
+///
+/// The bar must already have PASSED the gate — this function is not a door.
+pub fn sourcebar_ingested(
+  timeframe: Timeframe,
+  sourcebar: SourceBar,
+) -> Timeframe {
+  timeframe
+  |> sourcebar_to_databar(sourcebar)
+  |> databar_processing
+  |> working_databar_archived
 }
 
 /// Step: UC-60 admission test on the bar `indicator` just computed (frozen glib
