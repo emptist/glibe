@@ -110,17 +110,28 @@ pub fn kdj_stream_with(
   // computed K (glib kdj.gleam:46-63). M is the rolling mean of K over
   // kdj_m_period, the same O(1) `sma.sma_value` recurrence — no array mean, no
   // window walk.
-  let kdj_databar =
-    DataBar(..working_databar, k: k, d: d, j: j, rsv: rsv)
-    |> sma.sma_stream(
-      previous_databar,
+  //
+  // The LEAVING bar (the K that drops out of a full M window) is the one
+  // thing this still reads from the dict (R93 §3.1.1 class B — it is further
+  // back than the previous bar, and the window's own definition needs it).
+  let leaving_k = case
+    dict.get(databar_dict, working_databar.idx - settings.kdj_m_period)
+  {
+    Ok(leaving_databar) -> Some(leaving_databar.k)
+    Error(_) -> None
+  }
+  let m =
+    sma.sma_value(
+      k,
+      case previous_databar {
+        Some(previous) -> Some(previous.m)
+        None -> None
+      },
       settled_count,
-      databar_dict,
+      leaving_k,
       settings.kdj_m_period,
-      fn(databar) { databar.k },
-      fn(databar) { databar.m },
-      fn(databar, mean_value) { DataBar(..databar, m: mean_value) },
     )
+  let kdj_databar = DataBar(..working_databar, k: k, d: d, j: j, rsv: rsv, m: m)
   DataBar(
     ..kdj_databar,
     kdj_h: kdj_h,

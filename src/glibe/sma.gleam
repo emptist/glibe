@@ -50,7 +50,6 @@
 //// recurrence is unchanged — the previous mean is read at `working_databar.idx - 1`
 //// and the leaving value at `working_databar.idx - size`.
 
-import gleam/dict.{type Dict}
 import gleam/int
 import gleam/option.{type Option, None, Some}
 import glibe/config.{
@@ -114,102 +113,6 @@ pub fn size_of(settings: IndicatorNumbers, name: SmaSeries) -> Int {
   }
 }
 
-/// The streaming mean over ANY raw field — the one recurrence that carries
-/// every moving average in the engine (glib `sma.sma:60-89`).
-///
-/// `raw_of` reads the value to average off a `databar`, `read_mean` reads the
-/// carried mean off a settled `databar` (the previous databar's own result),
-/// `write_mean` writes the new mean onto the `working_databar`. The mean IS
-/// invertible: add the arriving value, subtract the one that left — no
-/// `read_mean` of an array, no walk over the window.
-///
-/// Used by the five SMA series (raw = close) and by KDJ's M (raw = k), so one
-/// function does both. A `databar` carries the carried mean; the dict is read
-/// only for the two bars the recurrence needs — the previous one and, on a
-/// full window, the one leaving.
-///
-/// Phase 10 S1: `databar_dict` holds the settled bars keyed by idx and does NOT
-/// include `working_databar`; `size` includes the databar in hand.
-/// The previous bar is `working_databar.idx - 1`; the leaving bar is
-/// `working_databar.idx - size` (DICT-REFACTOR-ANALYSIS:60,62). Both idx
-/// expressions are exactly the list version's head / split-tail positions.
-///
-/// Owner 2026-12-09 (R93 §3.3): this is the THIN ADAPTER — the arithmetic is
-/// the pure `sma_value`; the history (the previous bar, the leaving bar, how
-/// many bars are settled) is read HERE, at the one layer that knows about the
-/// dict, and handed over as values. The three branches are the same ones
-/// `sma_value` has, so the numbers do not move.
-pub fn sma_stream(
-  working_databar: DataBar,
-  previous_databar: Option(DataBar),
-  settled_count: Int,
-  databar_dict: Dict(Int, DataBar),
-  size: Int,
-  raw_of: fn(DataBar) -> Float,
-  read_mean: fn(DataBar) -> Float,
-  write_mean: fn(DataBar, Float) -> DataBar,
-) -> DataBar {
-  let arriving_close = raw_of(working_databar)
-  case previous_databar {
-    // Nothing settled (or a span of one): the mean is the databar's own value.
-    None -> write_mean(working_databar, arriving_close)
-    Some(previous_databar) -> {
-      // `settled_count` is how many bars are already settled — the caller
-      // counts them (owner 2026-12-09: *"模块之外也不应该需要 dict.size 之类的
-      // 东西…function 参数设计好就可以直接传递需要的东西"*).
-      // The LEAVING bar (the one dropping out of a full window) is still read
-      // from the dict: it is further back than the previous bar, and the
-      // window's own definition needs it (R93 §3.1.1 class B).
-      let leaving_value = case
-        dict.get(databar_dict, working_databar.idx - size)
-      {
-        Ok(leaving_databar) -> Some(raw_of(leaving_databar))
-        // Unreachable while idx is continuous from 0 with no gaps and every
-        // archived bar is keyed by its own idx. `sma_value` falls back to the
-        // previous mean in that case — the same fallback this function used
-        // before the split, so the numbers do not move (core §7: a broken
-        // invariant shows up as a wrong mean, not a crash).
-        Error(_) -> None
-      }
-      write_mean(
-        working_databar,
-        sma_value(
-          arriving_close,
-          Some(read_mean(previous_databar)),
-          settled_count,
-          leaving_value,
-          size,
-        ),
-      )
-    }
-  }
-}
-
-/// The SMA series: a moving average of `close`, written to the named window.
-/// A thin wrapper over `sma_stream` that binds the SMA series' accessors, so
-/// the caller reads as before (glib `sma.sma_series:94-108`).
-///
-/// WRITER: `indicator.indicator` — once per bar, once per series (five calls).
-pub fn sma_series(
-  working_databar: DataBar,
-  previous_databar: Option(DataBar),
-  settled_count: Int,
-  databar_dict: Dict(Int, DataBar),
-  settings: IndicatorNumbers,
-  name: SmaSeries,
-) -> DataBar {
-  sma_stream(
-    working_databar,
-    previous_databar,
-    settled_count,
-    databar_dict,
-    size_of(settings, name),
-    fn(databar) { databar.close },
-    fn(databar) { sma_of(databar, name) },
-    fn(databar, sma_value) { set_sma_of(databar, name, sma_value) },
-  )
-}
-
 /// The ONE pure SMA computation for all five series: the O(1) add-arriving /
 /// subtract-leaving mean, expressed over the raw values it actually needs.
 /// No `DataBar`, no `Dict`, no `Timeframe`, no `SmaSeries` name — the caller
@@ -227,9 +130,11 @@ pub fn sma_series(
 ///   `window`        — the series' window size in bars.
 ///
 /// One pure function, five thin `calc_sma_*` steps in `timeframe.gleam` call it
-/// with different windows and different write-back fields. The three branches
-/// mirror `sma_stream` line for line, so the layered form is arithmetically
-/// identical to the black-box form (pinned by `test/glibe/sma_step_test.gleam`).
+/// with different windows and different write-back fields. It is the ONLY
+/// implementation of the recurrence in this module — the black-box
+/// `sma_stream` / `sma_series` chain it replaced is retired (owner
+/// 2026-12-11, R96: production had no caller; leaving it would be two
+/// implementations of one thing, the disease R88 names for field accessors).
 pub fn sma_value(
   arriving: Float,
   previous_mean: Option(Float),
