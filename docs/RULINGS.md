@@ -8575,3 +8575,106 @@ owner 逐字：*"注意你现在可能也陷入无计划、无分析、无GDLTDD
 **方法论的自我提醒**：动手前先答三个问题 ——
 **① 这个模块/字段/type 的存在理由是什么？② 它现在的实现是否正确合理？
 ③ 我要改的调用点是不是在正确的层？** —— 不是"编译器报错就改"。
+
+---
+
+## R98 — owner 2026-12-12 的四条指正：出处纠正 / 方法论 / fixture 与 list / 待裁决的 SmaSeries 层
+
+### 1. **出处纠正**：*"sma_of / set_sma_of / size_of are the only three places a name becomes a field"* **不是 owner 说的**
+
+实测：那句话是 **glib 的代码注释** —— `glib/src/glib/sma.gleam:6-7`（逐字：
+*"// `sma_of` / `set_sma_of` / `size_of` are the only three places a name becomes a
+// field; each is one case over the five windows."*）。
+
+**我在 2026-12-12 把它标成了 owner 的话**（写进 `sma.set_sma_of` 的文档：*"Owner
+2026-11-23: this is one of the THREE places…"*）—— **标错了**。已撤销那段文档。
+
+owner 逐字（2026-12-12）：*"应该不是我说的，我不可能说 sma_of, set_sma_of 这种烂名字"*。
+
+⇒ **owner 不认可这些名字**，而且 **`R88` 已经推翻了这一层**
+（R88：*"NO field-wrapper accessors (field directly accessible; opaque only to hide
+ctor); **a function returning a field is 垃圾**"*）。
+**glib 的三访问器设计（`sma_of` / `set_sma_of` / `size_of`）在 glibe 不成立。**
+（owner 11-23 的**意图**仍成立：*"本来应该使用其他 sma 的地方，他可能全部是用
+sma_tiny"* —— 任何地方都必须能读任意一条 series。**R88 的解法是"字段直接可访问"，
+不是"用 wrapper 函数"。**）
+
+### 2. **方法论**：owner 逐字（2026-12-12）
+
+*"这些测试与代码倒挂的问题来自于不严格执行 gdltdd，旧的测试没有提前删除，
+并且写新测试，就首先直接更改最终代码，造成测试成为追认代码正确性的玩具。"*
+
+**我 2026-12-11/12 的实际做法，逐条对照（自陈）**：
+
+| owner 指出的病 | 我实际做的 | 证据 |
+|---|---|---|
+| **旧测试没有提前删除** | 删 `sma_stream` / `sma_series` 之后，`test/sma_stream_test.gleam` 我**改成测 `sma_value`**（把旧测试迁就新代码） | 12-12 commit `387ffd8` |
+| **写新测试时先改最终代码** | 21-01 给 `DataBar` 加 `rsv` 字段时，我**先用 awk 批量给 12 个测试文件插入 `rsv: 0.0,`**，再补测试 —— 是代码先、测试后 | 12-11 commit `4bf6997` |
+| **测试成为追认代码正确性的玩具** | `sma_step_test` 我改成钉**手算期望值**（10/15/25）—— 这一条**方向对**（不再追认旧实现），但**仍是代码改完之后补的**，且我**没有先删旧测试** | 12-12 commit `387ffd8` |
+| 今天的实例 | 12-12 我**先删 `set_sma_of`（动 src）、发现方向错、再恢复** —— 全程没有 RED | 本轮 |
+
+⇒ **正确顺序（R19 早已写明，我这两轮没有执行）**：
+**① 先写 RED（钉住"要什么"，不是"现在是什么"）② 确认红 ③ 删掉被取代的旧测试
+④ 写实现让它绿 ⑤ 绿了再提交。**
+**"编译器报错就改" / "改完代码再补测试" 都不是 GDLTDD。**
+
+### 3. **fixture 在哪 / 测试里的 list 是什么**（owner 12-12 的三个问题）
+
+- **fixture 在 `test/fixture.gleam`** —— **测试模块**，不是 `src` ✅（owner 12-12 的
+  指令 *"如果仅用于测试，就放到测试模块，不要放在src"*：它已经在那里）。
+  它**不能**被 `src/` import（`src` 不依赖 `test`），这是语言级的保证。
+- **`set_sma_of` 的真实状态（owner 的指令命中）**：**生产侧零调用**，只有
+  `test/sma_test.gleam` 用 —— 因为生产的写回是**五处内联闭包**
+  （`DataBar(..bar, sma_tiny: value)` …），而 owner 11-23 的意图是 name→field
+  只在一处。⇒ 它**不是"设计上只用于测试"，是"设计上该被生产用、生产没接上"**，
+  与 `desk_ingest` / `indicator_state` / `sourcebar_export`（三个**整体未接线**的
+  生产模块，Phase 20-04 等未做）**性质不同**。
+- **测试里频繁用 list 干什么**：
+  | 用途 | 是不是问题 |
+  |---|---|
+  | `fixture.timeframe_with(working, settled: List(DataBar))` —— **fixture 的接口是 list**，内部 `dict.from_list(list.map(...))` 转成生产用的 dict | ⚠️ **是问题**（见下） |
+  | `test/glibe/sma_step_test.gleam` 的 `settled: List(DataBar)` | 同上 |
+  | `sma_test.gleam` 的 `write_each(databar, series: List(SmaSeries), values: List(Float))` | ✅ 无妨 —— 那是"逐个处理一组"，与 dict 无关 |
+  | `sourcebar_list`（`List(SourceBar)`） | ✅ 无妨 —— **生产里它本来就是 list**（R45/R83：与六个 dict 表不同，它从不按 idx 寻址） |
+
+- **list 当 fixture 接口，问题在哪**：测试**喂进去的是 list**，生产**收到的是 dict**。
+  形式上测试确实走了生产的 dict 路径（fixture 转过了），**但它造出一个生产不保证的
+  假设**：*历史是连续的、idx 升序的 list*。生产里 `databar_dict` 按 idx 键、
+  **键可以缺、顺序无关**。⇒ **测试无法覆盖**：缺键的历史、乱序的键、
+  以及"生产代码错误地依赖 dict 迭代顺序"这类缺陷。
+  **根因**：Phase 10 把 list→dict 时，**测试的输入形状没跟着改**。
+- **⇒ 下次要做**：fixture 增一个 **dict 版**构造（`timeframe_with_dict`），
+  并**至少一个测试用 dict 版**构造**不连续 idx** 的历史。
+
+### 4. **待 owner 裁决：`SmaSeries` 这一层怎么办**（我分析明白了，但**不该我拍**）
+
+**事实**：`SmaSeries` 是**枚举类型**（两边都住在 `config.gleam`，glib `:91`），
+它的用途只有两处：`IndicatorNumbers.sma_for_bbm`（**配置选哪条线**算 BB 中轨）
+与 `size_of(settings, name)`（那条线的窗口大小）。
+**字段本身是五个具名字段**（`sma_tiny` / `sma_small` / …），生产已经直接访问 ✅。
+
+**张力**：`R88` 禁"返回字段的函数"，而"按名字取 bar 上那条线的值"**正是**这样一个函数
+（`sma_of(databar, name)`）。**但 `sma_for_bbm` 必须能选任意一条**。
+
+⇒ 三条可能的出路（**各有代价，我不自己选**）：
+1. **保留 `SmaSeries` 枚举 + 一个 case 映射**（现状的 `sma_of`）—— 违反 R88 的字面，
+   但 R88 的**意图**（字段直接可访问、不要到处包装）由**其余四个具名字段**满足；
+2. **配置不存"选哪条"，直接存"该条的窗口 + 该条在 bar 上的读取方式"** —— 配置里
+   放函数，Gleam 的配置类型就复杂了；
+3. **`sma_for_bbm` 改成具名的三档**（owner 的 `per_interval` 本来就是按 interval
+   挑的）—— 但配置就失去了"任意选"的能力。
+
+**我倾向 1，但必须承认它与 R88 有张力**，且 owner 已经说了这些名字是"烂名字"
+⇒ **要么改名字（R90：`x_to_y`），要么改设计。** 登记为待决项。
+
+### 5. **`src` 里"只有测试在用"的东西 —— 分三类，不能一刀切**
+
+| 类 | 例子 | 处置 |
+|---|---|---|
+| **设计上只用于测试** | **无**（本轮扫描 `src/glibe/**` 全部 `pub fn`，没有一个是"只有 test 引用、生产零引用"**且设计上就只服务测试**） | 无需搬 |
+| **设计上该被生产用、生产没接上** | `sma.set_sma_of`（生产零调用，因为五处内联闭包绕过了它） | 见 §4（待裁决） |
+| **整体未接线的生产模块** | `desk_ingest`（0 prod 引用）· `indicator_state`（0）· `sourcebar_export`（0） | **留在 `src`** —— 它们是生产结构，Phase 20-04 等还没接线（`binance/history`、`binance/realtime` 同理） |
+
+**⇒ owner 12-12 的指令 *"如果仅用于测试，就放到测试模块，不要放在src"* 在本仓的
+结论是：`src` 里**没有**"设计上只用于测试"的东西；最接近的 `set_sma_of` 是**接线
+问题**，不是归属问题 —— 搬去 `test/` 会把一个设计缺口藏起来。

@@ -89,3 +89,16 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   fixture 实测：必须（对测试）/结构合理/**写法不优化**（7 文件 import 但 ≥13 处仍手写
   全字段⇒形同虚设）/符合 BEAM 纯函数形态。**动手前先答三问**：①存在理由？
   ②实现是否正确合理？③调用点是否在正确的层？
+- **2026-12-12 晚（owner 四条指正，R98）**：① **出处纠正** —— *"sma_of / set_sma_of /
+  size_of are the only three places a name becomes a field"* 是 **glib 的注释**
+  （`glib/src/glib/sma.gleam:6-7`），**不是 owner 的话**；owner：*"我不可能说这种烂名字"*
+  ⇒ **R88 早已推翻 glib 三访问器设计**。② **方法论**：owner 逐字指我
+  *"不严格执行 gdltdd，旧的测试没有提前删除，并且写新测试，就首先直接更改最终代码，
+  造成测试成为追认代码正确性的玩具"* ⇒ **正确顺序：先写 RED → 确认红 → 删旧测试 →
+  写实现 → 绿了再提交**；我 12-11/12 的违规：删旧函数后把旧测试**改成测新函数**、
+  加 `rsv` 时**先用 awk 批量改测试**再补测试、今天**先删 src 再恢复**（全程无 RED）。
+  ③ fixture **已在 `test/fixture.gleam`**；`set_sma_of` 生产零调用但是**"该被生产用、
+  没接上"**（非"仅测试"，**不搬**）；**测试里的 list**：多数无妨，**有问题的是
+  `fixture.timeframe_with(..., settled: List(DataBar))`** —— 造出"连续 idx 升序"这个
+  生产不保证的假设（生产 dict 可缺键、顺序无关）⇒ **修法：fixture 增 dict 版 +
+  一个不连续 idx 的测试**。④ **待决 E**（`SmaSeries` 与 R88 的张力）已登记，队列 3 项。
