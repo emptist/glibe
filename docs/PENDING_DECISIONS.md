@@ -33,31 +33,31 @@
 > **决策 E** `SmaSeries` 这一层与 R88 的张力（2026-12-12 登记）。
 > **这三处两边都有 owner 依据，或两条 owner 裁决有张力，我不自己拍板。**
 
-### 决策 E — `SmaSeries` 这一层：保留枚举 + 一个 case 映射，还是改设计？
+### 决策 E — `SmaSeries` 这一层：只问**名字**与**归属**（owner 已定大方向，2026-12-12）
 
-> **状态**：2026-12-12 登记（owner 12-12 追问 *"我不可能说 sma_of, set_sma_of 这种烂名字"*）。
+> **状态**：2026-12-12 登记并**当场收敛**。owner 逐字：*"你不要试图减少移动平均线。"*
+> ⇒ **枚举保留、五个构造子全留、"任意选一条"的能力必须保住**（owner 11-23 的核心意图）。
+> **"要不要这一层"已经不是问题。** 只剩两个小问题。
 
-**事实**：`SmaSeries` 是枚举（两边都住 `config.gleam`），用途只有两处：
-`IndicatorNumbers.sma_for_bbm`（配置选哪条线算 BB 中轨）与那条线的窗口大小。
-五个 series 本身是**具名字段**（`sma_tiny` / `sma_small` / …），生产已直接访问。
+**事实**（`docs/RULINGS.md` R99）：`SmaSeries` 只服务一个用途（`sma_for_bbm`）；
+`sma_of` / `size_of` **各只有一个生产调用点**，且**都是 BB 中轨这一件事的两半**
+（读那条线在 bar 上的值 + 那条线的窗口）；`set_sma_of` **生产零调用**（写回已是五处
+具名字段直写，符合 R88）。
 
-**张力**：**R88 禁"返回字段的函数"**（*"a function returning a field is 垃圾"*），
-而"按名字取 bar 上那条线的值"正是这样一个函数。**但 `sma_for_bbm` 必须能选任意一条。**
+**E1 — 命名**（owner 已授权改名：*"sma_of 看来引用才知道他表达的是 sma_for_bbm，
+为什么用一个完全看不出意图的名字"*）：
+- **类型名**按 owner 的「季节 = Season」规则（领域实义词、单数）：
+  **`MovingAverage`**（一条移动平均线），取代 glib 继承来的 `SmaSeries`
+  （缩写 + 泛称；**owner 明确否认那是自己的概念**）。
+- **构造子**：`Tiny`/`Small`/`Medium`/`Large`/`Huge`（Gleam 惯例不带类型名前缀）。
+- **函数名**：`sma_of` → 表意的名字（若 E2 搬进 `bollinger`，自然叫
+  `middle_of` / `middle_window_of` 之类 —— BB 中轨那条线）。
 
-**三条出路（各有代价，我不自己选）**：
-1. 保留 `SmaSeries` 枚举 + 一个 case 映射（现状的 `sma_of`）—— 违反 R88 的**字面**，
-   但 R88 的**意图**（不要到处包装字段）由其余四个具名字段满足；
-2. 配置不存"选哪条"，而存该条的窗口 + 读取方式 —— 配置类型变复杂；
-3. `sma_for_bbm` 改成具名的三档（owner 的 `per_interval` 本来就按 interval 挑）——
-   配置失去"任意选"的能力。
-
-**我倾向 1**，但必须承认它与 R88 有张力，且 owner 已说这些名字是"烂名字"
-⇒ **要么改名字（R90：`x_to_y`），要么改设计。**
-
-**相关事实**：`sma.set_sma_of` 目前**生产侧零调用**（生产的写回是五处内联闭包
-`DataBar(..bar, sma_tiny: value)`）—— 它"设计上该被生产用、生产没接上"，
-**不是"设计上只用于测试"**，所以**没有**搬去 `test/`（搬了会把设计缺口藏起来）。
-完整分析见 `docs/RULINGS.md` R98 §4。
+**E2 — 归属**（R50：一条归属关系一个文件）：
+把 name→bar-field / name→settings-field 的翻译从 `sma.gleam` 搬进
+**`bollinger.gleam`**（"BB 中轨用哪条线"是 BB 的事），`sma.gleam` 只留纯递推
+`sma_value`，并删掉生产零调用的 `set_sma_of`。
+**这一步不减少任何均线** —— 五个 series 的计算与字段全在，只是翻译的归属归位。
 
 ---
 

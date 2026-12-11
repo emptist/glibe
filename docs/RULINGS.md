@@ -8678,3 +8678,118 @@ sma_tiny"* —— 任何地方都必须能读任意一条 series。**R88 的解�
 **⇒ owner 12-12 的指令 *"如果仅用于测试，就放到测试模块，不要放在src"* 在本仓的
 结论是：`src` 里**没有**"设计上只用于测试"的东西；最接近的 `set_sma_of` 是**接线
 问题**，不是归属问题 —— 搬去 `test/` 会把一个设计缺口藏起来。
+
+---
+
+## R99 — `SmaSeries` 这一层的审视：owner 2026-12-12 三问的实测分析（**分析已备，代码未动**）
+
+owner 逐字：*"SmaSeries 不是我设计中的概念，如果你是做类似于其他语言的enum的东西，
+那么命名对不对，比如其他语言中enum 季节，你英文用什么取名。我看了sma.gleam 挺复杂的，
+我不清楚是不是需要那么复杂，至于说sma_of 看来引用才知道他表达的是 sma_for_bbm，
+为什么用一个完全看不出意图的名字。"*
+
+### 1. 命名：按 owner 的「季节 = Season」逻辑
+
+**规则（从 owner 的例子里抽出来）**：
+- 枚举**类型名 = 领域实义词、单数**（`Season`，不是 `SeasonKind`/`Seasons`/`SmaSeries`）；
+- 构造子 = **具体的值名**，Gleam 惯例**不带类型名前缀**（`Spring`/`Summer`/`Autumn`/`Winter`）。
+
+**`SmaSeries` 违反两条**：① "Series" 是泛称，看不出"一条均线"；② `Sma` 缩写 + `Series`
+的组合是从 glib 继承的，**不是 owner 的概念**（owner 明确否认）。
+
+**候选**：
+- **`MovingAverage`**（一条移动平均线）+ `Tiny`/`Small`/`Medium`/`Large`/`Huge`
+  —— 合两条规则；owner 若偏好中文直觉，"移动平均线"正是它。
+- **`BbMiddle`**（BB 中轨用哪条）+ `Medium`/`Small`/`Tiny` —— 更贴"唯一用途"，
+  但**牺牲"任意选"的能力**，且 `Large`/`Huge` 就没地方放。
+
+### 2. `sma_of` 的意图：**owner 说得对，它不是通用的 SMA 读取器**
+
+**实测调用链（生产侧，全部）**：
+
+| 函数 | 唯一的生产调用点 | 服务的需求 |
+|---|---|---|
+| `sma_of(databar, name)` | `timeframe.gleam:438`（`calc_bb`） | 读 **BB 中轨**那条线在 bar 上的值 |
+| `size_of(settings, name)` | `timeframe.gleam:444`（`calc_bb`） | **BB 的 σ** 用那条线的窗口 |
+| `set_sma_of(databar, name, value)` | **无** | —— 五处内联闭包绕过了它 |
+| `sma_value(...)` | 5 个 `calc_sma_*` | 纯递推 ✅ |
+
+⇒ **三个访问器里有两个只为「BB 中轨」一件事服务**（读那条线的值 + 那条线的窗口），
+第三个生产零调用。
+⇒ **`sma_of` 是个看不出意图的名字，因为它根本不该是"通用访问器"** —— 它是
+"BB 中轨那条线"。
+
+### 3. 归属修正（R50：一条归属关系一个文件）
+
+"**BB 中轨用哪条线、那条线的窗口是多少**" —— 这个归属关系属于 **`bolberry`/
+`bollinger`（BB 的事）**，不属于 `sma`（SMA 自己的事）。
+`config` 拥有"按 interval 选哪条"这条规则（`per_interval`，owner 自己写的）。
+
+⇒ **把 name→bar-field / name→settings-field 的翻译搬进 `bollinger.gleam` 之后**：
+- `sma.gleam` 只剩 `sma_value`（纯递推）+ 它对 `DataBar` 五个 SMA 字段的读写；
+- `set_sma_of` **删**（生产零调用；写回已经是五处**具名**字段直写，符合 R88）；
+- `sma.gleam` 从 **167 行**（91 注释 + 5 空 + **71 实质**）降到约 **60 行**。
+
+### 4. "复杂"这件事，拆开看
+
+- **代码**：71 行实质 —— **不复杂**。
+- **文档**：91 行注释 —— 一半是 owner 11-23 的设计叙事（*"本来应该使用其他 sma 的地方，
+  他可能全部是用 sma_tiny"* 为什么 accessors 要 `pub`）与**突变测试记录**
+  （四个注入缺陷各被几条断言抓住）。**这部分是历史沉淀，有价值，不该删。**
+- **真正复杂的不是行数，是那一层抽象**：`SmaSeries` + 三个访问器，
+  是为**一个**用途（BB 中轨）养的一整套。
+
+### 5. 顺带查到的一个事实（不是缺陷，但要知道）
+
+**`SmaLarge` / `SmaHuge` 两个构造子从未被任何生产路径选中** ——
+`per_interval` 只用 Medium/Small/Tiny，而 `size_of` 的唯一调用点传的也是 `sma_for_bbm`。
+但**五个 series 的计算与字段都存在**（`calc_sma_large` / `calc_sma_huge` 在跑），
+且 `sma_large` / `sma_huge` 字段**生产零读者**。
+⇒ 这是 **owner 11-23 那条设计意图**的现状：*"本来应该使用其他 sma 的地方，
+他可能全部是用 sma_tiny"* —— 五条线先都算出来，**将来**图表/策略层会有读者。
+⇒ **不是"该删的死代码"**（R92 §6.0：*"chart 不消费不是省略理由"*），
+**但也不是"该在现在就有读者"** —— 如实记着。
+
+### 6. 需要 owner 定的（我不自己拍）
+
+**这一层到底要不要存在，三条出路**（详见 `docs/PENDING_DECISIONS.md` 决策 E）：
+
+- **A（我倾向）**：枚举改成领域实义词（`MovingAverage`），name→field 的翻译搬进
+  `bollinger.gleam`，`sma.gleam` 只剩纯递推。**保留"任意选一条"的能力。**
+- **B**：连枚举都不要 —— `IndicatorNumbers` 里 BB 中轨改成**具名的几个字段**
+  （`bb_m_medium_window` 之类）。**最简单，但配置失去"任意选"的能力。**
+- **C**：只改名，不动归属（`SmaSeries`→`MovingAverage`，`sma_of`→表意名）。**改动最小，
+  但 `sma.gleam` 仍然背着那一层。**
+
+**另需 owner 一句话**：`sma_of` / `size_of` **改名**成什么？
+（owner 已说"完全看不出意图" ⇒ 授权改名；但改成什么，是 owner 的口味。
+按 R90 `x_to_y` 与上面的归属修正，若走 A，名字会自然变成
+"`bollinger` 里读 BB 中轨那条线" —— 例如 `middle_of` / `middle_window_of`。）
+
+---
+
+### R99.1 — owner 2026-12-12 的裁决：*"你不要试图减少移动平均线"*（决策 E 收敛）
+
+owner 逐字：*"你不要试图减少移动平均线。"*
+
+⇒ **R99 §6 的方案 B 出局**（它把 `IndicatorNumbers` 里 BB 中轨改成具名的几个字段，
+**限制了"任意选一条均线"的能力** —— 那就是在减少移动平均线）。
+
+**由此确定的（不再需要 owner 说）**：
+1. **枚举保留**，且**五个构造子全留**（`Tiny`/`Small`/`Medium`/`Large`/`Huge`）——
+   即使 `sma_for_bbm` 目前只选 Medium/Small/Tiny，**闭集要等于"存在的均线"**
+   （R13：闭集 = type；缩小它就是在缩小领域）。
+2. **"任意选一条"的能力必须保住** —— 这是 owner 11-23 那条设计意图的**核心**
+   （*"本来应该使用其他 sma 的地方，他可能全部是用 sma_tiny"*），
+   **不是可以为了简化而牺牲的东西**。
+3. **R99 §5 的"`SmaLarge`/`SmaHuge` 生产零读者"** ⇒ 更加不是删的理由：
+   **它们是"将来会被读的那两条"**，现在只是还没到。
+
+**决策 E 因此只剩两个小问题**（不是"要不要这一层"了）：
+- **E1 命名**：类型名按 owner 的「季节 = Season」规则 = 领域实义词单数
+  → **`MovingAverage`** + `Tiny`/`Small`/`Medium`/`Large`/`Huge`
+  （`SmaSeries` 是 glib 继承来的缩写+泛称，owner 明确否认是自己的概念）；
+- **E2 归属**：`sma_of` / `size_of` 只服务 BB 中轨一件事 ⇒ 按 R50 搬进
+  `bollinger.gleam`，`sma.gleam` 只留纯递推 `sma_value`（顺带删掉生产零调用的
+  `set_sma_of`，写回已是五处具名字段直写，符合 R88）。
+  **E2 不减少任何均线** —— 只是把"BB 中轨读哪条线"这件事放回 BB 自己的模块。

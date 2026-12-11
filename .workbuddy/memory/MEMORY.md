@@ -102,3 +102,12 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   `fixture.timeframe_with(..., settled: List(DataBar))`** —— 造出"连续 idx 升序"这个
   生产不保证的假设（生产 dict 可缺键、顺序无关）⇒ **修法：fixture 增 dict 版 +
   一个不连续 idx 的测试**。④ **待决 E**（`SmaSeries` 与 R88 的张力）已登记，队列 3 项。
+- **2026-12-12 深夜（R99/R99.1）**：owner 三问 ⇒ **R99** 记录实测：命名按「季节=Season」
+  规则（类型名=领域实义词单数、构造子不带类型名前缀）⇒ **`MovingAverage`** +
+  `Tiny/Small/Medium/Large/Huge` 取代 `SmaSeries`；**`sma_of`/`size_of` 各只有一个
+  生产调用点且都只服务 BB 中轨** ⇒ 按 R50 翻译搬进 `bollinger.gleam`，`sma.gleam`
+  只留 `sma_value`；`sma.gleam` 167 行 = 91 注释 + 5 空 + **71 实质**（代码不复杂，
+  注释是 11-23 的历史沉淀，**不该删**）。**R99.1 = owner 裁决「你不要试图减少移动
+  平均线」⇒ 我的方案 B 出局**，枚举保留、五个构造子全留、"任意选一条"必须保住
+  ⇒ `SmaLarge/Huge` 生产零读者**更不是删的理由**。**决策 E 收敛为 E1 命名 / E2 归属**。
+  **教训：提议简化前先问"这一层在保护什么能力"**（owner 11-23：任意选一条均线）。
