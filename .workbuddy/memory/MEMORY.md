@@ -77,3 +77,15 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   12-09 点名处）；剩的 dict 读只有 B/C 类。**21-03 退役 sma 旧链 · 21-04 Signal 四态**
   待做。**教训：`list.first` 只适用 newest-first 列表（owner 约定），但本项目测试数据
   两种都有 —— 取"上一根"一律按 idx**（被对拍抓住 25.0 vs 20.0）。
+- **2026-12-12 续**：R97 = owner 判 **`next_idx` 冗余**（唯一读点
+  `sourcebar_to_databar`、唯一写点 `working_databar_archived`；
+  `archived_databar.idx + 1` 逐拍等价。**关键**：`sourcebar_to_databar` 是管道第一步，
+  此刻 `working_databar` 已归档清空 ⇒ **只能用 `archived_databar.idx`，拿不到
+  `working_databar.idx`**）。**实施留到下次**（21-05）。
+  21-03 已落：退役 `sma.sma_stream`/`sma.sma_series`（`sma.gleam` 现在 4 个函数，
+  **不再 import dict**），基准改为**手算期望值**（10/15/25）——*退役的函数不能只为
+  让测试绿而留着*。**owner 的流程批评（重要）**：我 12-11 新增测试时**又手写了一遍
+  18 字段的 `Timeframe`**（fixture 警告过的"六处各抄一遍"那个病，添了第七处）——
+  fixture 实测：必须（对测试）/结构合理/**写法不优化**（7 文件 import 但 ≥13 处仍手写
+  全字段⇒形同虚设）/符合 BEAM 纯函数形态。**动手前先答三问**：①存在理由？
+  ②实现是否正确合理？③调用点是否在正确的层？

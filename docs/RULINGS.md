@@ -8496,3 +8496,82 @@ owner 逐字：*"glib六态源自ibOptions目前不再需要那样划分策略�
   的历史包袱**（owner 2026-12-09 逐字），`Call`/`Put` **不恢复、不移植**。
 - **20-01 剩余**：`growing_target_sourcebar` 的配对（R93 §2.3.1 —— 字段保留，
   gate 消费它）；`apply_manual_strategy`（Phase 18）。
+
+---
+
+## R97 — `next_idx` 是冗余字段：owner 2026-12-11 的判断成立（**分析已完成，实施留到下次**）
+
+owner 逐字：*"next_idx 似乎已经无用，因为有了 archived_databar.idx and working_databar.idx，
+对不对？"*
+
+### 实测：`next_idx` 的全部读写点
+
+| 位置 | 角色 |
+|---|---|
+| `timeframe.gleam:326`（`sourcebar_to_databar`） | **唯一读点** —— 给新 bar 编号（`to_databar(sourcebar, timeframe.next_idx)`） |
+| `timeframe.gleam:881`（`working_databar_archived`） | **唯一写点** —— `next_idx: working_databar.idx + 1` |
+| `instrument.gleam:109` | 初始化 `0` |
+
+### 逐拍验证（**不是机械替换**）
+
+**关键时序**：`sourcebar_to_databar` 是管道的**第一步**（R95 的 owner 伪代码），
+此刻上一轮的 `working_databar` **已被 `working_databar_archived` 归档并清空**
+（`working_databar: None`）⇒ **管道内拿不到 `working_databar.idx`**。
+所以 owner 说的两个候选里，**可用的只有 `archived_databar.idx`**。
+
+| 时刻 | `archived_databar` | 新 bar 的 idx | 旧 `next_idx` |
+|---|---|---|---|
+| 第一根到达 | `None` | `0`（None → 0） | `0` ✅ |
+| 归档 A 之后 | `Some(A)`（`timeframe.gleam:877` **无条件写**） | `A.idx + 1` | `A.idx + 1` ✅ |
+| bar 被 gate 拒绝 | 不变 | 不推进 | 不推进 ✅（拒绝的 bar 永远到不了归档步） |
+
+⇒ **`archived_databar.idx + 1`（`None` → 0）与 `next_idx` 完全等价。**
+
+### 为什么 `next_idx` 现在成了冗余（R32：字段必须有存在理由）
+
+- `next_idx` 是**派生值**（"下一根的编号"），`archived_databar.idx` 是**事实**
+  （"刚归档那根的编号"）；前者可以从后者算出。
+- **它当初存在的原因已经消失**：`next_idx` 是 owner 2026-12-05 *"idx 在 sourcebar
+  转化为 databar 前完成"* 的产物 —— 那时**没有 `archived_databar`**（R93 §3 是
+  2026-12-09 才加的）。**有了 `archived_databar` 之后，它就是同一件事的第二个载体。**
+
+### 实施清单（下次，GDLTDD）
+
+1. **RED**：`next_idx` 不再是 `Timeframe` 的字段（编译器钉住构造子），
+   且新 bar 的 idx 仍从 `archived_databar.idx + 1` 来（行为钉住）。
+2. `Timeframe` 删字段；`sourcebar_to_databar` 改读 `archived_databar`；
+   `working_databar_archived` 删写点；`instrument.gleam` 删初始化。
+3. 测试改写：`glibe_test`（`next_idx is 0` / `41` 两条断言改为
+   `archived_databar.idx` 的对应形态）、`desk_ingest_test`（`next_idx == 3`
+   → `archived_databar.idx == 2`）、`sourcebar_handover_test`（同上）。
+4. **文档同步**：`databar.gleam:191` 说 *"idx is `Timeframe.next_idx`"* —— 要改成
+   *"idx comes from the archived bar's idx + 1"*（R93 §6.1：失真的声明比没有更糟）。
+
+### 顺带记录的：owner 的流程批评与我的违规（2026-12-11）
+
+owner 逐字：*"注意你现在可能也陷入无计划、无分析、无GDLTDD的机械修改状态，
+你的步骤有问题，不是先检查模块、type、function的实现是否正确合理，而是就错改错。
+比如fixture是什么东西？是必须的？是合理的？写法是优化的？是符合BEAM分布式计算逻辑的？
+还是AI现编瞎凑的？"*
+
+**我的违规（自查）**：12-11 我新增 `test/glibe/sourcebar_handover_test.gleam` 时，
+**又手写了一遍 18 字段的 `Timeframe(...)`** —— 正是 `test/fixture.gleam` 头注释
+警告的"六处各抄一遍"那个病，我今天添了第七处。
+**根因**：我先写测试再想"能不能复用"，而不是先查"已有的东西是干什么的"。
+
+**fixture 的实测结论（回答 owner 的四问）**：
+
+| 问题 | 答案 |
+|---|---|
+| 是必须的？ | **对测试是必须的**：Gleam 的 record constructor 必须给**全部** 18 个字段，没有 partial constructor；生产侧有 `instrument.timeframe_at`（R74），不需要它 |
+| 是合理的？ | **结构合理**：一处写字段列表，加字段时不会 N 处破；且它**明确拒绝**了 `new()`（owner 2026-11-23 逐字：*"不应该有一个什么 new，因为 type 定义本身已经包含了 constructor"*） |
+| 写法是优化的？ | **不优化**：7 个文件 import 它，但**至少 13 处仍自己手写全字段**（`domain_steps_test` 8 · `glibe_test` 1 · `settings_ownership` 1 · `sourcebar_handover_test` 1（我新增的）· …）。**它没有真正消除重复，只是多了一条可选路径** —— 而大家（和我）绕开它，于是它形同虚设 |
+| 符合 BEAM 分布式计算逻辑？ | **符合**：测试是纯函数式的（构造 → 处理 → 返回新 `Timeframe`），正是 R33 的纯 Desk→Desk 形态；`fixture` 不掩盖并发问题，因为 `Timeframe` 的状态转移本身是纯的（无 actor/clock/poll） |
+
+**下次要做（不在本轮）**：让 fixture 覆盖测试真正需要的**几种形状**
+（带 `sourcebar_list` 的、带 `archived_databar` 的、纯空的），
+把那 13 处手写收拢回一处；否则 fixture 只是"七个文件 import、没人真用"。
+
+**方法论的自我提醒**：动手前先答三个问题 ——
+**① 这个模块/字段/type 的存在理由是什么？② 它现在的实现是否正确合理？
+③ 我要改的调用点是不是在正确的层？** —— 不是"编译器报错就改"。

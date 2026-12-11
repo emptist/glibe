@@ -194,8 +194,21 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   都收 `previous_databar: Option(DataBar)`；**`dict.size` 从指标模块彻底消失**
   （owner 2026-12-09 点名的那一处）；剩下的 dict 读只有 B/C 类（离场根、KDJ 区间
   重扫）—— 按算法定义必须。175 passed。
-- [ ] 21-03: 退役 `sma.sma_stream` / `sma.sma_series`（生产零调用，只被测试当基准；
-  退役时基准改成「已记录的期望值」或 `test/` 内参考实现，**不留已退役的函数**）。
+- [x] 21-03: 退役 `sma.sma_stream` / `sma.sma_series`。**DONE 2026-12-12** (`387ffd8`):
+  `sma_series` 生产零调用（只被 `sma_step_test` 当基准）；`sma_stream` 唯一的生产
+  调用方（kdj 算 M）改用纯 `sma.sma_value` 后也空了 ⇒ 两者皆删。
+  `sma.gleam` 现在 4 个函数，**连 `gleam/dict` 都不 import**。
+  **基准改了**：`sma_step_test` 不再对比旧实现，改为钉**手算期望值**（10/15/25）——
+  *退役的函数不能只为让测试绿而留着*。170 passed。
+- [ ] 21-05: **删 `Timeframe.next_idx`**（owner 2026-12-11 判断成立，R97 已完成分析，
+  **实施留到下次**）。唯一读点 `sourcebar_to_databar`、唯一写点
+  `working_databar_archived`；`archived_databar.idx + 1`（None→0）**逐拍等价**。
+  ⚠ 关键时序：`sourcebar_to_databar` 是管道第一步，此刻 `working_databar` 已被归档
+  清空 ⇒ **拿不到 `working_databar.idx`，只能用 `archived_databar.idx`**。
+  还要改 `databar.gleam:191` 的失真声明（*"idx is `Timeframe.next_idx`"*）。
+- [ ] 21-06: **fixture 的覆盖面**（owner 2026-12-11 追问）：现在 7 个文件 import 它，
+  但**至少 13 处仍手写全字段**（含我 12-11 新增的 1 处）⇒ 它没消除重复，形同虚设。
+  要做的是**让 fixture 覆盖测试真正需要的那几种形状**，把那 13 处收拢。
 - [ ] 21-04: **Signal 四态**（R94 §3）：`Buy/Hold/Sell/Watch` ——
   **glib 的六态是 ibOptions 历史包袱，不移植 Call/Put**（owner 2026-12-09 逐字）。
 - [ ] 20-03: **部门层** — Desk 之下建分析部门与交易部门（自动 + 手动两条路径），
