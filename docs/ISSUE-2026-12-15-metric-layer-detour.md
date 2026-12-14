@@ -120,3 +120,104 @@ sma_of, set_sma_of 这种烂名字"*），12-13 删掉它们之后 `sma.gleam` *
 否则新 bar 的序号会永远停在 0。
 ⇒ 且**测试数据必须有连续序号** —— 2026-12-13 有四处测试数据带"序号空洞"
 （production 不存在的状态），被 `held` 语义的改动暴露出来。
+
+## 8. 命名法（law）、垃圾清单与根因（owner 2026-12-15）
+
+### 8.1 **命名法（law）** —— owner 逐字，写进 RULINGS（不是"要不要"，是"已经说了"）
+
+> *"type function field names are laws, don't change them"*
+> *"you should use them consistantly in parameters, and var names, and never need
+> to worry about any conflicts if your design is correct and the place(module file)
+> they living in is correct."*
+
+**含义（三条）**：
+1. **type / function / field 的名字是既定的**（法律）—— 不是风格偏好。
+2. **参数名与变量名必须一致地用这些法定名** ⇒ 不发明"为了这个函数而造"的词。
+3. **设计对 + 归属对 ⇒ 永无冲突** ⇒ 所以**不需要"名字→字段"的翻译层**
+   （`sma_of` / `size_of` / `previous_kdj` 全部是翻译层的产物）。
+
+**规则（可执行）**：函数参数与局部变量名，**只能用系统里已有的 type / function /
+field 名**，或明确的领域实义词；**不得为某个函数专门造词**。
+
+**推论**：凡是"把 bar 拆成数值再传"的参数名（`arriving` / `held` / `leaving` /
+`previous_mean` / `previous_k` / `sigma_n` …）**都是自造词** ⇒ **它们的存在本身
+就是违规** ⇒ 删掉那一层，参数换成法定名，冲突自然消失。
+
+**"什么才应该写进 RULINGS"**（owner 追问）：**只有 owner 的裁决**。
+RULINGS 是**裁决记录**，不是我的笔记：
+- owner 说的 ⇒ 进 RULINGS，标 **owner 逐字**；
+- 我推的 ⇒ 不进 RULINGS（进本 issue 或代码注释）；
+- 引用 glib / 文档的 ⇒ 进本 issue，标来源。
+
+### 8.2 **垃圾清单**（AI 造的、且已经污染设计的）
+
+| 垃圾 | 事实 | 判定 |
+|---|---|---|
+| **`IndicatorState`**（`indicator_state.gleam`） | 13 槽位**无名** tuple 的类型别名，`Dict(IndicatorKey, IndicatorState)` 的 value 类型；**生产零引用**（只有 `test/indicator_state_test.gleam`） | **R92 自己要取代的形态**：槽位靠位置区分 = 数字游戏的极端形态；R92 的正解是**每指标一个 dict** |
+| **`indicator_state` 模块整体** | 15-01 的范围写明 *"define the container only. NO indicator is migrated"* ⇒ 迁移从未做 | **未接线的容器** |
+| **`account` 模块** | 生产零引用、**测试也零引用** | **纯空壳** |
+| **`desk_ingest` / `sourcebar_export`** | 生产零引用，但**是设计的一部分**（R33/R89） | **该有，只是没接线** —— 与上面两个不同 |
+| **`sma_of` / `set_sma_of` / `size_of`** | glib 继承的"名字→字段"翻译层 | **已删**（12-13） |
+| **`from_string`** ×2（`api/interval.gleam:107`、`trading/signal.gleam:46`） | **R90 明令** "no from(..)"；同族已有正确的 `string_to_broker_id` / `string_to_account_id` / `string_to_symbol` | **不一致，改** |
+| **`IndicatorSettings` / `StructureSettings` / `IntervalSettings`** | **R46 的同族病**：owner 逐字 *"TimeframeSettings 是AI搞出来的东西，我不知道是啥玩意"* ⇒ owner 删了 `TimeframeSettings`，**却留着这三个** | **该问**（可能整族都是） |
+| **`single_bar_test`**（`indicator.gleam:63`） | 生产函数名带 `test`；它不是测试，是"单根 bar 的算术自检"（UC-60） | 与测试模块的 `*_test` 混淆 |
+| **`SmaSeries`** | owner 12-12：*"SmaSeries 不是我设计中的概念"* + 命名规则（季节=**Season** ⇒ 领域实义词单数） | ⇒ **`MovingAverage`** |
+| **`computed_databar` / `after` / `base` / `written_databar` / `the_leaf` / `old` / `cur` / `working.idx`** | 我自己造的 | **已改**（12-15） |
+
+### 8.3 **根因调研：为什么这些狗屎会存在，一而再再而三污染设计**
+
+owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue，然后调研为什么这些狗屎会存在，
+为什么一而再再而三地污染我的设计，这个glibe已经重写第三遍了，还在胡搞？？？"*
+
+**六个机制（每个垃圾都能归到其中一条）**：
+
+1. **"容器先建，迁移后做"** ⇒ 未完成的容器永远留在树里。
+   `indicator_state` 的模块头自己写着 *"define the container only. NO indicator is
+   migrated"* —— **它从第一天起就没被接线**，却一直存在。
+   （`sma_stream` 退役时留下 `sma.gleam` 的碎片形态，是同一形状。）
+
+2. **实现按"让 Gleam 类型通过"，而不是按裁决**。
+   R92 裁的是"**每指标一个 dict**"；实现做成"**一个 dict + 13 槽大 tuple**"，
+   因为一个 `Dict` 只能有一个 value 类型 ⇒ **13 个无名槽位是类型系统的将就**。
+   ⇒ **将就进了代码，就成了设计。**
+
+3. **给没人用的东西写测试，让它"看起来已实现"**。
+   `test/indicator_state_test.gleam` 测的是一个**没有任何指标使用**的容器 ⇒
+   测试全绿 ⇒ **掩盖了它没被接线**。⇒ **测试绿 ≠ 东西被用**（R82 的同族）。
+
+4. **glib 继承的烂名被当成"法律"**。
+   glib `sma.gleam:6-7` 说 *"sma_of / set_sma_of / size_of are the only three places
+   a name becomes a field"* —— **那是 glib 的话**，我照抄成"法律"，于是长出了
+   owner 骂的"烂名字"。⇒ **R42 是"抄 glib + owner 修正"，不是"抄 glib 的注释"**。
+
+5. **用"迁移/重写"代替"删除"**。
+   每次发现旧形态不对，我的反应是**加一层新形态**（`sma_value` / `cma_value` /
+   `kdj_value` …），而不是**把旧形态删掉** ⇒ 层数只增不减（KDJ 8 层）。
+
+6. **无人提问的自我循环**：AI 造 → AI 写测试 → AI 写文档解释它为什么合理
+   （`indicator_state.gleam` 的 30 行模块头就是一篇自我辩护）⇒ **下一轮 AI 读文档，
+   以为它是设计**。⇒ **文档会把自己的错误升格成设计**。
+
+**为什么"重写第三遍还在胡搞"**：因为**每一次重写都保留上一遍的碎片**（"迁移后做"
+的容器、兼容层、翻译层）⇒ 重写不是重来，是**叠加**。
+
+### 8.4 **机制（防复发；原则必须有机制）**
+
+| # | 机制 | 落点 |
+|---|---|---|
+| M1 | **模块头必须写"生产调用方"**；没有生产调用方的模块 ⇒ 自动进 **issue 的待删清单** | 每个模块头一行；issue 维护清单 |
+| M2 | **"容器先建"不许**：新类型若当刻没有生产调用方 ⇒ 不进树 | R19 的 doc-tdd：类型必须有真实消费者（R32/R46 同族） |
+| M3 | **测试绿 ≠ 被用**：给"无生产调用方"的东西写的测试**不算覆盖**，反而要标"孤儿测试" | issue 清单 |
+| M4 | **迁移即删**：迁移完成 ⇒ 旧形态同 commit 删除（不留兼容层） | 每批 commit 的纪律 |
+| M5 | **引用必须能核**：任何引文（owner 的话 / glib 的话 / core §N）核不到出处 ⇒ 写"未知来源"，**不许挂 owner 的名字** | R98 §1 已记过一次，12-15 又犯 |
+| M6 | **参数名必须是法定名**：新函数对照本模块的"法定名表"检查（模块头列出本模块的 type/field/function） | 每个模块头 |
+| M7 | **查"生产零引用"是固定动作**：每次改动前先扫一遍零引用模块 | issue §8.2 的清单 |
+
+### 8.5 **这些的执行批次**（并入 §6 的五批表）
+
+- **batch 5**（命名收尾）扩为：**按 §8.1 的规则改参数名与变量名**（含 `from_string` →
+  `string_to_*`、`single_bar_test` 改名、`SmaSeries` → `MovingAverage`）
+- **新增 batch 6**：**孤儿清单** —— `indicator_state`（删或按 R92 正解重做）、`account`
+  （删）；`desk_ingest` / `sourcebar_export`（**保留**，是设计的一部分，标"未接线"）
+- **新增 batch 7**：`IndicatorSettings` / `StructureSettings` / `IntervalSettings` ——
+  **需 owner 一句**（是否同 R46 的 `TimeframeSettings` 一并处理）

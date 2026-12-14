@@ -9088,3 +9088,56 @@ mean, not a crash"，core §7）。这句话不是我说的，是AI瞎编的"*
 - 文档里 8 处提到该字段的地方改成实情（databar / desk_ingest / timeframe）。
 
 **169 passed · 五门禁 0 · WAE 9。**
+
+---
+
+## R102 — **命名法（law）**：owner 2026-12-15
+
+owner 逐字：*"type function field names are laws, don't change them"* 与
+*"you should use them consistantly in parameters, and var names, and never need to
+worry about any conflicts if your design is correct and the place(module file)
+they living in is correct."*
+
+### 这条 law 的三段含义
+
+1. **type / function / field 的名字是既定的**（法律）—— 不是风格偏好，
+   **不是可以为了"更清楚"而改的**。
+2. **参数名与变量名必须一致地使用这些法定名** ⇒ **不得为某个函数专门造词**。
+3. **设计对 + 归属对 ⇒ 永无冲突** ⇒ 因此**不需要"名字→字段"的翻译层**。
+
+### 可执行规则
+
+**函数参数与局部变量名，只能用系统里已有的 type / function / field 名，
+或明确的领域实义词。**
+
+⇒ **推论**：凡是"把 bar 拆成数值再传"的参数名（`arriving` / `held` / `leaving` /
+`previous_mean` / `previous_k` / `sigma_n` …）**都是自造词** ⇒ 那一层本身违规
+⇒ 删掉它，参数换成法定名，冲突自然消失。
+
+### 与 R90、R88 的关系
+
+- **R90**（`x_to_y` / `y_to_x`，禁 `from(..)`）是这条 law 在**转换函数**上的特例。
+- **R88**（禁"返回字段的函数"）是这条 law 在**字段访问**上的特例 ——
+  `sma_of` / `size_of` 之所以是"烂名字"，是因为它们**发明了一层名字→字段的翻译**。
+
+### **RULINGS 收录标准**（owner 2026-12-15 追问："什么东西才应该写进rules？"）
+
+**只有 owner 的裁决进 RULINGS。** RULINGS 是**裁决记录**，不是我的笔记：
+- **owner 说的** ⇒ 进 RULINGS，标 **owner 逐字**；
+- **我推的** ⇒ 不进 RULINGS（进 issue 报告或代码注释）；
+- **引用 glib / 文档 / core 的** ⇒ 进 issue 报告，标来源，**不许挂 owner 的名字**
+  （R98 §1 记过一次，2026-12-15 又犯一次 —— 见 R101.1 §④）。
+
+### R102 附：根因（详见 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.3）
+
+owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue，然后调研为什么这些狗屎会存在，
+为什么一而再再而三地污染我的设计，这个glibe已经重写第三遍了，还在胡搞？？？"*
+
+**六个机制**：①"容器先建，迁移后做"（未接线的容器永远留着）②实现按"让类型通过"
+而非按裁决（13 槽无名 tuple 是类型系统的将就）③给没人用的东西写测试，让它"看起来
+已实现"④glib 继承的烂名被当成"法律"⑤用"迁移/重写"代替"删除"（层数只增不减）
+⑥无人提问的自我循环（文档把自己的错误升格成设计）。
+**为什么"重写第三遍还在胡搞"**：每次重写都保留上一遍的碎片 ⇒ 重写是**叠加**不是重来。
+
+**七个防复发机制**（M1 模块头写生产调用方 / M2 不许"容器先建" / M3 测试绿≠被用 /
+M4 迁移即删 / M5 引用必须能核 / M6 参数名必须是法定名 / M7 查零引用是固定动作）。
