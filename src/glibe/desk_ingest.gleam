@@ -30,8 +30,8 @@ import glibe/timeframe
 /// line, writes the recomputed Timeframe back up through Instrument → Broker →
 /// Desk, and returns the archived databar.
 /// READS: `desk` and its three owner Dicts; WRITES: a new `Desk`.
-/// Owner 2026-12-05: this layer does NOT touch idx. `sourcebar_gate` reads
-/// `Timeframe.next_idx` (written by the previous `working_databar_archived`)
+/// Owner 2026-12-05: this layer does NOT touch idx. The conversion step
+/// numbers the bar with the archived bar's ordinal plus one (owner 2026-12-15)
 /// and passes it into `to_databar`; SourceBar carries no ordinal.
 /// Phase 10 S1: the returned bar's key comes from the gate's `working_databar.idx`
 /// (the single source of truth), then `databar_dict` is read BY that key —

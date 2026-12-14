@@ -23,8 +23,10 @@
 //// writes its result onto the same bar as its consumer appears (R26 / R32).
 //// WHO READS: `idx` is read by `leaf.leaf_size`,
 //// `branch.recognised_this_bar` (R1 / R4) and the archive/indicator lookups;
-//// owner 2026-12-05: the next bar's idx lives on `Timeframe.next_idx`, so
-//// the former `timeframe.bars_listed` no longer reads it;
+//// owner 2026-12-15: the next bar's idx is the ARCHIVED bar's idx plus one
+//// (the `Timeframe.next_idx` field is gone — "next_idx 本身已经多余，因为已经用
+//// 更好的 archived_databar 取代了他的功能"), so the former
+//// `timeframe.bars_listed` no longer reads it;
 //// `timestamp` is read by `interval.sourcebar_closed` (R27 / R29); `signal`
 //// is read by the view projection of the archived bar (R33 / R30); OHLCV
 //// are read by the indicator step (R28 / R39).
@@ -188,6 +190,7 @@ pub type DataBar {
 // directly as `bar.idx` / `bar.timestamp` / `bar.signal` (verified gleam check).
 // The rules those docs named still hold, and now live with their readers:
 // idx — `leaf.leaf_size` / `branch.recognised_this_bar` (R1/R4); the NEXT bar's
-//   idx is `Timeframe.next_idx`, passed into `to_databar` at the gate.
+//   idx is the archived bar's idx plus one (owner 2026-12-15), passed into
+//   `to_databar` by the conversion step.
 // timestamp — `interval.sourcebar_closed` against the UTC grid (R27/R29).
 // signal — written by `timeframe.strategy`, read by the view (R10/R11/R30).

@@ -91,8 +91,9 @@
 //// `docs/HANDOFF.md:131-133`, `.planning/phases/10-dict-model/10-00-PLAN.md` §2):
 //// `databar_list` is now `databar_dict: Dict(Int, DataBar)`. The key is
 //// `DataBar.idx`; `working_databar_archived` inserts at `working_databar.idx`.
-//// The next bar's idx is `Timeframe.next_idx` (initial 0, written by
-//// `working_databar_archived`; owner 2026-12-05); `desk_ingest.feed` passes it
+//// The next bar's idx is the ARCHIVED bar's idx plus one (owner 2026-12-15:
+//// "next_idx 本身已经多余，因为已经用更好的 archived_databar 取代了他的功能")
+//// — the field is gone; `desk_ingest.feed` passes it
 //// into `to_databar` outside the gate (owner 2026-12-06), so the old
 //// `bars_listed` / `dict.size` are deleted. A settled predecessor is read at
 //// `working_databar.idx - 1`; the databar leaving
@@ -173,12 +174,12 @@ pub type Timeframe {
     /// 也能方便某些技术指标计算以及策略分析。"*
     ///
     /// WRITER: `working_databar_archived` — it assigns the bar it archives, in
-    /// the same update that clears `working_databar` and advances `next_idx`.
+    /// the same update that clears `working_databar`.
     /// READERS: `calc_sma` (the previous bar's carried mean — see below).
     ///
     /// **It is a convenience reference, NOT a second carrier of history**:
-    /// `databar_dict` remains the one holder of every settled bar (R93 §1), and
-    /// `next_idx` remains the ordinal of the NEXT bar — the two fields answer
+    /// `databar_dict` remains the one holder of every settled bar (R93 §1).
+    /// The two fields answer
     /// different questions and are never merged (R93 §3).
     ///
     /// **Why it exists**: the previous bar is needed on almost every bar — by
@@ -254,7 +255,7 @@ pub type Timeframe {
 /// ended upstream, so this sourcebar_gate receives ONE closed `SourceBar` and never
 /// accumulates one: owner 2026-11-13 *"等到了 databar_processing 你按到手的
 /// 都是弄好的 databar"*. The next bar's `idx` comes from THIS Timeframe's
-/// `next_idx` field (initial 0, written by the previous
+/// archived bar's idx plus one (owner 2026-12-15) — owner 2026-12-05:
 /// `working_databar_archived`) — owner 2026-12-05: "idx 在 sourcebar 转化为
 /// databar 前完成". The gate reads its OWN field, never the downstream
 /// `databar_dict` (no 篡位 reading the container born later). `desk_ingest.feed`
@@ -299,7 +300,7 @@ pub fn sourcebar_gate(
 ///   1. RECORDS the qualified bar in `sourcebar_list` (Phase 10 S2 — the
 ///      export record; it used to be the gate's job, but the gate no longer
 ///      holds a Timeframe);
-///   2. NUMBERS the bar with this Timeframe's `next_idx` (owner 2026-12-05:
+///   2. NUMBERS the bar with the archived bar's ordinal plus one (owner 2026-12-15);
 ///      *"idx 在 sourcebar 转化为 databar 前完成"*);
 ///   3. WRITES the result into `working_databar`.
 ///
@@ -314,15 +315,12 @@ pub fn sourcebar_to_databar(
   // cons; here it is inlined — no one-line wrapper (R88). This list is a
   // record for S4 ETF export / offline tests, never read by the pipeline (R39).
   let sourcebar_list = [sourcebar, ..timeframe.sourcebar_list]
-  // Owner 2026-12-13 (R100.1): the new bar's ordinal is the ARCHIVED bar's
-  // ordinal plus one (0 when nothing has been archived yet). At this moment the
-  // working bar is the one being CREATED — the only bar already in hand is the
-  // archived one, so this is the only place the ordinal can come from.
-  //
-  // This replaces the `next_idx` field, which was the SECOND carrier of the
-  // same fact (`working_databar.idx + 1`, written by the archive step). Two
-  // carriers of one fact is one too many (R32); the ordinal is now derived
-  // where it is used, from the bar it is derived from.
+  // Owner 2026-12-15 (verbatim): *"next_idx 本身已经多余，因为已经用更好的
+  // archived_databar 取代了他的功能"* — the field is gone; the archived bar
+  // (written by the archive step in the same update that clears
+  // `working_databar`) carries the ordinal, and the next bar's ordinal is its
+  // idx plus one. At this moment the bar in hand is the one being CREATED, so
+  // the archived bar is the only bar already in hand to read it from.
   let ordinal = case timeframe.archived_databar {
     Some(archived_databar) -> archived_databar.idx + 1
     None -> 0
@@ -598,23 +596,35 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       // implies a prior bar; match explicitly (core §7) and carry the leaf
       // unchanged if it is absent.
       //
-      // Owner 2026-12-09 (R93 §3): the previous bar is HELD by
-      // `archived_databar` — read it from there; the dict lookup is the
-      // fallback for the very first bar (no bar archived yet). Same shape as
-      // `calc_sma`'s previous-bar read.
-      let previous_databar = case timeframe.archived_databar {
-        Some(databar) -> Ok(databar)
-        None -> dict.get(timeframe.databar_dict, working_databar.idx - 1)
+      //
+      // Owner 2026-12-13 / 2026-12-15: the previous bar IS the archived bar.
+      // There is no third bar: `archived_databar` is already an
+      // `Option(DataBar)`, so there is no second wrapper to unwrap.
+      //
+      // The dict lookup stays as the FALLBACK: when `archived_databar` is
+      // None but the history holds the previous bar, that bar is used rather
+      // than crashing. (The wording "so a broken invariant shows up as a
+      // wrong mean, not a crash" and the "core §7" citation that used to stand
+      // here were NOT the owner's — owner 2026-12-15. §7 of
+      // `docs/gleam-thinking-core-to-memory.md` is about intentional crash
+      // devices, which is a different subject entirely.)
+      let archived_databar = case timeframe.archived_databar {
+        Some(databar) -> Some(databar)
+        None ->
+          case dict.get(timeframe.databar_dict, working_databar.idx - 1) {
+            Ok(databar) -> Some(databar)
+            Error(_) -> None
+          }
       }
       let #(yin_leaf_settled, growing_yin_leaf) = case
         timeframe.growing_yin_leaf
       {
         None -> #(None, leaf.born_yin(working_databar))
         Some(growing_yin_leaf) ->
-          case previous_databar {
-            Ok(databar) ->
+          case archived_databar {
+            Some(databar) ->
               leaf.next_yin_leaf(working_databar, growing_yin_leaf, databar)
-            Error(_) -> #(None, growing_yin_leaf)
+            None -> #(None, growing_yin_leaf)
           }
       }
       let #(yang_leaf_settled, growing_yang_leaf) = case
@@ -622,10 +632,10 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       {
         None -> #(None, leaf.born_yang(working_databar))
         Some(growing_yang_leaf) ->
-          case previous_databar {
-            Ok(databar) ->
+          case archived_databar {
+            Some(databar) ->
               leaf.next_yang_leaf(working_databar, growing_yang_leaf, databar)
-            Error(_) -> #(None, growing_yang_leaf)
+            None -> #(None, growing_yang_leaf)
           }
       }
       // Frozen glib timeframe.gleam:542-545: the CMA is written onto the bar
@@ -633,26 +643,27 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       // the newborn). Owner 2026-12-09 (R93 §3.3): the previous bar comes
       // from `archived_databar` — this module no longer hands the leaf module
       // a dict to dig in. A bar born this bar returns its own sma_tiny.
-      let previous_databar_option = case previous_databar {
-        Ok(databar) -> Some(databar)
-        Error(_) -> None
-      }
       // Owner 2026-12-15 (R101): the leaf module takes the bar and the
       // ARCHIVED bar (not the previous mean as a number), and the timeframe
       // writes the mean onto the bar — R41: a pipe step's shape is
       // `fn(Timeframe) -> Timeframe`, and the bar is the `working_databar`
       // FIELD, never a bar passed along the pipe.
-      let computed_databar =
+      //
+      // Owner 2026-12-15: there is no THIRD bar. The pipe carries ONE bar —
+      // the one being worked on — and when it is finished it becomes the
+      // archived one. So the rebuilt bar is still `working_databar` (Gleam's
+      // shadowing): there is no `computed_databar` standing beside it.
+      let working_databar =
         databar.DataBar(
           ..working_databar,
           yin_leaf_cma: leaf.leaf_cma(
             working_databar,
-            previous_databar_option,
+            archived_databar,
             growing_yin_leaf,
           ),
           yang_leaf_cma: leaf.leaf_cma(
             working_databar,
-            previous_databar_option,
+            archived_databar,
             growing_yang_leaf,
           ),
         )
@@ -664,26 +675,26 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       let yin_leaf_dict =
         insert_if_listed(
           yin_leaf_settled,
-          computed_databar,
+          working_databar,
           timeframe.yin_leaf_dict,
         )
       let yang_leaf_dict =
         insert_if_listed(
           yang_leaf_settled,
-          computed_databar,
+          working_databar,
           timeframe.yang_leaf_dict,
         )
       let signif_yin_leaf_dict =
         insert_if_significant(
           yin_leaf_settled,
-          computed_databar,
+          working_databar,
           branch_exit_leaf_size,
           timeframe.signif_yin_leaf_dict,
         )
       let signif_yang_leaf_dict =
         insert_if_significant(
           yang_leaf_settled,
-          computed_databar,
+          working_databar,
           branch_exit_leaf_size,
           timeframe.signif_yang_leaf_dict,
         )
@@ -691,7 +702,7 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       // every step takes and returns only Timeframe.
       Timeframe(
         ..timeframe,
-        working_databar: Some(computed_databar),
+        working_databar: Some(working_databar),
         growing_yin_leaf: Some(growing_yin_leaf),
         growing_yang_leaf: Some(growing_yang_leaf),
         yin_leaf_settled: yin_leaf_settled,
@@ -916,5 +927,5 @@ pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
   }
 }
 /// (owner 2026-12-05: the former `bars_listed` is gone. The next bar's idx
-/// is `Timeframe.next_idx`, written here by this archive step and read by
-/// `sourcebar_gate`; no function reads the archived count for an index.)
+/// is the archived bar's idx plus one, read by the step that births the
+/// next bar; no function reads the archived count for an index.)
