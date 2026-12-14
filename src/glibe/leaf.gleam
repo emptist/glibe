@@ -146,16 +146,20 @@ pub fn leaf_cma(
   databar: DataBar,
   archived_databar: Option(DataBar),
   leaf: DataLeaf,
-) -> DataBar {
+) -> Float {
   // R3: the twin of the SAME polarity carries the previous mean; the raw
   // value averaged is the selected MA (sma_tiny), never the price. Ported from
   // the frozen glib leaf.gleam:147-159. A leaf born this bar returns its own MA.
   //
-  // Owner 2026-12-15 (R101): this function now hands back the FINISHED BAR.
-  // It used to hand back a `Float` and let `timeframe` put that number into a
-  // `DataBar` — the bar went in, a number came out, the number went back into
-  // a bar. This module OWNS `yin_leaf_cma` / `yang_leaf_cma`, so it writes them
-  // itself (R50).
+  // Owner 2026-12-15 (R101): the arithmetic that used to sit in `cma_value`
+  // is HERE — it was a layer that took the bar apart into three numbers, did
+  // the mean, and handed the number back for the caller to put into a bar.
+  //
+  // The PARAMETER is `archived_databar` because that IS what it is: the bar
+  // `Timeframe.archived_databar` holds (owner 2026-12-13). The RETURN is the
+  // mean itself — the timeframe step writes it onto the bar, because R41 says
+  // a pipe step's shape is `fn(Timeframe) -> Timeframe` and the bar is the
+  // `working_databar` FIELD (never a bar passed along the pipe).
   let cma_of_previous_bar: fn(DataBar) -> Float = case leaf {
     YinLeaf(_, _, _) -> fn(databar: DataBar) { databar.yin_leaf_cma }
     YangLeaf(_, _, _) -> fn(databar: DataBar) { databar.yang_leaf_cma }
@@ -166,7 +170,7 @@ pub fn leaf_cma(
   }
   let DataBar(idx: idx, ..) = databar
   let held = idx - leaf.start_bar.idx
-  let mean = case held {
+  case held {
     0 -> databar.sma_tiny
     _ ->
       case previous_mean {
@@ -177,10 +181,6 @@ pub fn leaf_cma(
           numerator /. denominator
         }
       }
-  }
-  case leaf {
-    YinLeaf(_, _, _) -> DataBar(..databar, yin_leaf_cma: mean)
-    YangLeaf(_, _, _) -> DataBar(..databar, yang_leaf_cma: mean)
   }
 }
 

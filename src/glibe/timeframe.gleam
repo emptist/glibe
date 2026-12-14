@@ -637,18 +637,25 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
         Ok(databar) -> Some(databar)
         Error(_) -> None
       }
-      // Owner 2026-12-15 (R101): the leaf module writes the mean ONTO the bar
-      // and hands the bar back — the timeframe no longer takes a number out of
-      // it and puts it into a bar itself. Two steps, each with its own name
-      // (the twins are separate leaves, each writing its OWN field).
-      let with_yin_cma =
-        leaf.leaf_cma(
-          working_databar,
-          previous_databar_option,
-          growing_yin_leaf,
-        )
+      // Owner 2026-12-15 (R101): the leaf module takes the bar and the
+      // ARCHIVED bar (not the previous mean as a number), and the timeframe
+      // writes the mean onto the bar — R41: a pipe step's shape is
+      // `fn(Timeframe) -> Timeframe`, and the bar is the `working_databar`
+      // FIELD, never a bar passed along the pipe.
       let computed_databar =
-        leaf.leaf_cma(with_yin_cma, previous_databar_option, growing_yang_leaf)
+        databar.DataBar(
+          ..working_databar,
+          yin_leaf_cma: leaf.leaf_cma(
+            working_databar,
+            previous_databar_option,
+            growing_yin_leaf,
+          ),
+          yang_leaf_cma: leaf.leaf_cma(
+            working_databar,
+            previous_databar_option,
+            growing_yang_leaf,
+          ),
+        )
       // R68 + owner 2026-12-05: record settled leaves in Dicts keyed by the
       // leaf's OWN start_bar (the whole DataBar, not its idx). Complete dict
       // takes size >= 2 (glib law 4); significant dict also needs the branch's

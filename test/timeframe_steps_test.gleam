@@ -198,8 +198,8 @@ pub fn leaf_cma_reads_twin_and_selected_ma_test() {
   let yin = leaf.YinLeaf(start, option.None, start)
   let yang = leaf.YangLeaf(start, option.None, start)
   // born this bar: N=0 -> the bar's own sma_tiny; there is no previous bar
-  assert leaf.leaf_cma(start, option.None, yin).yin_leaf_cma == 100.0
-  assert leaf.leaf_cma(start, option.None, yang).yang_leaf_cma == 100.0
+  assert leaf.leaf_cma(start, option.None, yin) == 100.0
+  assert leaf.leaf_cma(start, option.None, yang) == 100.0
   // second bar: N=1, previous CMA 100, this bar's sma_tiny 80 -> 90
   let previous_databar =
     databar.DataBar(
@@ -208,10 +208,10 @@ pub fn leaf_cma_reads_twin_and_selected_ma_test() {
       yang_leaf_cma: 60.0,
     )
   let current_databar = databar_at(11, 80.0, 81.0, 79.0, 80.0)
-  assert leaf.leaf_cma(current_databar, option.Some(previous_databar), yin).yin_leaf_cma
+  assert leaf.leaf_cma(current_databar, option.Some(previous_databar), yin)
     == 90.0
   // yang uses ITS twin: previous yang_leaf_cma 60, raw 80 -> 70
-  assert leaf.leaf_cma(current_databar, option.Some(previous_databar), yang).yang_leaf_cma
+  assert leaf.leaf_cma(current_databar, option.Some(previous_databar), yang)
     == 70.0
   Nil
 }
