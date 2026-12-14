@@ -125,3 +125,13 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   待做 batch 2 KDJ（8 层->2）· 3 Bollinger · 4 SMA · 5 命名收尾。
   **方法论（第三次被点名）**：先检查 -> issue -> 计划 -> GDLTDD；**形态以 glib 为准，
   不自己发明**；不要"扑上去就瞎改"。
+- **2026-12-15 续（R101.1）**：owner 四条新裁决 —— **管道三句**（custom type 参数 ·
+  不搞数字游戏 · **直接更新 type value 交给下一步**，Gleam record 不可变⇒"更新"就是重建）·
+  **只有两个 bar**（`working_databar` + `archived_databar`，重建仍叫 `working_databar`
+  的 shadowing，**没有 `computed_databar`**）· **字段名是法律**（don't change them）
+  **且 `next_idx` 本身已经多余**（授权删）—— ⚠️ **我的错：把 owner 12-12 的提问当裁决
+  ⇒ 删→恢复→删三轮反复** · **伪造引用**（*"the dict lookup stays as the fallback…"*
+  不是 owner 说的；`core §7` = `gleam-thinking-core-to-memory.md` §7 讲 panic/todo；
+  已删该句，树里另外三处 core §7 准确⇒保留）· **PDCA 被藐视**（Check 的结果必须驱动
+  Act **回到 Plan**，不是"再改一版看看"）。**教训第三次**：引用必须能核到出处，
+  核不到写"未知来源"，**不许挂 owner 的名字**。
