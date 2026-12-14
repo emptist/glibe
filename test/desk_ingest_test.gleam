@@ -7,7 +7,7 @@
 
 import fixture
 import gleam/dict
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/time/timestamp
 import glibe/api/interval
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
@@ -82,7 +82,10 @@ pub fn feed_advances_idx_across_bars_test() {
   let assert Ok(timeframe) =
     instrument.get_timeframe(updated_instrument, interval)
   assert dict.size(timeframe.databar_dict) == 3
-  assert timeframe.next_idx == 3
+  // Owner 2026-12-13 (R100.1): the ordinal of the NEXT bar is the archived
+  // bar's ordinal plus one — there is no separate counter field any more.
+  let assert Some(archived_databar) = timeframe.archived_databar
+  assert archived_databar.idx == 2
 }
 
 /// An unqualified sourcebar (negative volume) is refused; no Desk change.

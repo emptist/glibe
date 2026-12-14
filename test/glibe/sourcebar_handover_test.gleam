@@ -88,11 +88,11 @@ pub fn conversion_fills_working_databar_test() {
   let converted =
     timeframe.sourcebar_to_databar(timeframe, a_sourcebar(10.5, 12.0, 9.0))
 
-  let assert Some(working) = converted.working_databar
-  assert working.close == 10.5
-  assert working.high == 12.0
-  assert working.low == 9.0
-  assert working.idx == converted.next_idx
+  let assert Some(working_databar) = converted.working_databar
+  assert working_databar.close == 10.5
+  assert working_databar.high == 12.0
+  assert working_databar.low == 9.0
+  assert working_databar.idx == 0
 }
 
 /// Promise 1 (BEHAVIOUR): the gate rejects an invalid bar and passes a valid
@@ -108,13 +108,13 @@ pub fn gate_passes_and_rejects_test() {
 /// archived bar is the one the pipe worked on.
 pub fn top_level_pipe_archives_test() {
   let timeframe = fixture_timeframe()
-  let after =
+  let ingested_timeframe =
     timeframe.sourcebar_ingested(timeframe, a_sourcebar(10.5, 12.0, 9.0))
 
-  assert after.working_databar == None
-  let assert Some(archived) = after.archived_databar
-  assert archived.close == 10.5
-  assert archived.idx == 0
+  assert ingested_timeframe.working_databar == None
+  let assert Some(archived_databar) = ingested_timeframe.archived_databar
+  assert archived_databar.close == 10.5
+  assert archived_databar.idx == 0
 }
 
 /// Owner 2026-12-11 (R94 §1.2, verbatim): *"databar 有没有存 rsv？应该存"*.
@@ -122,13 +122,13 @@ pub fn top_level_pipe_archives_test() {
 /// it and the bar HOLDS it (it used to be a local that was dropped).
 pub fn archived_bar_holds_the_rsv_test() {
   let timeframe = fixture_timeframe()
-  let after =
+  let ingested_timeframe =
     timeframe.sourcebar_ingested(timeframe, a_sourcebar(10.5, 12.0, 9.0))
 
-  let assert Some(archived) = after.archived_databar
+  let assert Some(archived_databar) = ingested_timeframe.archived_databar
   // One bar in the window: highest = its high (12), lowest = its low (9), so
   // RSV = (close - low) / (high - low) * 100 = (10.5 - 9) / (12 - 9) * 100 = 50.
-  assert archived.rsv == 50.0
+  assert archived_databar.rsv == 50.0
 }
 
 /// A Timeframe with nothing in flight and no history.
@@ -136,7 +136,6 @@ fn fixture_timeframe() -> timeframe.Timeframe {
   timeframe.Timeframe(
     growing_target_sourcebar: None,
     sourcebar_list: [],
-    next_idx: 0,
     working_databar: None,
     archived_databar: None,
     databar_dict: empty_dict(),
@@ -157,4 +156,37 @@ fn fixture_timeframe() -> timeframe.Timeframe {
 
 fn empty_dict() -> dict.Dict(k, v) {
   dict.new()
+}
+
+/// Owner 2026-12-13 (R100.1): the new bar's ordinal comes from the ARCHIVED
+/// bar's ordinal plus one — `archived_databar.idx + 1`, and 0 when nothing has
+/// been archived yet.
+///
+/// It does NOT come from a `next_idx` field: that field was the SECOND carrier
+/// of the same fact (`working_databar.idx + 1`, written by the archive step).
+/// Two carriers of one fact is one too many (R32).
+///
+/// Why the archived bar and not the working one: at the moment this step runs,
+/// the working bar is the one being CREATED — the only bar already in hand is
+/// the archived one.
+pub fn new_bar_ordinal_comes_from_the_archived_bar_test() {
+  // Nothing archived yet -> the first bar is ordinal 0.
+  let with_first_bar =
+    timeframe.sourcebar_to_databar(
+      fixture_timeframe(),
+      a_sourcebar(10.0, 11.0, 9.0),
+    )
+  let assert Some(first_working_databar) = with_first_bar.working_databar
+  assert first_working_databar.idx == 0
+
+  // The bar just archived is ordinal 0 -> the next one is ordinal 1.
+  let after_archiving_first_bar =
+    timeframe.working_databar_archived(with_first_bar)
+  let with_second_bar =
+    timeframe.sourcebar_to_databar(
+      after_archiving_first_bar,
+      a_sourcebar(11.0, 12.0, 10.0),
+    )
+  let assert Some(second_working_databar) = with_second_bar.working_databar
+  assert second_working_databar.idx == 1
 }

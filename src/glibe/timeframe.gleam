@@ -114,7 +114,9 @@ import gleam/option.{type Option, None, Some}
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/bollinger
 import glibe/branch.{type DataBranch}
-import glibe/config.{type IndicatorNumbers}
+import glibe/config.{
+  type IndicatorNumbers, SmaHuge, SmaLarge, SmaMedium, SmaSmall, SmaTiny,
+}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/indicator
 import glibe/kdj
@@ -164,14 +166,6 @@ pub type Timeframe {
     /// unlike the six dict tables it is never addressed by idx, so it stays
     /// a list (owner 2026-12-05). NOT the banned glib name `sourcebar_buffer`.
     sourcebar_list: List(SourceBar),
-    /// The ordinal for the NEXT bar born by `sourcebar_to_databar`. Initial 0;
-    /// WRITER `working_databar_archived` sets it to `working_databar.idx + 1`
-    /// on each archived bar (owner 2026-12-05, 分析文档 §5.2). NOT a parallel
-    /// counter: its value is derived from the archived bar, not incremented
-    /// independently; a rejected bar never advances it. READER
-    /// `sourcebar_to_databar` (owner 2026-12-11 / R95: the conversion reads it,
-    /// not the gate).
-    next_idx: Int,
     working_databar: Option(DataBar),
     /// The bar that was archived LAST — the one just before the bar in hand.
     /// Owner 2026-12-09 (R93 §3, verbatim): *"working_databar_archived, 将asign 一个
@@ -320,10 +314,23 @@ pub fn sourcebar_to_databar(
   // cons; here it is inlined — no one-line wrapper (R88). This list is a
   // record for S4 ETF export / offline tests, never read by the pipeline (R39).
   let sourcebar_list = [sourcebar, ..timeframe.sourcebar_list]
+  // Owner 2026-12-13 (R100.1): the new bar's ordinal is the ARCHIVED bar's
+  // ordinal plus one (0 when nothing has been archived yet). At this moment the
+  // working bar is the one being CREATED — the only bar already in hand is the
+  // archived one, so this is the only place the ordinal can come from.
+  //
+  // This replaces the `next_idx` field, which was the SECOND carrier of the
+  // same fact (`working_databar.idx + 1`, written by the archive step). Two
+  // carriers of one fact is one too many (R32); the ordinal is now derived
+  // where it is used, from the bar it is derived from.
+  let ordinal = case timeframe.archived_databar {
+    Some(archived_databar) -> archived_databar.idx + 1
+    None -> 0
+  }
   Timeframe(
     ..timeframe,
     sourcebar_list: sourcebar_list,
-    working_databar: Some(sourcebar.to_databar(sourcebar, timeframe.next_idx)),
+    working_databar: Some(sourcebar.to_databar(sourcebar, ordinal)),
   )
 }
 
@@ -429,19 +436,37 @@ pub fn indicator(
   |> calc_kdj(settings)
 }
 
-/// The Bollinger step: five thin reads from the timeframe, then the pure
-/// bollinger functions (centre via sma.sma_of, σ, band), write-back here.
+/// The Bollinger step: the centre is the moving average the CONFIG selects,
+/// read straight off the bar in hand, and σ uses that same line's window.
+///
+/// Owner 2026-12-12 (verbatim): *"其实不就是 config里面用enum设置了bbm用什么吗？
+/// 这种复杂不是说你的代码多高深，是说多么冗余… 需要那么横跨多个module各种imports
+/// 然后得到一个就在鼻子底下的数值？"* and *"因为你计算布林线的过程就是用的
+/// working_databar.sma_xxxxxx 结果所以根本不可能那么的啰嗦和隐蔽"*.
+/// ⇒ The translation is spelled out HERE, in the one step that uses it —
+/// no `sma.sma_of` / `sma.size_of` round trip across modules (both are gone;
+/// R99 / R99.1).
 pub fn calc_bb(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) -> {
-      let bb_m = sma.sma_of(working_databar, settings.sma_for_bbm)
+      // The centre: the selected line's value, and that line's window.
+      let #(bb_m, bb_window) = case settings.sma_for_bbm {
+        SmaTiny -> #(working_databar.sma_tiny, settings.sma_tiny_window_size)
+        SmaSmall -> #(working_databar.sma_small, settings.sma_small_window_size)
+        SmaMedium -> #(
+          working_databar.sma_medium,
+          settings.sma_medium_window_size,
+        )
+        SmaLarge -> #(working_databar.sma_large, settings.sma_large_window_size)
+        SmaHuge -> #(working_databar.sma_huge, settings.sma_huge_window_size)
+      }
       let #(sigma, sigma_state) =
         bollinger.sigma_stream(
           working_databar,
           timeframe.archived_databar,
           timeframe.databar_dict,
-          sma.size_of(settings, settings.sma_for_bbm),
+          bb_window,
         )
       let lines = bollinger.band(bb_m, sigma, settings.bb_multiplier)
       Timeframe(
@@ -466,7 +491,6 @@ pub fn calc_kdj(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
         working_databar: Some(kdj.kdj_stream(
           working_databar,
           timeframe.archived_databar,
-          dict.size(timeframe.databar_dict),
           timeframe.databar_dict,
           settings,
         )),
@@ -506,15 +530,18 @@ fn calc_sma(
             Error(_) -> None
           }
       }
-      let settled_count = dict.size(timeframe.databar_dict)
+      // Owner 2026-12-13: the number of settled bars is the working bar's own
+      // ordinal (`working_databar.idx`) — the ordinal is continuous from 0, so
+      // it IS the count. `dict.size` would be O(n) where this is O(1), and it
+      // would make the caller compute a number the module can derive itself.
+      let held = working_databar.idx
       let leaving = case
         dict.get(timeframe.databar_dict, working_databar.idx - window)
       {
         Ok(old) -> Some(old.close)
         Error(_) -> None
       }
-      let value =
-        sma.sma_value(arriving, previous_mean, settled_count, leaving, window)
+      let value = sma.sma_value(arriving, previous_mean, held, leaving, window)
       Timeframe(
         ..timeframe,
         working_databar: Some(write(working_databar, value)),
@@ -610,20 +637,18 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
         Ok(databar) -> Some(databar)
         Error(_) -> None
       }
-      let computed_databar =
-        databar.DataBar(
-          ..working_databar,
-          yin_leaf_cma: leaf.leaf_cma(
-            working_databar,
-            previous_databar_option,
-            growing_yin_leaf,
-          ),
-          yang_leaf_cma: leaf.leaf_cma(
-            working_databar,
-            previous_databar_option,
-            growing_yang_leaf,
-          ),
+      // Owner 2026-12-15 (R101): the leaf module writes the mean ONTO the bar
+      // and hands the bar back — the timeframe no longer takes a number out of
+      // it and puts it into a bar itself. Two steps, each with its own name
+      // (the twins are separate leaves, each writing its OWN field).
+      let with_yin_cma =
+        leaf.leaf_cma(
+          working_databar,
+          previous_databar_option,
+          growing_yin_leaf,
         )
+      let computed_databar =
+        leaf.leaf_cma(with_yin_cma, previous_databar_option, growing_yang_leaf)
       // R68 + owner 2026-12-05: record settled leaves in Dicts keyed by the
       // leaf's OWN start_bar (the whole DataBar, not its idx). Complete dict
       // takes size >= 2 (glib law 4); significant dict also needs the branch's
@@ -875,10 +900,6 @@ pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
         // It is a reference, not a second carrier: `databar_dict` below still
         // holds every settled bar (R93 §1).
         archived_databar: Some(working_databar),
-        // Owner 2026-12-05: the ONLY writer of next_idx. Derived from the bar
-          // just archived (idx + 1), NOT an independently incremented counter;
-          // a rejected bar never reaches here so idx does not advance.
-          next_idx: working_databar.idx + 1,
         databar_dict: dict.insert(
           timeframe.databar_dict,
           working_databar.idx,

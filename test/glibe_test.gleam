@@ -809,19 +809,6 @@ pub fn leaf_size_idx_arithmetic_test() {
   Nil
 }
 
-/// R3 2026-11-17; owner 2026-12-09 (R93 §3.3): the forward step is the PURE
-/// `cma_value` — it takes the previous mean as a VALUE (the caller prepares
-/// it) and knows nothing about the dict. `(previous*N + raw)/(N+1)` with
-/// `N = idx - start_idx`. A leaf born this bar (N=0) returns its own raw
-/// value, never a zero sentinel.
-pub fn leaf_cma_recurrence_test() {
-  // born this bar: N = 0 -> raw, there is no previous bar
-  assert leaf.cma_value(20.0, option.None, 0) == 20.0
-  // second bar: N = 1, previous mean 10.0, raw = 20.0 -> (10*1+20)/2 = 15
-  assert leaf.cma_value(20.0, option.Some(10.0), 1) == 15.0
-  Nil
-}
-
 /// R3 (owner verbatim): `leaf_depth` is a share of the SELECTED MA, read off
 /// start_bar and corner_bar — a yin leaf's top is its start (the corner is the
 /// low), a yang leaf's top is its corner. pin the share and the polarity, and
@@ -946,10 +933,10 @@ pub fn timeframe_sourcebar_gate_test() {
   Nil
 }
 
-/// Owner 2026-12-11 (R95): the handover step — `sourcebar_to_databar` takes
+/// Owner 2026-12-13 (R100.1): the handover step — `sourcebar_to_databar` takes
 /// the Timeframe as subject and the qualified bar as an argument, stamps it
-/// with `next_idx` (initial 0; a 41 here proves it reads that field, no
-/// dict.size / with_idx), and writes it into `working_databar`.
+/// with the ARCHIVED bar's ordinal plus one (0 when nothing is archived yet),
+/// and writes it into `working_databar`.
 pub fn sourcebar_to_databar_test() {
   let t = timestamp.from_unix_seconds(1_499_040_000)
   let qualified =
@@ -964,13 +951,16 @@ pub fn sourcebar_to_databar_test() {
     )
   let born = timeframe.sourcebar_to_databar(empty_timeframe(), qualified)
   let assert Some(bar) = born.working_databar
-  assert bar.idx == 0 as "initial next_idx is 0"
+  assert bar.idx == 0 as "nothing archived yet, so the ordinal is 0"
   assert bar.close == 11.0 as "born from the qualified bar"
-  // a 41 written by the previous archive step is carried into the new bar
-  let advanced = Timeframe(..empty_timeframe(), next_idx: 41)
+  // The bar archived last is ordinal 40 -> the new one is 41. This proves the
+  // ordinal comes from the ARCHIVED bar, not from a separate counter.
+  let archived_bar = listed_databar(40)
+  let advanced =
+    Timeframe(..empty_timeframe(), archived_databar: Some(archived_bar))
   let born41 = timeframe.sourcebar_to_databar(advanced, qualified)
   let assert Some(bar41) = born41.working_databar
-  assert bar41.idx == 41 as "idx comes from Timeframe.next_idx"
+  assert bar41.idx == 41 as "idx comes from the archived bar's idx plus one"
   Nil
 }
 

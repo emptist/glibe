@@ -100,13 +100,13 @@ pub fn empty_timeframe_has_no_archived_databar_test() {
 pub fn archiving_holds_the_archived_bar_test() {
   let bar = databar_at(0, 10.0, 12.0, 9.0, 10.0)
   let timeframe = with_working(bar, [])
-  let archived = timeframe.working_databar_archived(timeframe)
+  let after_archiving = timeframe.working_databar_archived(timeframe)
 
-  let assert Some(held) = archived.archived_databar
-  assert held.idx == 0
-  assert held.close == 10.0
-  assert held.high == 12.0
-  assert held.low == 9.0
+  let assert Some(archived_bar) = after_archiving.archived_databar
+  assert archived_bar.idx == 0
+  assert archived_bar.close == 10.0
+  assert archived_bar.high == 12.0
+  assert archived_bar.low == 9.0
 }
 
 /// Promise (b): when the NEXT bar arrives, `archived_databar` IS the previous
@@ -118,18 +118,18 @@ pub fn previous_bar_is_directly_available_test() {
   let first = databar_at(0, 10.0, 12.0, 9.0, 10.0)
   let second = databar_at(1, 11.0, 13.0, 10.5, 10.5)
   let timeframe = with_working(second, [first])
-  let archived = timeframe.working_databar_archived(timeframe)
+  let after_archiving = timeframe.working_databar_archived(timeframe)
 
   // The previous bar, read from the field — no dict lookup in this test.
-  let assert Some(previous) = archived.archived_databar
-  assert previous.idx == 1
-  assert previous.close == 11.0
+  let assert Some(previous_bar) = after_archiving.archived_databar
+  assert previous_bar.idx == 1
+  assert previous_bar.close == 11.0
 
   // It is the SAME bar the dict holds: the field is a convenience reference,
   // `databar_dict` stays the one carrier of history (R93 §3).
-  let assert Ok(in_dict) = dict.get(archived.databar_dict, 1)
-  assert in_dict.close == previous.close
-  assert in_dict.sma_tiny == previous.sma_tiny
+  let assert Ok(in_dict) = dict.get(after_archiving.databar_dict, 1)
+  assert in_dict.close == previous_bar.close
+  assert in_dict.sma_tiny == previous_bar.sma_tiny
 }
 
 /// Boundary: archiving twice leaves the LAST archived bar, not an accumulation.
@@ -137,11 +137,12 @@ pub fn archiving_twice_keeps_the_last_bar_test() {
   let first = databar_at(0, 10.0, 12.0, 9.0, 10.0)
   let second = databar_at(1, 11.0, 13.0, 10.5, 10.5)
 
-  let _after_first = timeframe.working_databar_archived(with_working(first, []))
-  let after_second =
+  let _after_archiving_first_bar =
+    timeframe.working_databar_archived(with_working(first, []))
+  let after_archiving_second_bar =
     timeframe.working_databar_archived(with_working(second, [first]))
 
-  let assert Some(held) = after_second.archived_databar
-  assert held.idx == 1
-  assert held.close == 11.0
+  let assert Some(archived_bar) = after_archiving_second_bar.archived_databar
+  assert archived_bar.idx == 1
+  assert archived_bar.close == 11.0
 }

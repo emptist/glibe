@@ -106,7 +106,6 @@ pub fn timeframe_at(instrument: Instrument, interval: Interval) -> Timeframe {
         growing_target_sourcebar: None,
         // Phase 10 S2: the qualified-bar record starts empty (gate conses).
         sourcebar_list: [],
-        next_idx: 0,
         working_databar: None,
         // R93 §3: nothing archived yet, so no bar is held.
         archived_databar: None,

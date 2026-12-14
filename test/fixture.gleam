@@ -59,7 +59,6 @@ pub fn timeframe_with(
   timeframe.Timeframe(
     growing_target_sourcebar: None,
     sourcebar_list: [],
-    next_idx: 0,
     working_databar: working_databar,
     // R93 §3: the last archived bar. This fixture builds a timeframe with a
     // given working bar and a given history; the archive step is what holds

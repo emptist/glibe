@@ -53,14 +53,12 @@ import glibe/sma
 pub fn kdj_stream(
   working_databar: DataBar,
   previous_databar: Option(DataBar),
-  settled_count: Int,
   databar_dict: Dict(Int, DataBar),
   settings: IndicatorNumbers,
 ) -> DataBar {
   kdj_stream_with(
     working_databar,
     previous_databar,
-    settled_count,
     databar_dict,
     settings,
     previous_kdj(previous_databar),
@@ -84,7 +82,6 @@ fn previous_kdj(
 pub fn kdj_stream_with(
   working_databar: DataBar,
   previous_databar: Option(DataBar),
-  settled_count: Int,
   databar_dict: Dict(Int, DataBar),
   settings: IndicatorNumbers,
   previous: #(Option(Float), Option(Float)),
@@ -127,7 +124,7 @@ pub fn kdj_stream_with(
         Some(previous) -> Some(previous.m)
         None -> None
       },
-      settled_count,
+      working_databar.idx,
       leaving_k,
       settings.kdj_m_period,
     )

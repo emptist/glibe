@@ -120,8 +120,8 @@ fn computed_with(
 /// Warm-up SMA (fewer settled bars than the window): mean of the held bars.
 /// size=2, settled=[previous_databar(sma=20)], working_databar close=30 → (1·20 + 30)/2 = 25.
 pub fn indicator_sma_warmup_test() {
-  let previous_databar = databar_at(1, 20.0, 21.0, 19.0, 20.0)
-  let working_databar = databar_at(2, 30.0, 35.0, 25.0, 0.0)
+  let previous_databar = databar_at(0, 20.0, 21.0, 19.0, 20.0)
+  let working_databar = databar_at(1, 30.0, 35.0, 25.0, 0.0)
   let result = computed(with_working(working_databar, [previous_databar]))
   assert result.sma_medium == 25.0
   assert result.sma_tiny == 25.0
@@ -129,13 +129,14 @@ pub fn indicator_sma_warmup_test() {
 }
 
 /// Full-window SMA: add the arriving close, subtract the one that left.
-/// size=2, settled=[previous_databar(sma=20), old(close=10)], working_databar close=30 →
+/// size=2, settled=[previous_databar(sma=20), leaving_databar(close=10)], working_databar close=30 →
 /// (2·20 + 30 − 10)/2 = 30. NO full-window fold.
 pub fn indicator_sma_subtract_leaving_test() {
-  let previous_databar = databar_at(2, 20.0, 21.0, 19.0, 20.0)
-  let old = databar_at(1, 10.0, 11.0, 9.0, 10.0)
-  let working_databar = databar_at(3, 30.0, 35.0, 25.0, 0.0)
-  let result = computed(with_working(working_databar, [previous_databar, old]))
+  let previous_databar = databar_at(1, 20.0, 21.0, 19.0, 20.0)
+  let leaving_databar = databar_at(0, 10.0, 11.0, 9.0, 10.0)
+  let working_databar = databar_at(2, 30.0, 35.0, 25.0, 0.0)
+  let result =
+    computed(with_working(working_databar, [previous_databar, leaving_databar]))
   assert result.sma_medium == 30.0
   Nil
 }
@@ -172,8 +173,8 @@ pub fn indicator_sigma_and_band_first_bar_test() {
 /// The step changes ONLY the working_databar's computed fields: identity (idx,
 /// timestamp, signal) and the archived `databar_dict` are untouched.
 pub fn indicator_preserves_identity_and_list_test() {
-  let previous_databar = databar_at(1, 20.0, 21.0, 19.0, 20.0)
-  let working_databar = databar_at(2, 30.0, 35.0, 25.0, 0.0)
+  let previous_databar = databar_at(0, 20.0, 21.0, 19.0, 20.0)
+  let working_databar = databar_at(1, 30.0, 35.0, 25.0, 0.0)
   let timeframe = with_working(working_databar, [previous_databar])
   let out = timeframe.indicator(timeframe, settings())
   assert dict.get(out.databar_dict, previous_databar.idx)
@@ -197,8 +198,8 @@ pub fn leaf_cma_reads_twin_and_selected_ma_test() {
   let yin = leaf.YinLeaf(start, option.None, start)
   let yang = leaf.YangLeaf(start, option.None, start)
   // born this bar: N=0 -> the bar's own sma_tiny; there is no previous bar
-  assert leaf.leaf_cma(start, option.None, yin) == 100.0
-  assert leaf.leaf_cma(start, option.None, yang) == 100.0
+  assert leaf.leaf_cma(start, option.None, yin).yin_leaf_cma == 100.0
+  assert leaf.leaf_cma(start, option.None, yang).yang_leaf_cma == 100.0
   // second bar: N=1, previous CMA 100, this bar's sma_tiny 80 -> 90
   let previous_databar =
     databar.DataBar(
@@ -206,10 +207,12 @@ pub fn leaf_cma_reads_twin_and_selected_ma_test() {
       yin_leaf_cma: 100.0,
       yang_leaf_cma: 60.0,
     )
-  let cur = databar_at(11, 80.0, 81.0, 79.0, 80.0)
-  assert leaf.leaf_cma(cur, option.Some(previous_databar), yin) == 90.0
+  let current_databar = databar_at(11, 80.0, 81.0, 79.0, 80.0)
+  assert leaf.leaf_cma(current_databar, option.Some(previous_databar), yin).yin_leaf_cma
+    == 90.0
   // yang uses ITS twin: previous yang_leaf_cma 60, raw 80 -> 70
-  assert leaf.leaf_cma(cur, option.Some(previous_databar), yang) == 70.0
+  assert leaf.leaf_cma(current_databar, option.Some(previous_databar), yang).yang_leaf_cma
+    == 70.0
   Nil
 }
 
@@ -220,14 +223,14 @@ pub fn leaf_cma_reads_twin_and_selected_ma_test() {
 pub fn indicator_computes_all_five_sma_test() {
   let previous_databar =
     databar.DataBar(
-      ..databar_at(1, 20.0, 21.0, 19.0, 0.0),
+      ..databar_at(0, 20.0, 21.0, 19.0, 0.0),
       sma_tiny: 10.0,
       sma_small: 20.0,
       sma_medium: 30.0,
       sma_large: 40.0,
       sma_huge: 50.0,
     )
-  let working_databar = databar_at(2, 30.0, 35.0, 25.0, 0.0)
+  let working_databar = databar_at(1, 30.0, 35.0, 25.0, 0.0)
   let result = computed(with_working(working_databar, [previous_databar]))
   assert result.sma_tiny == 20.0
   assert result.sma_small == 25.0
@@ -241,16 +244,22 @@ pub fn indicator_computes_all_five_sma_test() {
 /// never a hard-coded `sma_medium`. With the five series seeded 10/20/30/40/50
 /// and close 30, selecting small gives bb_m=25; selecting large gives bb_m=35.
 pub fn indicator_bb_m_uses_selected_sma_series_test() {
+  // Owner 2026-12-13: the ordinals are CONTINUOUS — the previous bar is idx 0
+  // and the one in hand is idx 1, so the bar's own ordinal IS the number of
+  // settled bars (that is what `held` is). The earlier data had a HOLE in the
+  // ordinals (previous at idx 1, working at idx 2, only one bar settled), a
+  // state production never produces — every bar is archived, so the ordinals
+  // run 0,1,2,… and the count equals the ordinal.
   let previous_databar =
     databar.DataBar(
-      ..databar_at(1, 20.0, 21.0, 19.0, 0.0),
+      ..databar_at(0, 20.0, 21.0, 19.0, 0.0),
       sma_tiny: 10.0,
       sma_small: 20.0,
       sma_medium: 30.0,
       sma_large: 40.0,
       sma_huge: 50.0,
     )
-  let working_databar = databar_at(2, 30.0, 35.0, 25.0, 0.0)
+  let working_databar = databar_at(1, 30.0, 35.0, 25.0, 0.0)
   // First bar: settled has no σ state carried by `previous_databar` (σ=0), so all seven
   // lines collapse onto bb_m — bb_m itself is the assertion.
   let small =
@@ -302,13 +311,13 @@ pub fn indicator_computes_kdj_m_test() {
 pub fn indicator_floors_negative_lower_band_test() {
   let previous_databar =
     databar.DataBar(
-      ..databar_at(1, 100.0, 101.0, 99.0, 0.0),
+      ..databar_at(0, 100.0, 101.0, 99.0, 0.0),
       sma_medium: 50.0,
       sigma_n: 2,
       sigma_mean: 100.0,
       sigma_m2: 10_000.0,
     )
-  let working_databar = databar_at(2, 1.0, 2.0, 0.5, 0.0)
+  let working_databar = databar_at(1, 1.0, 2.0, 0.5, 0.0)
   let result = computed(with_working(working_databar, [previous_databar]))
   assert result.bb_l3 >. 0.0
   assert result.bb_l3 <=. result.bb_m

@@ -200,20 +200,20 @@ fn per_interval(interval: Interval) -> #(SmaSeries, Int) {
 /// Total by construction, so the line never needs a `Result` or an invented
 /// default (owner 2026-12-07, 17-01).
 pub fn settings_for(interval: Interval) -> IntervalSettings {
-  let base = default_settings().indicators
+  let default_indicators = default_settings().indicators
   let #(series, size) = per_interval(interval)
   IntervalSettings(
     indicators: IndicatorNumbers(
-      sma_tiny_window_size: base.sma_tiny_window_size,
-      sma_small_window_size: base.sma_small_window_size,
-      sma_medium_window_size: base.sma_medium_window_size,
-      sma_large_window_size: base.sma_large_window_size,
-      sma_huge_window_size: base.sma_huge_window_size,
-      kdj_window_size: base.kdj_window_size,
-      kdj_k_period: base.kdj_k_period,
-      kdj_d_period: base.kdj_d_period,
-      kdj_m_period: base.kdj_m_period,
-      bb_multiplier: base.bb_multiplier,
+      sma_tiny_window_size: default_indicators.sma_tiny_window_size,
+      sma_small_window_size: default_indicators.sma_small_window_size,
+      sma_medium_window_size: default_indicators.sma_medium_window_size,
+      sma_large_window_size: default_indicators.sma_large_window_size,
+      sma_huge_window_size: default_indicators.sma_huge_window_size,
+      kdj_window_size: default_indicators.kdj_window_size,
+      kdj_k_period: default_indicators.kdj_k_period,
+      kdj_d_period: default_indicators.kdj_d_period,
+      kdj_m_period: default_indicators.kdj_m_period,
+      bb_multiplier: default_indicators.bb_multiplier,
       sma_for_bbm: series,
     ),
     branch_exit_leaf_size: size,
@@ -240,19 +240,19 @@ pub fn for_interval(
     interval,
     "structures.branch_exit_leaf_size",
   ))
-  let base = settings.indicators
+  let settings_indicators = settings.indicators
   Ok(IntervalSettings(
     indicators: IndicatorNumbers(
-      sma_tiny_window_size: base.sma_tiny_window_size,
-      sma_small_window_size: base.sma_small_window_size,
-      sma_medium_window_size: base.sma_medium_window_size,
-      sma_large_window_size: base.sma_large_window_size,
-      sma_huge_window_size: base.sma_huge_window_size,
-      kdj_window_size: base.kdj_window_size,
-      kdj_k_period: base.kdj_k_period,
-      kdj_d_period: base.kdj_d_period,
-      kdj_m_period: base.kdj_m_period,
-      bb_multiplier: base.bb_multiplier,
+      sma_tiny_window_size: settings_indicators.sma_tiny_window_size,
+      sma_small_window_size: settings_indicators.sma_small_window_size,
+      sma_medium_window_size: settings_indicators.sma_medium_window_size,
+      sma_large_window_size: settings_indicators.sma_large_window_size,
+      sma_huge_window_size: settings_indicators.sma_huge_window_size,
+      kdj_window_size: settings_indicators.kdj_window_size,
+      kdj_k_period: settings_indicators.kdj_k_period,
+      kdj_d_period: settings_indicators.kdj_d_period,
+      kdj_m_period: settings_indicators.kdj_m_period,
+      bb_multiplier: settings_indicators.bb_multiplier,
       sma_for_bbm: sma_for_bbm,
     ),
     branch_exit_leaf_size: branch_exit_leaf_size,

@@ -24,7 +24,6 @@ import glibe/bollinger
 import glibe/config
 import glibe/databar.{type DataBar, DataBar}
 import glibe/kdj
-import glibe/leaf
 import glibe/sma
 import glibe/trading/signal
 
@@ -105,13 +104,6 @@ pub fn sigma_takes_values_not_a_dict_test() {
 pub fn kdj_takes_values_not_a_dict_test() {
   let _kdj: fn(Float, Float, Float, Option(Float), Option(Float), Float) ->
     #(Float, Float, Float, Float) = kdj.kdj_value
-  Nil
-}
-
-/// Promise 1d (SHAPE): the leaf's CMA step takes the previous bar's mean as a
-/// value — no `Dict`.
-pub fn leaf_cma_takes_values_not_a_dict_test() {
-  let _cma: fn(Float, Option(Float), Int) -> Float = leaf.cma_value
   Nil
 }
 
@@ -244,7 +236,6 @@ pub fn kdj_takes_the_previous_bar_test() {
   let _kdj: fn(
     databar.DataBar,
     Option(databar.DataBar),
-    Int,
     Dict(Int, databar.DataBar),
     config.IndicatorNumbers,
   ) -> databar.DataBar = kdj.kdj_stream

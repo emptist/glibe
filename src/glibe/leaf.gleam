@@ -134,21 +134,6 @@ pub fn leaf_depth(leaf: DataLeaf) -> Float {
 ///
 /// A leaf born on this bar returns that bar's own raw value, never a zero
 /// sentinel (R3).
-pub fn cma_value(raw: Float, previous_mean: Option(Float), held: Int) -> Float {
-  case held {
-    0 -> raw
-    _ ->
-      case previous_mean {
-        None -> raw
-        Some(previous) -> {
-          let numerator = previous *. int.to_float(held) +. raw
-          let denominator = int.to_float(held + 1)
-          numerator /. denominator
-        }
-      }
-  }
-}
-
 /// The leaf's running mean on this bar, of the selected moving average and
 /// NOT of the price (R3, owner, verbatim: *"CMA 当然同样是选定均线的均值
 /// 呀"*). `timeframe.leaves` calls it for both growing twins and writes
@@ -159,22 +144,44 @@ pub fn cma_value(raw: Float, previous_mean: Option(Float), held: Int) -> Float {
 /// the one in hand (`None` when there is none).
 pub fn leaf_cma(
   databar: DataBar,
-  previous_databar: Option(DataBar),
+  archived_databar: Option(DataBar),
   leaf: DataLeaf,
-) -> Float {
+) -> DataBar {
   // R3: the twin of the SAME polarity carries the previous mean; the raw
   // value averaged is the selected MA (sma_tiny), never the price. Ported from
   // the frozen glib leaf.gleam:147-159. A leaf born this bar returns its own MA.
+  //
+  // Owner 2026-12-15 (R101): this function now hands back the FINISHED BAR.
+  // It used to hand back a `Float` and let `timeframe` put that number into a
+  // `DataBar` — the bar went in, a number came out, the number went back into
+  // a bar. This module OWNS `yin_leaf_cma` / `yang_leaf_cma`, so it writes them
+  // itself (R50).
   let cma_of_previous_bar: fn(DataBar) -> Float = case leaf {
     YinLeaf(_, _, _) -> fn(databar: DataBar) { databar.yin_leaf_cma }
     YangLeaf(_, _, _) -> fn(databar: DataBar) { databar.yang_leaf_cma }
   }
-  let previous_mean = case previous_databar {
-    Some(previous) -> Some(cma_of_previous_bar(previous))
+  let previous_mean = case archived_databar {
+    Some(archived_bar) -> Some(cma_of_previous_bar(archived_bar))
     None -> None
   }
   let DataBar(idx: idx, ..) = databar
-  cma_value(databar.sma_tiny, previous_mean, idx - leaf.start_bar.idx)
+  let held = idx - leaf.start_bar.idx
+  let mean = case held {
+    0 -> databar.sma_tiny
+    _ ->
+      case previous_mean {
+        None -> databar.sma_tiny
+        Some(previous) -> {
+          let numerator = previous *. int.to_float(held) +. databar.sma_tiny
+          let denominator = int.to_float(held + 1)
+          numerator /. denominator
+        }
+      }
+  }
+  case leaf {
+    YinLeaf(_, _, _) -> DataBar(..databar, yin_leaf_cma: mean)
+    YangLeaf(_, _, _) -> DataBar(..databar, yang_leaf_cma: mean)
+  }
 }
 
 /// One bar of a yin leaf's life. `timeframe.leaves` reads
