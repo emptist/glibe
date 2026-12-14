@@ -111,3 +111,17 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   平均线」⇒ 我的方案 B 出局**，枚举保留、五个构造子全留、"任意选一条"必须保住
   ⇒ `SmaLarge/Huge` 生产零读者**更不是删的理由**。**决策 E 收敛为 E1 命名 / E2 归属**。
   **教训：提议简化前先问"这一层在保护什么能力"**（owner 11-23：任意选一条均线）。
+- **2026-12-15（R101）**：owner 要求**系统复查**我那个"参数不得传 bar/dict"认知造成的绕：
+  *"本来极其简单的计算，弄得非常绕，弄了n个helper function还没计算出来"*。
+  **glib timeframe 的四条依据**（读出来的）：`databar_processing` **不含算术** ·
+  timeframe = 记录+转移 · **写字段的步骤留在 timeframe**、域规则在拥有域的模块 ·
+  `glib/src/glib/timeframe.gleam:536-541` = `leaf_cma` **返回数值**、timeframe 组装 bar、
+  **不嵌套**。=> **管道层直接更新字段交给下一步；指标层参数用 custom type；glib->glibe
+  只换载体**（list->dict+`archived_databar`）。**我做错三处**：①**数字游戏**
+  （`sma_value` 5 个 / `kdj_value` 6 个 / `sigma_value` 6 个裸数字）②**`sma.gleam` 失去
+  归属**（病根=12-11 退役 `sma_stream` 时把 owner 要的那层一起退役）③**自己发明形态**
+  （`leaf_cma` 返回 DataBar => 被迫嵌套，**已回退**）。**Issue 报告**：
+  `docs/ISSUE-2026-12-15-metric-layer-detour.md`；**batch 1 Leaf DONE**；
+  待做 batch 2 KDJ（8 层->2）· 3 Bollinger · 4 SMA · 5 命名收尾。
+  **方法论（第三次被点名）**：先检查 -> issue -> 计划 -> GDLTDD；**形态以 glib 为准，
+  不自己发明**；不要"扑上去就瞎改"。

@@ -8482,7 +8482,7 @@ owner 逐字：*"glib六态源自ibOptions目前不再需要那样划分策略�
 ### 过程中抓到的真 bug（值得记）
 
 新写的测试 helper 取"上一根"用了 `list.first(settled)` —— **那个列表是 idx 升序的，
-头部是最老的一根**，不是上一根。必须按 idx 取（`working.idx - 1`）。
+头部是最老的一根**，不是上一根。必须按 idx 取（`working_databar.idx - 1`）。
 被分层 vs 旧路径的对拍抓住（25.0 vs 20.0）。
 **教训**：`list.first` 只能用于 **newest-first** 的列表（owner 的约定）；
 **本项目的测试数据里两种都有**，取"上一根"一律按 idx。
@@ -8632,7 +8632,7 @@ sma_tiny"* —— 任何地方都必须能读任意一条 series。**R88 的解�
 - **测试里频繁用 list 干什么**：
   | 用途 | 是不是问题 |
   |---|---|
-  | `fixture.timeframe_with(working, settled: List(DataBar))` —— **fixture 的接口是 list**，内部 `dict.from_list(list.map(...))` 转成生产用的 dict | ⚠️ **是问题**（见下） |
+  | `fixture.timeframe_with(working_databar, settled_databars: List(DataBar))` —— **fixture 的接口是 list**，内部 `dict.from_list(list.map(...))` 转成生产用的 dict | ⚠️ **是问题**（见下） |
   | `test/glibe/sma_step_test.gleam` 的 `settled: List(DataBar)` | 同上 |
   | `sma_test.gleam` 的 `write_each(databar, series: List(SmaSeries), values: List(Float))` | ✅ 无妨 —— 那是"逐个处理一组"，与 dict 无关 |
   | `sourcebar_list`（`List(SourceBar)`） | ✅ 无妨 —— **生产里它本来就是 list**（R45/R83：与六个 dict 表不同，它从不按 idx 寻址） |
@@ -8793,3 +8793,231 @@ owner 逐字：*"你不要试图减少移动平均线。"*
   `bollinger.gleam`，`sma.gleam` 只留纯递推 `sma_value`（顺带删掉生产零调用的
   `set_sma_of`，写回已是五处具名字段直写，符合 R88）。
   **E2 不减少任何均线** —— 只是把"BB 中轨读哪条线"这件事放回 BB 自己的模块。
+
+---
+
+## R100 — owner 2026-12-13 的三处纠正：`dict.size` 不需要 / 就地展开 / **不许缩略名**
+
+### 1. **`dict.size` 完全不需要**（owner 逐字）
+
+owner 逐字：*"我说的dict.size完全不需要，不是说databar_dict完全不需要，这不是很清楚吗？
+为什么需要dict.size? working_databar.idx, archived_databar.idx 还不够，要什么dict.size?"*
+
+⇒ **我 2026-12-09 把这句读反了**：owner 12-09 的原话是 *"模块**之外**也不应该需要
+dict.size之类的东西"* —— 我理解成"把它从模块里搬出去、做成参数传进去"，
+**实际是"根本不需要它"**。
+⇒ **我加的 `settled_count: Int` 参数整个是多余的**（2026-12-11 落地的那一步）。
+**已结算根数 = `working_databar.idx`**（序号从 0 连续），
+**上一根的序号 = `archived_databar.idx`**。
+**而且 `dict.size` 是 O(n) 遍历，idx 是 O(1)** —— 用 idx 更快也更简单。
+⇒ 全仓 `dict.size` 现在**一处不剩**（`grep` 只剩两条注释里提到它为什么被弃用）。
+
+### 2. **"参数传递应该传递他们而不是数值"**（owner 逐字）
+
+owner 逐字：*"所有的 databar_process 不都是在用 working_databar, archived_databar,
+databar_dict 吗？参数传递应该传递他们而不是数值，如果你要先抽象出取数值的函数，
+那不是没事找事吗？"*
+
+⇒ **入口收数据，模块内自己取派生值**：
+- `kdj_stream` / `kdj_stream_with` 的 `settled_count` 参数**删**（模块内用
+  `working_databar.idx`）；
+- `sma_value` 的 `held` 保留 —— **它是模块内部的纯算术步骤**，收数值是对的
+  （区分：**入口收数据，模块内的纯函数收数值**）；
+- **`sma.sma_of` / `sma.set_sma_of` / `sma.size_of` 全删**（owner 12-12：
+  *"需要那么横跨多个module各种imports然后得到一个就在鼻子底下的数值？"*）。
+
+### 3. **BB 中轨：就地展开（owner 12-12 / 12-13）**
+
+owner 逐字：*"因为你计算布林线的过程就是用的working_databar.sma_xxxxxx 结果所以根本
+不可能那么的啰嗦和隐蔽"* ⇒ **`timeframe.calc_bb` 里就地一个 `case`**：
+
+```
+case settings.sma_for_bbm {
+  SmaTiny -> #(working_databar.sma_tiny, settings.sma_tiny_window_size)
+  ...
+}
+```
+
+⇒ `sma.gleam` 现在**只有一个纯函数 `sma_value`**，**只 import `gleam/int` 与
+`gleam/option`**（零业务依赖）—— 而且它**不再 import `glibe/databar`**，
+**物理上写不出** `sma_of(databar, name)` 这种跨模块包装器了
+（**冗余的机制性 prevention**，不只是"这次没写"）。
+
+### 4. **测试数据里的"序号空洞"—— 一个真实的缺陷，被这次改动暴露**
+
+**改动前** `held = dict.size(databar_dict)`，**改动后** `held = working_databar.idx`。
+两者在生产里相等（每根都归档 ⇒ 序号连续 ⇒ 条数 == 序号），
+**但测试数据里有空洞**（previous 在 idx 1、working 在 idx 2，而 dict 里只有一条）：
+⇒ 数值变了（25.0 → 23.33），**测试失败暴露了测试自己的问题**。
+**修的是测试数据，不是迁就代码**：把序号改成连续（previous 0 / working 1），
+**断言值一个没动**（25.0 / 35.0 / 20.0 … 全部原样）。
+**这正是 owner 12-12 问的"测试里的 list 用来做什么、是否合理"的答案**：
+fixture 用 `List(DataBar)` 造历史，**序号与位置脱节** ⇒ 能造出生产不存在的状态。
+
+### 5. **owner 的第三次批评：*"再次出现罪恶的行为：没有计划，没有gdltdd，
+使用恶劣的缩略名 working.idx shit!"*
+
+**我这次的三条违规（自陈）**：
+1. **缩略名**：`working.idx` / `archived.idx` / `working.close` / `let old` /
+   `let cur` / `let held` —— 出现在**我自己今天写的** `sourcebar_handover_test.gleam`
+   与几个旧测试里。**已全部改成完整名**（`working_databar.idx` /
+   `archived_databar.idx` / `leaving_databar` / `current_databar` /
+   `archived_bar` / `previous_bar` / `archived_timeframe`）。
+   ⇒ **规则补进流程**：**变量名不用缩略**（`working_databar` 不是 `working`）。
+2. **又是先改代码**：这次的"特征测试"（`bollinger_step_test.gleam`）**立刻就绿**
+   —— 它不是 RED，只是**回归保护**（`calc_bb` 此前**零覆盖**，这本身是个缺口）。
+   然后我直接改实现。**正确顺序仍然是：先 RED → 删旧测试 → 实现 → 绿**；
+   这次因为行为本来就对，只能是特征测试先行。
+3. **用 awk 批量改测试数据**（四处），只看了 grep 结果**没有逐个核实语义** ——
+   有一处（多行 `..databar_at(1, …)`）根本没被匹配到，**靠测试失败才发现**。
+   ⇒ **批量改完必须逐个复核**，尤其当被改的是**测试数据**时（它承载语义）。
+
+**写在这里，是因为这是第三次同一形状的错误**（12-11、12-12、12-13）。
+**根因**：我总在"让编译器/测试变绿"的目标下前进，**跳过了"这个改动该不该做、
+它的前提是什么"这一步**。owner 12-12 已经把它写成了方法论：
+*"先写 RED（钉住要什么，不是现在是什么）→ 确认红 → 删掉被取代的旧测试 →
+写实现 → 绿了再提交"* —— **这次我又是从第二步开始的**。
+
+### R100.1 — `archived_databar.idx` 与 `working_databar.idx`：**各场景该用哪个，要不要 +1**（owner 2026-12-13 追问）
+
+owner 逐字：*"archived_databar.idx working_databar.idx, when to use which, and do you
+need + 1, you have never analysed before your change code"*
+
+**owner 是对的：我改了 `held` 却没先分析这两个字段的关系** —— 而且**还有一处该改的
+我没改**（给新 bar 编号，仍在用 `next_idx`）。
+
+#### 两个字段是什么
+
+| 字段 | 是什么 | 什么时候有值 |
+|---|---|---|
+| `archived_databar` | **上一根**（刚被归档的那根） | 归档步之后有；第一根之前是 `None` |
+| `working_databar` | **当前正在处理的这根** | 管道的第一步建好，之后一直是它 |
+
+**序号的连续性**（这是全部推论的基础）：`working_databar_archived` 写
+`next_idx: working_databar.idx + 1`（`timeframe.gleam:903`），而下一根的编号就取
+`next_idx` ⇒ **序号从 0 连续，每根归档后 +1；被 gate 拒绝的 bar 永远到不了归档步
+⇒ 不推进** ⇒ **序号连续，且序号 == 已归档根数**。
+
+#### 逐场景（**要 +1 的只有一处**）
+
+| 场景 | 用哪个 | +1？ | 为什么 |
+|---|---|---|---|
+| **给新 bar 编号**（`sourcebar_to_databar` 造 `working_databar` 时） | `archived_databar.idx + 1`（`None` → 0） | **要 +1** | 此刻 `working_databar` **还没建**（正要建），手上只有 `archived_databar`；上一根的序号 +1 就是这根的序号 |
+| **held（已结算根数）**，管道中处理这根时 | `working_databar.idx` | **不要 +1** | 这根的序号 = 前面已结算的根数（序号连续）。第一根 idx 0 ⇒ held 0 ✅ |
+| 查**上一根**（dict 键） | `working_databar.idx - 1` | 要 **-1** | 上一根的序号 |
+| 查**离场根**（窗口另一端） | `working_databar.idx - window` | 要 **-window** | 窗口定义 |
+| 归档后**读回那根**（`desk_ingest`） | `archived_databar.idx` | **不要 +1** | 要的就是那根自己，不是下一根 |
+| `next_idx`（当前写法） | `working_databar.idx + 1` | 要 +1 | **与"给新 bar 编号"同义** ⇒ 冗余 |
+
+#### 两个 `held` 写法等价，但**只能选一个**
+
+`working_databar.idx` **==** `archived_databar.idx + 1`（序号连续）⇒ 两种写法数值相同。
+**选 `working_databar.idx` 的理由**：
+1. **直接在手** —— 这根就在手里，不用多走一步；
+2. **少一个特判** —— `archived_databar` 在第一根之前是 `None`，用它要写 `None → 0`
+   的分支；`working_databar.idx` 没有这个问题；
+3. **它在管道里恒有意义** —— `archived_databar` 在"上一根还没归档"的时刻是上一根的，
+   语义会漂。
+
+⇒ **我 2026-12-13 改成 `let held = working_databar.idx` 是对的，且不需要 +1。**
+**`kdj_stream` 里同一处（`kdj.gleam:127`）同理。**
+
+#### 我**还没改**的那一处（owner 12-12 已经指出）
+
+`sourcebar_to_databar` 给新 bar 编号时仍在用 `timeframe.next_idx`
+（`timeframe.gleam:326`）⇒ **应该改成 `archived_databar.idx + 1`（`None` → 0）**，
+**然后 `next_idx` 这个字段就可以删掉**（R97 的结论，实现清单在 ROADMAP 21-05）。
+
+⚠️ **一个前提要说清**：这一切依赖"**序号连续**"。它由
+`working_databar_archived` 的 `next_idx = working_databar.idx + 1` 保证，
+**而那条规则本身依赖 `next_idx` 存在** ⇒ **删 `next_idx` 时必须同时把编号规则
+写成 `archived_databar.idx + 1`**，否则新 bar 的编号会永远停在 0。
+⇒ **这是一个"换实现、不是拆依赖"的改动**：`next_idx` 是 `archived_databar.idx + 1`
+的**第二个载体**，删它 = 让第一个载体直接当权威。
+
+---
+
+## R101 — 系统复查：我那个"参数不得传 bar / dict"的认知，造成的绕（owner 2026-12-15）
+
+owner 逐字：*"你需要系统地复查一下，你之前莫名其妙地认为函数参数不得传递 databar_dict
+and working_databar and archived_databar 造成的混乱，也就是，本来极其简单的计算，
+弄得非常绕，弄了n个helper function还没计算出来。"*
+
+**owner 的诊断成立。下面是逐条可核的证据。**
+
+### 1. 那个错误认知是什么
+
+**2026-12-09 我定的 "20-05 纯函数只收值"**（见 R96 的记述）：
+把指标算术拆成**两层** —— 上层"stream"收 `DataBar`/`Dict`，下层"value"收
+`Float`/`Int` 纯数值。**理由**（当时的推断）："纯函数不碰数据，所以可以单独测"。
+
+**这个理由站不住**：上层把 `DataBar` **拆成数值**传给下层，下层算完，上层**再装回
+`DataBar`** ⇒ **"拆了又装"**，多出来的一层**没有换来任何可测性**（上层本来就测得到）。
+
+### 2. 绕的实际规模（2026-12-15 实测）
+
+| 指标 | 算一个指标要穿过的函数 | 模块行数 |
+|---|---|---|
+| **KDJ** | **8 层**：`kdj_stream` → `kdj_stream_with` → `previous_kdj` / `rsv_extrema` → `kdj_value` / `sma.sma_value` → `batch_window` → `fold_window` → `fold_extrema` | `kdj.gleam` 319 行 |
+| Bollinger | 4 层：`sigma_stream` → `sigma_value` → `sigma_add`/`sigma_remove`；`band` → `write_band` | `bollinger.gleam` 218 行 |
+| Leaf | 2 层：`leaf_cma` → `cma_value` | `leaf.gleam` 231 行 |
+| SMA | 1 层：`sma.sma_value`（**整个模块只剩它一个函数**） | `sma.gleam` 138 行 |
+
+**KDJ 一条链 8 个函数** —— owner 说的"弄了n个helper function还没计算出来"，就是它。
+
+### 3. "拆了又装"的四处实例（逐行可核）
+
+| 位置 | 拆了什么 | 又装回什么 |
+|---|---|---|
+| `kdj.gleam:72` `previous_kdj` | `previous_databar` → `#(Option(Float), Option(Float))`（k, d） | `kdj.gleam:98` 传给 `kdj_value(close, h, l, previous_k, previous_d, alpha)` |
+| `kdj.gleam:165` `kdj_value` | 收 6 个数值 | `kdj.gleam:102-108` 装回 `DataBar(..working_databar, k:, d:, j:, rsv:)` |
+| `bollinger.gleam:92` `sigma_value` | `sigma_stream` 把 `previous_databar` 拆成 `sigma_n`/`sigma_mean`/`sigma_m2` 三个数值传进去 | 算完装回 `#(Float, #(Int, Float, Float))` |
+| `leaf.gleam:137` `cma_value` | `leaf_cma` 把 `databar.sma_tiny` 与 `previous_databar.yin_leaf_cma` 拆出来传进去 | 装回一个 `Float`，**写回还在 `timeframe` 侧** |
+
+### 4. `sma.gleam` 已经**失去归属**（R50 违反）
+
+它现在**只有一个函数 `sma_value`**，**不 import `glibe/databar`**（我 2026-12-13 还
+为此得意："零业务依赖"）⇒ **它不再拥有那五个 SMA 字段**，只提供一段算术。
+**而 owner 12-12 已经说过它该怎么样子**：*"其实不就是 config里面用enum设置了bbm用什么吗？
+… 需要那么横跨多个module各种imports然后得到一个就在鼻子底下的数值？"*
+
+⇒ **真正的病根在我 2026-12-09 的那一步**：我把"SMA 的归属是那五个字段"降级成了
+"提供一段算术"，于是 `sma_of`/`set_sma_of`/`size_of` 这些"名字看不出意图"的包装器
+必然出现（我 12-12 删掉了它们，但 `sma.gleam` 因此更空）。
+**2026-12-11 我退役 `sma_stream` 时，连 owner 要的那个形态一起退役了**
+（"收 bar、写回 bar"的那一层），换成了五个内联闭包 —— **那才是绕的源头**。
+
+### 5. 正确形态（owner 12-12 / 12-13 已经说清）
+
+**一个指标 = 一个函数**：收 `working_databar` + `archived_databar`（上一根）+
+`databar_dict` + 它的 settings，**返回写好的新 `DataBar`**。内部该 case 就 case、
+该查 dict 就查 dict（离场根、KDJ 区间重扫是算法定义本身要的）。
+
+| 现状 | 应为 |
+|---|---|
+| `kdj_stream` → `kdj_stream_with` → `kdj_value` | **一个** `kdj_stream(working_databar, previous_databar, databar_dict, settings) -> DataBar` |
+| `sigma_stream` → `sigma_value` | **一个** `sigma_stream(working_databar, previous_databar, databar_dict, window) -> DataBar`（σ 的状态写回 bar） |
+| `leaf_cma` → `cma_value` | **一个** `leaf_cma(working_databar, previous_databar, leaf) -> DataBar`（CMA 写回 bar） |
+| `sma.sma_value`（整个模块） | **一个** `sma_stream(working_databar, previous_databar, databar_dict, window, series) -> DataBar` |
+
+**保留的算术步骤**（**不是**"拆了又装"，是同一归属内的中间步骤）：
+`sigma_add` / `sigma_remove`（Welford 两步）· `band`（七条线的算术）·
+`batch_window` / `fold_window` / `fold_extrema`（KDJ 的摊销重扫，算法定义）。
+
+### 6. **改名**（R99/R99.1 未决的那一半，现在必须一起定）
+
+owner 12-12：*"sma_of 看来引用才知道他表达的是 sma_for_bbm，为什么用一个完全看不出
+意图的名字"* · *"我不可能说 sma_of, set_sma_of 这种烂名字"*。
+⇒ **新形态的函数名要能说出它做什么**：
+- `sma.gleam`：`sma_write`？`sma_of_window`？还是**按字段命名** —— `sma_tiny_of` /
+  `sma_small_of` / …（五个函数，各写各的字段，名字自明，**没有 name→field 的
+  间接层**）？
+  ⚠️ **后者与 R99.1 的"枚举保留"不冲突**：枚举仍用于**配置选哪条**（`sma_for_bbm`），
+  而**写回**按字段分成五个具名函数 ⇒ **name→field 的 case 只需在"读"的那一处**
+  （`calc_bb` 里 owner 12-13 定的就地 case）。
+- `kdj.gleam`：`kdj_stream`（保留？还是 `kdj_write`？）
+- `leaf.gleam`：`leaf_cma`（已是收 bar 的形态 ⇒ 改签名 + 写回即可）
+- `bollinger.gleam`：`sigma_stream`（已是收 bar 的形态 ⇒ 改返回值为 bar 即可）
+
+**⇒ 这是一个"形态 + 命名"一起动的改动，涉及 4 个模块 + `timeframe` + 大量测试。
+我把它作为 R101 的执行清单，分批做，每批先 RED。**

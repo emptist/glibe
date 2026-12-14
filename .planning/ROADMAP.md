@@ -200,13 +200,29 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   `sma.gleam` 现在 4 个函数，**连 `gleam/dict` 都不 import**。
   **基准改了**：`sma_step_test` 不再对比旧实现，改为钉**手算期望值**（10/15/25）——
   *退役的函数不能只为让测试绿而留着*。170 passed。
-- [ ] 21-05: **删 `Timeframe.next_idx`**（owner 2026-12-11 判断成立，R97 已完成分析，
-  **实施留到下次**）。唯一读点 `sourcebar_to_databar`、唯一写点
-  `working_databar_archived`；`archived_databar.idx + 1`（None→0）**逐拍等价**。
+- [x] 21-05: **删 `Timeframe.next_idx`**（owner 2026-12-11 判断成立，R97/R100.1 完成分析，
+  **DONE 2026-12-13**）：`archived_databar.idx + 1`（None→0）逐拍等价。
   ⚠ 关键时序：`sourcebar_to_databar` 是管道第一步，此刻 `working_databar` 已被归档
   清空 ⇒ **拿不到 `working_databar.idx`，只能用 `archived_databar.idx`**。
   还要改 `databar.gleam:191` 的失真声明（*"idx is `Timeframe.next_idx`"*）。
-- [ ] 21-06: **fixture 的覆盖面**（owner 2026-12-11 追问）：现在 7 个文件 import 它，
+- [ ] 21-06: **指标层的"拆了又装"与"数字游戏"**（owner 2026-12-15，**R101**）。
+  **Issue 报告**：`docs/ISSUE-2026-12-15-metric-layer-detour.md`
+  （含：glib timeframe 的四条权威依据 · 三处我做错的地方 · 混乱全清单 · 命名对照表 ·
+  执行批次表）。
+  - [x] **batch 1 — Leaf**（`babfff5` RED → `17446a2` GREEN）：删 `cma_value`（拆了又装
+    那层，3 个裸数字）；参数改 `archived_databar`；命名整改（`after`/`base`/`the_leaf`/
+    `written_databar`/`old`/`cur`/`working.idx`）。
+    ⚠ **形态以 glib 为准**（`leaf_cma` 返回**数值**，timeframe 组装 bar，不嵌套）——
+    我一度改成"返回 bar"，那会逼出嵌套，是发明形态，已回退。
+  - [ ] **batch 2 — KDJ**：删 `kdj_value`（**6 个裸数字**）→ 内部直接算；删
+    `kdj_stream_with` 转发层。8 层 → 2 层。
+  - [ ] **batch 3 — Bollinger**：删 `sigma_value`（**6 个裸数字**）→ 内部直接算。
+  - [ ] **batch 4 — SMA**：`sma.gleam` 重新拥有 SMA 字段（收 bar + dict + 写回 bar，
+    **不是** 12-11 退役的那版）；`calc_sma` 变薄。
+  - [ ] **batch 5 — 命名收尾**：按 issue §4 扫全仓（含 `docs/`、`.planning/` 历史文档）。
+  - [ ] **待 owner 一句话**：指标层返回数值（glib 形态）还是更新后的 bar？
+    KDJ/Bollinger 写多个字段，若返回 bar 会像 leaf 那样被迫嵌套。
+- [ ] 21-07: **fixture 的覆盖面**（owner 2026-12-11 追问）：现在 7 个文件 import 它，
   但**至少 13 处仍手写全字段**（含我 12-11 新增的 1 处）⇒ 它没消除重复，形同虚设。
   要做的是**让 fixture 覆盖测试真正需要的那几种形状**，把那 13 处收拢。
 - [ ] 21-04: **Signal 四态**（R94 §3）：`Buy/Hold/Sell/Watch` ——
