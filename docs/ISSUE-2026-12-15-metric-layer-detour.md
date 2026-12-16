@@ -297,3 +297,36 @@ owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue�
 ⇒ **实施顺序（不自己发明）**：先有指标自己的 type ⇒ 才有 `XxxHelper`。
 ⇒ **不变量（owner）**：**严禁再出现一堆数字的 tuple** —— 任何
 `#(Float, Float, Float, …)` 形态的状态一律不合法。
+
+### 8.6 **`leaf_depth`：owner 说它不在他设计之中**（owner 2026-12-16，逐字）
+
+> *"leaf_depth 是什么，他不在我设计之中"*
+
+#### 查清了出处（事实链）
+
+| 环节 | 事实 |
+|---|---|
+| **概念出自 owner** | glib `leaf.gleam:53` 引用 owner 逐字：*"how 'deep' they are? (corner to top)"* `[user 2026-10-02]` ⇒ **"深度"是 owner 的问题** |
+| **形态不是 owner 的** | glib 的注释给出理由（*"the only way to put a 700-dollar asset's leaf next to a 60,000-dollar one's"*）⇒ **"份额（占顶的比例）"这个形态是 AI 的选择**，**无 owner 逐字** |
+| **glibe 的一次伪造引用** | 测试注释写 *"R3 (owner verbatim): `leaf_depth` is a share of the SELECTED MA"* ⇒ **双重伪造**：① **R3 与 leaf_depth 无关** —— R3 = `docs/RULINGS.md:34` = *"CMA 当然同样是选定均线的均值呀"*（owner 2026-09-15，关于 **CMA**）；② "share" 形态无 owner 依据 |
+| **模块头也挂错了** | `leaf.gleam` 的 R19 状态段写 *"`leaf_depth` (R3 share of the selected MA)"* ⇒ 同一个张冠李戴 |
+| **生产零引用** | 只有 `databar.gleam` 的注释提到它 + 一个测试 ⇒ **没有任何生产调用方** |
+
+⇒ **第三次伪造引用**（R98 §1 记过一次，2026-12-15/16 又犯两次）⇒ **已改掉两处标注**，
+并在注释里写清"哪些是 owner 的、哪些不是"。
+
+#### 当前状态与建议（**形态待 owner 一句话**）
+
+| 项 | 现状 |
+|---|---|
+| 概念（corner 到 top 的深度） | **owner 的** ✅ 保留 |
+| 形态（份额 / 差值 / 别的） | **AI 的** ❌ 未获裁决 |
+| 生产调用方 | **零** |
+| 现状行为 | yin：`(start.sma_tiny - corner.sma_tiny) / start.sma_tiny`；yang：`(corner.sma_tiny - start.sma_tiny) / corner.sma_tiny` |
+
+⇒ **我的建议**：**先删这个函数**（M2：形态未裁决 + 生产零引用 ⇒ 不许留在树里），
+等 owner 给形态（份额？差值？或"就按 corner 到 top 的距离"）再实现。
+⇒ **不擅自改形态** —— 那是 owner 的领域语义。
+
+⚠️ **连带**：D2（`leaf_depth` 的分母 `sma_tiny` 为 0 时份额变 0.0）**随形态一起解决**，
+不必单独处理。

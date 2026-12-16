@@ -9258,3 +9258,23 @@ owner 2026-12-16 逐字两次：
    **用自然数值 + `loosely_equals`**，并在注释里说明真实的 IEEE 754 结果。
 4. ⇒ **"精度保护"不该进业务逻辑**（RSV 的 `<= 0.0001` 就是这种）⇒
    正确的判据是**语义**（"这个商有没有定义" ⇒ `float.divide` 的 `Result`）。
+
+### R102.1 — **第三次伪造引用**：`leaf_depth` 的"R3 (owner verbatim)"（owner 2026-12-16）
+
+owner 逐字：*"leaf_depth 是什么，他不在我设计之中"*
+
+**查清的事实**：
+- **概念是 owner 的**：glib `leaf.gleam:53` 引用 owner 逐字 *"how 'deep' they are?
+  (corner to top)"* `[user 2026-10-02]`。
+- **形态不是 owner 的**：**"份额（占顶的比例）"**是 AI 的选择（glib 的注释只给了理由，
+  **无 owner 引用**）。
+- **glibe 伪造了引用**（两处）：`leaf.gleam` 的模块头与 `glibe_test.gleam` 的测试注释
+  都写 *"R3 … share of the selected MA"* ⇒ **R3 与 leaf_depth 无关** ——
+  R3 = `docs/RULINGS.md:34` = *"CMA 当然同样是选定均线的均值呀"*（owner 2026-09-15，
+  关于 **CMA**）⇒ **张冠李戴 + 把 AI 的选择说成 owner 逐字**。
+- **生产零引用**。
+
+⇒ **两处标注已改**（写清哪些是 owner 的、哪些不是），并登记为"形态待裁决"。
+⇒ **第三次同病**（R98 §1 记过一次；2026-12-15 一次、2026-12-16 两次）
+⇒ **机制**（R101.1 的 M5）落地：**引用必须能核到出处；核不到就写"未知来源"，
+不许挂 owner 的名字；引用 owner 的话之前，先确认那个编号说的是不是这件事。**

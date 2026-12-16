@@ -32,8 +32,8 @@
 //// `born_yin/born_yang`, `start_bar/end_bar/corner_bar` (DELETED 2026-12-05:
 //// these were field wrappers, fields are read directly — see note below),
 //// `leaf_size` (R6 idx arithmetic), `cma_value` (R3 forward step),
-//// `leaf_depth` (R3 share of the selected
-//// MA), and `leaf_cma` (2026-11-23: the twin-mean fields `yin_leaf_cma` /
+//// `leaf_depth` (the DEPTH of a leaf — corner to top; see its own note: the
+//// SHARE form of it is an AI's choice, NOT owner's), and `leaf_cma` (2026-11-23: the twin-mean fields `yin_leaf_cma` /
 //// `yang_leaf_cma` now live on `DataBar`, so it reads them off the head; ported
 //// from frozen glib `leaf.gleam:147-159`). Two remain: `next_yin_leaf` /
 //// `next_yang_leaf` need the leaf-death/turn criterion that this skeleton's

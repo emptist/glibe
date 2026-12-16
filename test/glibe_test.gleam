@@ -809,10 +809,23 @@ pub fn leaf_size_idx_arithmetic_test() {
   Nil
 }
 
-/// R3 (owner verbatim): `leaf_depth` is a share of the SELECTED MA, read off
-/// start_bar and corner_bar — a yin leaf's top is its start (the corner is the
-/// low), a yang leaf's top is its corner. pin the share and the polarity, and
-/// that it is a share (finite ratio), not a price difference.
+/// `leaf_depth` — the depth of a leaf, corner to top.
+///
+/// Owner's words (glib `leaf.gleam:53` quotes them): *"how 'deep' they are?
+/// (corner to top)"* [user 2026-10-02] — so the DEPTH is a question of the
+/// owner's, and the polarity follows from leaf law 3: a yin leaf's top is its
+/// start (the corner is the low), a yang leaf's top is its corner.
+///
+/// **The SHARE form (a fraction of the top) is NOT the owner's** — glib's
+/// comment gives a reason ("the only way to put a 700-dollar asset's leaf next
+/// to a 60,000-dollar one's") but no quotation, and glibe's earlier note
+/// claimed "R3 (owner verbatim)" for it, which was wrong twice over: R3
+/// (`docs/RULINGS.md:34`) is *"CMA 当然同样是选定均线的均值呀"* — about the CMA,
+/// not about the depth. Owner 2026-12-16: *"leaf_depth 是什么，他不在我设计之中."*
+///
+/// So this test pins the CURRENT behaviour (it has to pin something), and the
+/// form itself is registered as undecided in
+/// `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.
 pub fn leaf_depth_share_test() {
   let yin = leaf.YinLeaf(ma_databar(0, 100.0), None, ma_databar(1, 80.0))
   assert leaf.leaf_depth(yin) == 0.2 as "yin: (100-80)/100"

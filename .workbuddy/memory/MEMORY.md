@@ -148,3 +148,11 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   **`loosely_equals`/`loosely_compare`** ⇒ **测试不要挑"能整除"的输入来掩盖真实
   IEEE 行为**（我 12-16 用 2^-20 窗口宽度凑精确 25.0，owner: "瞎搞"）⇒
   自然数值 + `loosely_equals` + 注释写明真实舍入结果。
+- **第三次伪造引用（2026-12-16，`leaf_depth`）**：glibe 的 `leaf.gleam` 模块头与
+  `glibe_test.gleam` 都写 *"R3 (owner verbatim): leaf_depth is a share…"* ⇒
+  **R3 = `docs/RULINGS.md:34` = "CMA 当然同样是选定均线的均值呀"（关于 CMA，与 depth 无关）**
+  ⇒ 张冠李戴；且 **"份额"形态是 AI 的**（owner 只说 *"how 'deep' they are? (corner to top)"*
+  —— 那是**问题**不是规格）⇒ **owner: "他不在我设计之中"** ⇒ 两处标注已改；
+  **形态待 owner 一句话**（建议先删函数：形态未裁决 + 生产零引用）；
+  **D2（分母 sma_tiny=0）随之解决**。
+  ⇒ **引用前先确认那个编号说的是不是这件事**（R101.1 的 M5）。
