@@ -101,11 +101,18 @@ pub fn leaf_size(leaf: DataLeaf, databar: DataBar) -> Int {
   end_bar_idx - start_idx + 1
 }
 
-/// The leaf's magnitude read off `start_bar` and `corner_bar` — corner to
+/// The leaf's own magnitude, read off `start_bar` and `corner_bar` — corner to
 /// top. Owner's question for it: *"how 'deep' they are? (corner to top)"*
 /// (glib `leaf.gleam:53` quotes it, [user 2026-10-02]); which end is the top
 /// follows from leaf law 3 — a yin leaf's top is its start (the corner is the
 /// low), a yang leaf's top is its corner.
+///
+/// **It is a FUNCTION, not a field** (owner 2026-12-16: *"如果说的是叶子自身的幅度，
+/// 并且如果是function而不是field，就可以保留"*). Checked against glib: there is
+/// no `depth` field on `DataBar` there either, and `glib/census.gleam:15` says
+/// it outright — *"number below is a Gleam call: `leaf.leaf_depth`,
+/// `branch.branch_size`"* ⇒ the depth is computed from the leaf's two bars, not
+/// carried on a bar.
 ///
 /// **The SHARE form (a fraction of the top) is not the owner's** — glib gives a
 /// reason for it but no quotation, and glibe's earlier note called it "R3
@@ -114,11 +121,10 @@ pub fn leaf_size(leaf: DataLeaf, databar: DataBar) -> Int {
 /// *"leaf_depth 是什么，他不在我设计之中."* ⇒ **the form is UNDECIDED**; see
 /// `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.6.
 ///
-/// **The application layer is MISSING** (owner 2026-12-16: *"暂时无应用，说明本来有，
-/// 但是后来重写遗漏了应用"*) — glib had a web/dashboard layer that read these
-/// measurements; glibe is a rewrite whose application layer was left out.
-/// So the reader named below EXISTS in the design but not yet in the tree —
-/// it is a gap to close, not a reader to delete.
+/// **The application layer that would read it is MISSING** (owner 2026-12-16:
+/// *"暂时无应用，说明本来有，但是后来重写遗漏了应用"*) — glib had a web/dashboard
+/// layer that read these measurements; glibe is a rewrite whose application
+/// layer was left out ⇒ the reader exists in the design but not yet in the tree.
 pub fn leaf_depth(leaf: DataLeaf) -> Float {
   // R3: the top of a yin leaf is its start (the corner is the low); a yang
   // leaf mirrors it. Both are read off the two bars the leaf already names,

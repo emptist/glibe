@@ -369,3 +369,28 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 | **"这个读者存在吗"** | view / dashboard 层 | ✅ **设计里存在**（glib 有）⇒ **缺口，不是垃圾** |
 
 ⇒ **混用这两条，就会把"缺应用层"误判成"AI 垃圾"** ⇒ **今天的错**。
+
+### 8.8 **`leaf_depth` 的形态判定（owner 2026-12-16，逐字）**
+
+> *"你可以对比一下glib看有没有同名的field或变量，这个变量命名不够好，但是如果说的
+> 是叶子自身的幅度，并且如果是function而不是field，就可以保留，否则要改为function"*
+
+**对比 glib 的结果（可核）**：
+
+| 查什么 | glib | glibe | 结论 |
+|---|---|---|---|
+| `DataBar` 有 `depth` **field** 吗？ | ❌ **没有**（`glib/src/glib/databar.gleam` 无 depth） | ❌ 没有 | **两边都不是字段** |
+| 有叫 `leaf_depth` 的**变量**吗？ | ❌ 没有（只有函数） | ❌ 没有 | — |
+| 它是什么形态？ | **function**：`glib/census.gleam:15` 明说 *"number below is a Gleam call: `leaf.leaf_depth`, `branch.branch_size`"* | **function** | ✅ 一致 |
+
+⇒ **两个条件都满足**：
+1. **说的是叶子自身的幅度** ✅（corner 到 top 的深度，从叶自己命名的两根 bar 读出）
+2. **是 function 而不是 field** ✅（glib 与 glibe 都是 function；`DataBar` 两边都无该字段）
+
+⇒ **判定：保留 `leaf_depth` 为 function，不改名、不改形态。**
+⇒ **仍然未决的只有"份额 vs 差值"这个数值形态**（owner 说那个不在他设计里）——
+   **形态待裁决，但函数本身保留**。
+
+⚠️ **与 §8.6 的关系**：§8.6 我建议"先删这个函数"，**那条已撤回**
+（读者存在于设计中，只是应用层还没接回来 ⇒ 缺口，不是垃圾）。
+⇒ **本节是最终判定**：保留 function；只待裁决数值形态。
