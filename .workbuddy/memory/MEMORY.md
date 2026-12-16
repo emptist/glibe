@@ -142,3 +142,9 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   要"除零可检查"用 **`float.divide(a,b) -> Result(Float, Nil)`**（`Error(Nil)`）。
   ⇒ 推论：**魔法阈值（如 RSV 的 `<= 0.0001`）没有兜底必要性** ⇒ 用 `Result` 精确表达
   "商无定义"（idib 的 RSV=50 是语义裁决，非防崩溃）。
+- **Gleam 浮点（官方文档，2026-12-16）**：Erlang target = **64-bit IEEE 754**，
+  **无 NaN/Infinity**（溢出**抛错**），**除零 = 0.0**（Gleam 的定义；Erlang 的 `/` 才
+  `badarith`）⇒ **业务代码不需要"防崩溃"守卫**；浮点比较用官方指定的
+  **`loosely_equals`/`loosely_compare`** ⇒ **测试不要挑"能整除"的输入来掩盖真实
+  IEEE 行为**（我 12-16 用 2^-20 窗口宽度凑精确 25.0，owner: "瞎搞"）⇒
+  自然数值 + `loosely_equals` + 注释写明真实舍入结果。

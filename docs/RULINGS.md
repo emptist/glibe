@@ -9221,3 +9221,40 @@ owner 逐字：
 （`float.divide(1.0, 0.0) == Error(Nil)`）。
 ⇒ **已应用**：RSV 的守卫从 `<= 0.0001` 改成 `float.divide` 的 `Result`（D1），
 见 `docs/ISSUE-2026-12-16-logic-parity-glib-vs-glibe.md` §6.6。
+
+### R104.1 — Gleam 浮点的官方事实（**照抄官方文档，不要自己推理**）
+
+owner 2026-12-16 逐字两次：
+*"gleam erlang target数学计算不存在精度问题，读官方文档，不要瞎搞"* +
+*"你完全不需要担心erlang语言的规则。gleam编译会解决，不需要你操心。"*
+
+**官方文档**（Gleam tour §"Floats" + `gleam/float` 模块头）：
+
+> *"Floats are represented as **64 bit floating point numbers** on both the Erlang and
+> JavaScript runtimes. The floating point behaviour is native to their respective
+> runtimes, so their exact behaviour will be slightly different on the two runtimes."*
+>
+> *"Under the JavaScript runtime, exceeding the maximum (or minimum) representable
+> value for a floating point value will result in Infinity (or -Infinity). …
+> **When running on the BEAM any overflow will raise an error. So there is no NaN
+> or Infinity float value in the Erlang runtime. Division by zero will not overflow,
+> but is instead defined to be zero.**"*
+>
+> *"Gleam runs on the Erlang virtual machine, which does not follow the IEEE 754
+> standard for floating point arithmetic and does not have an `Infinity` value. In
+> Erlang division by zero results in a crash, however Gleam does not have partial
+> functions and operators in core so instead division by zero returns zero, a
+> behaviour taken from Pony, Coq, and Lean."*
+>
+> 浮点比较：*"To handle **Floating Point Imprecision** you may use `loosely_compare`
+> instead."*
+
+**四条落到本项目**：
+1. **Erlang target 上没有 NaN / Infinity**；**溢出抛错**（不是 Inf）。
+2. **除零 = 0.0**（Gleam 的定义，不是 Erlang 的）⇒ **业务代码不需要"防崩溃"的守卫**。
+3. **浮点比较用 `loosely_equals` / `loosely_compare`**（官方指定）⇒
+   **测试不该为了"数值漂亮"而挑选输入**（我 2026-12-16 干过：把 `0.0000125`
+   换成 2^-20 的窗口宽度来"得到精确的 25.0" ⇒ **owner: "瞎搞"**）⇒
+   **用自然数值 + `loosely_equals`**，并在注释里说明真实的 IEEE 754 结果。
+4. ⇒ **"精度保护"不该进业务逻辑**（RSV 的 `<= 0.0001` 就是这种）⇒
+   正确的判据是**语义**（"这个商有没有定义" ⇒ `float.divide` 的 `Result`）。

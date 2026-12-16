@@ -45,14 +45,15 @@ pub fn a_flat_window_gives_the_neutral_fifty_test() {
 /// the formula stands. Under the old `0.0001` threshold this came out as 50.0
 /// too — that was the defect.
 ///
-/// The numbers are chosen so the arithmetic is EXACT in binary floating point
-/// (the differences are powers of two), so this asserts the value and not the
-/// rounding: the window is 2^-20 wide and the close sits a quarter of the way
-/// up it → (2^-22 / 2^-20) * 100 = 25.0.
+/// The numbers are ordinary decimal ones and the comparison is the one the
+/// official docs point at: `gleam/float` says *"To handle Floating Point
+/// Imprecision you may use loosely_compare instead"*. On the Erlang target the
+/// arithmetic is IEEE 754 double precision, so `0.0000125 / 0.00005` is
+/// 0.2500000000088818 (each operand is rounded, then the quotient is rounded
+/// again) — that is the exact answer, not a defect, and the test says so
+/// rather than picking numbers that happen to divide exactly.
 pub fn a_nearly_flat_window_still_divides_test() {
-  let window_width = 0.00000095367431640625
-  let rsv = rsv_of(10.0 +. window_width /. 4.0, 10.0 +. window_width, 10.0)
-  assert rsv == 25.0
+  assert float.loosely_equals(rsv_of(10.0000125, 10.00005, 10.0), 25.0, 0.0001)
 }
 
 /// The ordinary case is untouched: (11 - 9) / (12 - 9) * 100 = 66.666…
@@ -64,8 +65,7 @@ pub fn an_ordinary_window_is_unchanged_test() {
 /// The quotient stays inside [0, 100] however small the denominator gets,
 /// because the close is always inside the window's range.
 pub fn the_quotient_stays_inside_zero_to_one_hundred_test() {
-  let window_width = 0.00000095367431640625
-  let rsv = rsv_of(10.0 +. window_width /. 4.0, 10.0 +. window_width, 10.0)
+  let rsv = rsv_of(10.0000125, 10.00005, 10.0)
   assert rsv >=. 0.0
   assert rsv <=. 100.0
 }
