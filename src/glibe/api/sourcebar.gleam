@@ -79,11 +79,11 @@
 //// bar, so it is singular"*.
 ////
 //// WHERE IT GOES: a provider writes one whole bar of one of these grades;
-//// `validate` reads its OHLCV and returns either the same bar or a typed
-//// refusal (R8); `to_databar` writes a whole `DataBar` from it and the
+//// `validate(..)` reads its OHLCV and returns either the same bar or a typed
+//// refusal (R8); `to_databar(..)` writes a whole `DataBar` from it and the
 //// index the caller already holds (R39 / R42). From `DataBar` the path is
-//// `timeframe.sourcebar_gate` writing `Timeframe.working_databar`, then
-//// `databar_processing`.
+//// `timeframe.sourcebar_gate(..)` writing `Timeframe.working_databar`, then
+//// `databar_processing(..)`.
 ////
 //// R27 (owner, verbatim): *"date在标准sourcebar中必须时timestamp，unix
 //// time"*. A bar's time is an absolute `Timestamp`, not a date string, not
@@ -97,18 +97,18 @@
 //// The two conditions owner gave for that field being unnecessary are both
 //// met — (1) fine→coarse composition happens in the provider's own type
 //// (`ib/sourcebar.five_second_to_*`), so the standard variant hides every
-//// source-specific detail; (2) `sourcebar_gate` stays in `timeframe` because
+//// source-specific detail; (2) `sourcebar_gate(..)` stays in `timeframe` because
 //// the closed variant already names its interval (no instrument dispatch).
 //// The per-(broker,symbol,interval) continuous ordinal lives on
-//// `Timeframe.next_idx` (initial 0, written by `working_databar_archived`);
-//// `sourcebar_gate` passes it into `to_databar(sourcebar, idx)` at the ONE
+//// `Timeframe.next_idx` (initial 0, written by `working_databar_archived(..)`);
+//// `sourcebar_gate(..)` passes it into `to_databar(sourcebar, idx)` at the ONE
 //// conversion door (R39). A provider's wire bar has no system ordinal, so
 //// this type has none either. Owner's附带说明: a function OUTSIDE timeframe
 //// that needs idx and has no working_databar takes it as an `index` argument —
-//// `to_databar` is that function. No 篡位 reading `databar_dict` anywhere.
+//// `to_databar(..)` is that function. No 篡位 reading `databar_dict` anywhere.
 ////
 //// R19 status: 3 bodies — `interval` (the ONE type source for the interval,
-//// R21 / R23), `validate` (the closed rejection set, R13) and `to_databar`
+//// R21 / R23), `validate(..)` (the closed rejection set, R13) and `to_databar(..)`
 //// (the birth of a `DataBar`, seeding every indicator field neutral).
 //// No `todo` remains here.
 
@@ -135,9 +135,9 @@ import glibe/trading/signal
 /// It is filled at the provider's conversion exit FROM THAT PROVIDER'S OWN
 /// FIELD, never invented here: `binance` has `close_time` and fills
 /// `Some(True)` when the exchange clock says the period ended
-/// (`history.decode_klines` filters `close_time_ms <= exchange_now_ms`);
+/// (`history.decode_klines(..)` filters `close_time_ms <= exchange_now_ms`);
 /// `ib` has NO such field in its official eight (`time/open/high/low/close/
-/// volume/WAP/barCount`) so its `to_sourcebar` fills `None`. A `None` means
+/// volume/WAP/barCount`) so its `to_sourcebar(..)` fills `None`. A `None` means
 /// "this provider does not tell us", not "unclosed" — the two are distinct
 /// because the type is `Option(Bool)`, not `Bool`.
 ///
@@ -239,7 +239,7 @@ pub type SourceBarRejection {
 /// Which interval a bar is — read FROM its variant, never from a field.
 /// The subject is a labelled `of sourcebar: SourceBar`, never a bare `bar`:
 /// the noun is the one Type this module owns (R45).
-/// `timeframe.sourcebar_gate` reads it to compare the interval of the bar a
+/// `timeframe.sourcebar_gate(..)` reads it to compare the interval of the bar a
 /// provider just wrote with the `Interval` key the caller holds for
 /// `Instrument.timeframes` (R23 / R37). This is a READ of the interval, not a
 /// way to build a bar: a provider's converter takes the interval from its own
@@ -292,14 +292,14 @@ pub fn validate(sourcebar: SourceBar) -> Result(SourceBar, SourceBarRejection) {
 /// `idx` arrives as an ARGUMENT from `Timeframe.next_idx` (owner 2026-12-05):
 /// SourceBar has no ordinal; this function is the one outside timeframe that
 /// needs one, so it takes an `index` parameter (owner's附带说明). The caller is
-/// `desk_ingest.feed` (owner 2026-12-06: sourcebar_gate only validates and
+/// `desk_ingest.feed(..)` (owner 2026-12-06: sourcebar_gate only validates and
 /// records; it builds no databar), which reads `Timeframe.next_idx` — no
 /// downstream container is read for an index. The six price fields are read
 /// off the variant. The `Interval` stays with the caller as the key of
 /// `Instrument.timeframes` (R23 / R37) — this function writes a bar, never a
 /// timeframe's name. Composition ended in the provider's module BEFORE this
 /// birth: the `SourceBar` handed here has already closed, and its period is
-/// never asked again (owner 2026-11-13). `databar_processing` thereafter reads
+/// never asked again (owner 2026-11-13). `databar_processing(..)` thereafter reads
 /// and writes `working_databar`, not this `SourceBar`.
 pub fn to_databar(sourcebar: SourceBar, idx: Int) -> DataBar {
   DataBar(

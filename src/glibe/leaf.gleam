@@ -4,11 +4,11 @@
 ////
 //// This module owns `DataLeaf` and the leaf's measurements: a function here
 //// constructs a leaf, reads one of its three bars, or computes a value that
-//// `timeframe.leaves` writes onto `working_databar`.
-//// `timeframe.leaves` reads the
+//// `timeframe.leaves(..)` writes onto `working_databar`.
+//// `timeframe.leaves(..)` reads the
 //// `Timeframe.growing_yin_leaf` / `growing_yang_leaf` fields, calls these
 //// functions, and writes `yin_leaf_settled` / `yang_leaf_settled` and both
-//// growing fields back onto the record. `timeframe.branches` then reads
+//// growing fields back onto the record. `timeframe.branches(..)` then reads
 //// those two settled fields (R40 / R41). This module is upstream of
 //// `glibe/timeframe` and never imports it (R50).
 ////
@@ -16,34 +16,34 @@
 //// ended"* — `end_bar` is `Option(DataBar)`, `None` while the leaf grows.
 //// R4 (owner, verbatim) names `growing_yin_leaf.start_bar.idx` as the one
 //// comparison that recognises a `YangBranch`; `start_bar` is the bar this
-//// module writes and `timeframe.branches` reads. R6 (owner, verbatim):
-//// *"closing is a length test, never a price test"* — `leaf_size` counts
+//// module writes and `timeframe.branches(..)` reads. R6 (owner, verbatim):
+//// *"closing is a length test, never a price test"* — `leaf_size(..)` counts
 //// bars, it never compares two prices.
 ////
-//// WHO READS THESE FUNCTIONS: `timeframe.leaves` calls `next_yin_leaf` /
-//// `next_yang_leaf` and writes the settled leaf into a field; `timeframe.branches`
-//// calls `leaf_size` / `leaf_depth` / `leaf_cma` and `cma_value` to
+//// WHO READS THESE FUNCTIONS: `timeframe.leaves(..)` calls `next_yin_leaf(..)` /
+//// `next_yang_leaf(..)` and writes the settled leaf into a field; `timeframe.branches(..)`
+//// calls `leaf_size(..)` / `leaf_depth(..)` / `leaf_cma(..)` and `cma_value` to
 //// measure the growing leaf and to write its numbers onto the
-//// `working_databar` (R39). `timeframe.strategy` reads the corner bar. Each
+//// `working_databar` (R39). `timeframe.strategy(..)` reads the corner bar. Each
 //// `todo as "..."` says what its body has to write (R19);
 //// `gleam build --warnings-as-errors` reports each one until it is written.
 ////
 //// R19 status (2026-11-23; updated 2026-12-09): 9 bodies filled —
 //// `born_yin/born_yang`, `start_bar/end_bar/corner_bar` (DELETED 2026-12-05:
 //// these were field wrappers, fields are read directly — see note below),
-//// `leaf_size` (R6 idx arithmetic), `cma_value` (R3 forward step),
-//// `leaf_depth` (the DEPTH of a leaf — corner to top; see its own note: the
-//// SHARE form of it is an AI's choice, NOT owner's), and `leaf_cma` (2026-11-23: the twin-mean fields `yin_leaf_cma` /
+//// `leaf_size(..)` (R6 idx arithmetic), `cma_value` (R3 forward step),
+//// `leaf_depth(..)` (the DEPTH of a leaf — corner to top; see its own note: the
+//// SHARE form of it is an AI's choice, NOT owner's), and `leaf_cma(..)` (2026-11-23: the twin-mean fields `yin_leaf_cma` /
 //// `yang_leaf_cma` now live on `DataBar`, so it reads them off the head; ported
-//// from frozen glib `leaf.gleam:147-159`). Two remain: `next_yin_leaf` /
-//// `next_yang_leaf` need the leaf-death/turn criterion that this skeleton's
+//// from frozen glib `leaf.gleam:147-159`). Two remain: `next_yin_leaf(..)` /
+//// `next_yang_leaf(..)` need the leaf-death/turn criterion that this skeleton's
 //// `///` does not specify — a registered open point in
 //// `docs/PENDING_DECISIONS.md` R.5, NOT invented here.
 ////
 //// OWNER 2026-12-09 (R93 §3.3): this module no longer touches the dict at
 //// all — `cma_recurrence` is GONE (it became a one-line wrapper around
 //// `cma_value` once the previous mean arrived as an argument; two functions
-//// with one job is the disease R88 names for field accessors) and `leaf_cma`
+//// with one job is the disease R88 names for field accessors) and `leaf_cma(..)`
 //// takes the previous bar as an argument. The N_old = idx - start_idx
 //// arithmetic (R3) is unchanged.
 
@@ -53,7 +53,7 @@ import glibe/databar.{type DataBar, DataBar}
 
 /// The three bars a leaf is: the bar it opened on, the last bar that
 /// belonged to it (`None` until it has ended, R1), and the extreme that moves
-/// while it grows. `timeframe.leaves` writes all three; `timeframe.branches`
+/// while it grows. `timeframe.leaves(..)` writes all three; `timeframe.branches(..)`
 /// reads `start_bar` for recognition (R4) and `corner_bar` for the branch's
 /// own `start_bar` (R4 / R5).
 pub type DataLeaf {
@@ -63,15 +63,15 @@ pub type DataLeaf {
   YangLeaf(start_bar: DataBar, end_bar: Option(DataBar), corner_bar: DataBar)
 }
 
-/// A yin leaf born on this bar. `timeframe.leaves` calls it when
+/// A yin leaf born on this bar. `timeframe.leaves(..)` calls it when
 /// `growing_yin_leaf` is `None` and writes the result into that field. The
 /// leaf starts and corners on that one whole bar and has no `end_bar` (R1).
 pub fn born_yin(databar: DataBar) -> DataLeaf {
   YinLeaf(start_bar: databar, end_bar: None, corner_bar: databar)
 }
 
-/// A yang leaf born on this bar — the mirror of `born_yin`.
-/// `timeframe.leaves` writes it into `growing_yang_leaf` (R1 / R2).
+/// A yang leaf born on this bar — the mirror of `born_yin(..)`.
+/// `timeframe.leaves(..)` writes it into `growing_yang_leaf` (R1 / R2).
 pub fn born_yang(databar: DataBar) -> DataLeaf {
   YangLeaf(start_bar: databar, end_bar: None, corner_bar: databar)
 }
@@ -82,7 +82,7 @@ pub fn born_yang(databar: DataBar) -> DataLeaf {
 // custom type when every variant carries that field; verified by gleam check.
 // No accessor wrappers: a function that only returns a field is not Gleam.
 
-/// How many bars this leaf spans. `timeframe.branches` passes the bar in
+/// How many bars this leaf spans. `timeframe.branches(..)` passes the bar in
 /// hand because a growing leaf has no `end_bar` (R1), and compares this
 /// count with `branch_exit_leaf_size` to close a branch (R5 / R6).
 /// No price is read here.
@@ -110,8 +110,8 @@ pub fn leaf_size(leaf: DataLeaf, databar: DataBar) -> Int {
 /// **It is a FUNCTION, not a field** (owner 2026-12-16: *"如果说的是叶子自身的幅度，
 /// 并且如果是function而不是field，就可以保留"*). Checked against glib: there is
 /// no `depth` field on `DataBar` there either, and `glib/census.gleam:15` says
-/// it outright — *"number below is a Gleam call: `leaf.leaf_depth`,
-/// `branch.branch_size`"* ⇒ the depth is computed from the leaf's two bars, not
+/// it outright — *"number below is a Gleam call: `leaf.leaf_depth(..)`,
+/// `branch.branch_size(..)`"* ⇒ the depth is computed from the leaf's two bars, not
 /// carried on a bar.
 ///
 /// **The SHARE form (a fraction of the top) is not the owner's** — glib gives a
@@ -151,13 +151,13 @@ pub fn leaf_depth(leaf: DataLeaf) -> Float {
 /// **The former `cma_recurrence` is gone** (owner 2026-12-09): after the
 /// previous mean became an argument, it was a one-line wrapper around
 /// `cma_value` — two functions with one job is the same disease R88 names for
-/// field accessors. `leaf_cma` calls `cma_value` directly.
+/// field accessors. `leaf_cma(..)` calls `cma_value` directly.
 ///
 /// A leaf born on this bar returns that bar's own raw value, never a zero
 /// sentinel (R3).
 /// The leaf's running mean on this bar, of the selected moving average and
 /// NOT of the price (R3, owner, verbatim: *"CMA 当然同样是选定均线的均值
-/// 呀"*). `timeframe.leaves` calls it for both growing twins and writes
+/// 呀"*). `timeframe.leaves(..)` calls it for both growing twins and writes
 /// the result onto `working_databar` (R39).
 ///
 /// Owner 2026-12-09 (R93 §3.3): the previous bar comes in AS AN ARGUMENT —
@@ -205,7 +205,7 @@ pub fn leaf_cma(
   }
 }
 
-/// One bar of a yin leaf's life. `timeframe.leaves` reads
+/// One bar of a yin leaf's life. `timeframe.leaves(..)` reads
 /// `growing_yin_leaf` and `working_databar`, then writes both returned
 /// values back: `yin_leaf_settled` into `yin_leaf_settled`, `growing_yin_leaf`
 /// into `growing_yin_leaf`. `yin_leaf_settled` is `Some` only on the bar the
@@ -235,7 +235,7 @@ pub fn next_yin_leaf(
   }
 }
 
-/// The mirror of `next_yin_leaf` for a yang leaf. `timeframe.leaves` writes
+/// The mirror of `next_yin_leaf(..)` for a yang leaf. `timeframe.leaves(..)` writes
 /// the two returned values into `yang_leaf_settled` / `growing_yang_leaf`
 /// (R2); `previous_databar` has the same owner as there (R1 / R5).
 pub fn next_yang_leaf(

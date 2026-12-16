@@ -9,7 +9,7 @@
 //// `.planning/BRIEF.md`.
 ////
 //// R50 (owner, verbatim, review of `desk.gleam`): *"should be in its own
-//// file"* on this type and on `get_timeframe` / `put_timeframe`; and
+//// file"* on this type and on `get_timeframe(..)` / `put_timeframe(..)`; and
 //// *"what? you ask a desk to do the things that should be done by the
 //// instrument? are you mad?"* — reading and writing a timeframe is THIS
 //// module's work, not `Desk`'s.
@@ -20,13 +20,13 @@
 //// BOUNDARY (owner 2026-11-30): only standard `SourceBar` variants enter
 //// this module — "只有标准SourceBar的变体可以进入instrument和timeframe等
 //// 内部部门". A data source's own bar (`ib/sourcebar.IbSourceBar`) is
-//// transformed in ITS OWN module by `to_sourcebar` before it gets here.
+//// transformed in ITS OWN module by `to_sourcebar(..)` before it gets here.
 //// This module therefore imports no provider module and composes no grade:
 //// the former `compose_ib_realtime_bar` nine-arm dispatch was the error
 //// owner ordered corrected (it hardcoded every grade and leaked IB's native
 //// type into the system). See `docs/ISSUE-2026-11-30-sourcebar-conversion-audit.md`.
-//// `get_timeframe` reads the timeframe under an interval key;
-//// `put_timeframe` writes the recomputed one back under that key. Both
+//// `get_timeframe(..)` reads the timeframe under an interval key;
+//// `put_timeframe(..)` writes the recomputed one back under that key. Both
 //// take an `Instrument` as their subject, never a `Desk`. A missing key
 //// is `Nil` (core §6 / R37); see `id.gleam`.
 ////
@@ -45,7 +45,7 @@
 //// module"*), and (2) an IB native type must never be read inside
 //// `instrument`. So the nine-arm dispatch is GONE. IB's module now composes
 //// five seconds → `IbSourceBarOneHour` etc. and transforms the result with
-//// its own `to_sourcebar`; only the resulting standard `SourceBar` reaches
+//// its own `to_sourcebar(..)`; only the resulting standard `SourceBar` reaches
 //// this layer. `Instrument` keeps what it uniquely owns: the
 //// `Dict(Interval, Timeframe)` read / write pair.
 ////
@@ -58,17 +58,17 @@
 //// or write (R23 / R37); it is not a claim about any bar's grade.
 ////
 //// R65 §3 / R69 §3 (owner *"谁，在哪里，生成 timeframe？"*): THIS is the
-//// birth point of a `Timeframe`. `timeframe_at` reads `Instrument.timeframes`
+//// birth point of a `Timeframe`. `timeframe_at(..)` reads `Instrument.timeframes`
 //// under the `Interval` key and, on a miss, writes the `Timeframe`
 //// constructor directly at the point of need (R64 — the constructor IS the
-//// birth, no `new`); `put_timeframe` writes the recomputed one back under the
+//// birth, no `new`); `put_timeframe(..)` writes the recomputed one back under the
 //// same key in the same step (R50). No type changes: `growing_target_sourcebar`
-//// stays a `Timeframe` field, `sourcebar_gate` stays in `timeframe.gleam`
-//// (R70/R71). The same rule is applied one level up (`desk.broker_at`,
-//// `broker.instrument_at`).
+//// stays a `Timeframe` field, `sourcebar_gate(..)` stays in `timeframe.gleam`
+//// (R70/R71). The same rule is applied one level up (`desk.broker_at(..)`,
+//// `broker.instrument_at(..)`).
 ////
-//// R19 status: 3 bodies filled — `timeframe_at` (RED→GREEN via
-//// `test/runtime_publish_test.gleam`) and `get_timeframe` / `put_timeframe`
+//// R19 status: 3 bodies filled — `timeframe_at(..)` (RED→GREEN via
+//// `test/runtime_publish_test.gleam`) and `get_timeframe(..)` / `put_timeframe(..)`
 //// (the Dict read / write pair). Pinned by `instrument_timeframes_round_trip_test`
 //// in `test/glibe_test.gleam`. No `todo` remains here.
 
@@ -95,7 +95,7 @@ pub fn get_timeframe(
 /// READ down, with the birth of an empty holder on a miss: the timeframe
 /// under this interval key, or a fresh `Timeframe` written directly here
 /// (R64 — no `new`). It is only a READ of `Instrument.timeframes`;
-/// `put_timeframe` in the same step writes the recomputed one back (R50).
+/// `put_timeframe(..)` in the same step writes the recomputed one back (R50).
 /// The record is the same empty holder the tests build in `test/fixture.gleam`
 /// — no field is invented here, and no settings field exists (R46).
 pub fn timeframe_at(instrument: Instrument, interval: Interval) -> Timeframe {

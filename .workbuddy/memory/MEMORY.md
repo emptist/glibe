@@ -165,3 +165,8 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   ⇒ 缺口）⇒ **混用两条会把"缺应用层"误判成"AI 垃圾"**。
   ⇒ **欠账清单**（§8.7）：`leaf_depth` · `branch.lower_case_type_name` ·
   `branch.enter_exit_move` · `branch.start_end_move` · `DataBar.signal`。
+- **引用规范（owner 2026-12-16）**：注释里引用 **function 必须写 `name(..)`**
+  （`leaf_depth(..)`），**不写括号会被读成字段/变量 ⇒ misleading**（本项目里
+  `leaf_depth`/`leaf_size`/`kdj_value`/`sma_value` 等常常同名易混）。
+  **不适用**：type（`DataBar`）、field（`sma_tiny`）、module（`indicator`）——
+  record update 写 `DataBar(..bar, field: v)`。**已全仓落地**（24 文件 / 232 处）。

@@ -5,10 +5,10 @@
 //// `Timeframe.sourcebar_list` to one file and reads that file back into a
 //// `List(SourceBar)` for the offline tests. It reads the list only when a
 //// caller hands it over; it never reads or writes a `Timeframe` itself, never
-//// touches `sourcebar_gate`, and never computes an indicator (R39/R50).
+//// touches `sourcebar_gate(..)`, and never computes an indicator (R39/R50).
 ////
 //// WHEN THE WRITE HAPPENS: ONCE, at system exit — NOT per bar and NOT in
-//// `sourcebar_gate`. Owner 2026-12-05 (verbatim): *"ETF格式导出你是计划采用
+//// `sourcebar_gate(..)`. Owner 2026-12-05 (verbatim): *"ETF格式导出你是计划采用
 //// 跟随sourcebar_gate() 逐个导出？不是最后系统退出时一次性导出？"*. The gate
 //// stays a pure domain door (`Timeframe → Result(Timeframe, Rejection)`, R33/R39);
 //// file IO is a side effect and cannot live there. `sourcebar_list` is only the
@@ -91,7 +91,7 @@ pub fn etf_to_sourcebar(
 }
 
 /// Write a whole `sourcebar_list` to ONE file at system exit. Called ONCE, not
-/// from `sourcebar_gate`. The list is written in the order handed over — no
+/// from `sourcebar_gate(..)`. The list is written in the order handed over — no
 /// `reverse`, no sort (RULINGS:4475-4476). `Error(EtfFileError)` on IO failure.
 /// READS: the handed-over list. WRITES: the file at `path` (R47).
 pub fn export(

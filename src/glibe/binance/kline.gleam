@@ -41,13 +41,13 @@
 //// WHICH PERIOD, AND WHY THE CONVERTER HAS NO `Interval` PARAMETER:
 //// `Interval` has exactly ONE home — the key of `Instrument.timeframes`
 //// (R23 / R37; owner: *"你的左手不知道他是左还是右"*). A provider sits at
-//// the input boundary and never holds that key. If `to_sourcebar` accepted
+//// the input boundary and never holds that key. If `to_sourcebar(..)` accepted
 //// an `Interval`, the interval would be a number claimed by a caller that
 //// could disagree with the bar in hand — the same disagreement owner
 //// ruled out with *"校服就是变体，通过类型即可知道是什么，不需要改变bar到
 //// 身体，懂吗？"* (2026-10-26). So the interval of an external bar is a
 //// VARIANT of `BinanceKline`, just as it is a variant of `SourceBar`: the decoder
-//// builds the variant for the stream it subscribed to, and `to_sourcebar`
+//// builds the variant for the stream it subscribed to, and `to_sourcebar(..)`
 //// maps it one-to-one. Owner 2026-11-01 (verbatim): *"sourcebar存在利用
 //// 小段生成大段 sourcebar 的需要，即无法用timeframe隔离，要混用，所以要
 //// 变体"*. The caller separately holds its `Interval` key to select the
@@ -55,7 +55,7 @@
 ////
 //// WHY THIS MODULE HAS NO COMPOSITION. Binance's kline endpoint ALREADY
 //// serves all nine intervals the system needs, one native variant each, so
-//// `to_sourcebar` is a one-to-one mapping and every `SourceBar` interval has
+//// `to_sourcebar(..)` is a one-to-one mapping and every `SourceBar` interval has
 //// a way in. A source that does NOT serve them — IB's realtime stream
 //// gives only five seconds — composes them inside its OWN module:
 //// `ib/sourcebar.five_second_to_*` builds IB's larger variants and
@@ -74,24 +74,24 @@
 //// `takerBuyQuoteAssetVolume`, `ignore` (R28) are spelled here the way
 //// Gleam fields are spelled, never kept as a `String` to be parsed later
 //// (R13 / R21). Adding a tenth span is a new variant plus one arm in
-//// `to_sourcebar`; the compiler's exhaustiveness check is the bill.
+//// `to_sourcebar(..)`; the compiler's exhaustiveness check is the bill.
 ////
-//// WHERE IT GOES AND HOW: `to_sourcebar` is this provider's ONLY exit
+//// WHERE IT GOES AND HOW: `to_sourcebar(..)` is this provider's ONLY exit
 //// (R28) and takes ONLY its own bar. It writes the standard `SourceBar`
 //// variant of the same interval; the standard layer is the only meeting point
-//// and absorbs none of these native names. From there `sourcebar.validate`
-//// refuses an unqualified bar (R8), `sourcebar.to_databar` gives it one
-//// whole birth (R39 / R42), and `timeframe.sourcebar_gate` writes it into
+//// and absorbs none of these native names. From there `sourcebar.validate(..)`
+//// refuses an unqualified bar (R8), `sourcebar.to_databar(..)` gives it one
+//// whole birth (R39 / R42), and `timeframe.sourcebar_gate(..)` writes it into
 //// `Timeframe.working_databar`. R27: Binance's epoch-milliseconds become
 //// an absolute unix `Timestamp` HERE at the boundary, and nowhere else
 //// (R9 / R28).
 ////
-//// WHO READS THESE FIELDS: `to_sourcebar` reads the OHLCV and `open_time`.
+//// WHO READS THESE FIELDS: `to_sourcebar(..)` reads the OHLCV and `open_time`.
 //// The other native fields are held because R28 requires the native shape
 //// kept, and each gains a reader in this module when its consumer exists
 //// (R26 / R32).
 ////
-//// R19 status (2026-11-14): the one body of this module, `to_sourcebar`,
+//// R19 status (2026-11-14): the one body of this module, `to_sourcebar(..)`,
 //// is filled and pinned by a test. No `todo` remains here.
 ////
 //// TWO NATIVE SHAPES, NOT ONE (owner 2026-11-30, phase 13): the historical
@@ -101,7 +101,7 @@
 //// payload (`<symbol>@kline_<interval>`, official spot WS page surveyed
 //// 2026-11-30) is `BinanceRealtimeKline` below. Its `k.x` flag — "这根K线是否
 //// 完结" — is carried as `is_closed` and mapped by
-//// `realtime_kline_to_sourcebar` to the standard `closed: Some(bool)`. The two
+//// `realtime_kline_to_sourcebar(..)` to the standard `closed: Some(bool)`. The two
 //// shapes share the ONE standard `SourceBar` exit and are never folded
 //// together (R28); both conversions stay in this provider's module (R50).
 
@@ -257,7 +257,7 @@ pub type BinanceKline {
 /// time. `volume` arrives as a `Float` while the standard bar holds an `Int`,
 /// so the exit truncates it here — R28 puts every conversion at this exit
 /// only. SourceBar has NO ordinal field (owner 2026-12-05): the global count
-/// lives on `Timeframe.next_idx` and is passed into `to_databar` at the gate.
+/// lives on `Timeframe.next_idx` and is passed into `to_databar(..)` at the gate.
 /// This function names every interval, so a tenth span becomes an
 /// `Inexhaustive patterns` error here (R13).
 pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {

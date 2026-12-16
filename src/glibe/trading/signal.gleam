@@ -16,7 +16,7 @@
 //// three constructors below are the type-level form of the three words
 //// above; the wire spellings belong only to a codec / view boundary.
 ////
-//// R19 status: 2 bodies filled — `to_string` / `from_string`, the two
+//// R19 status: 2 bodies filled — `to_string(..)` / `from_string(..)`, the two
 //// halves of the wire codec. The wire spelling lives nowhere else
 //// (R21). No `todo` remains here.
 
@@ -41,7 +41,7 @@ pub fn to_string(signal: Signal) -> String {
 
 /// The same boundary in the other direction: a wire word read in becomes
 /// one of the three constructors, or `Nil` for a word the closed set does
-/// not have (R13 / R21). `to_string` and this function are the two halves
+/// not have (R13 / R21). `to_string(..)` and this function are the two halves
 /// of the codec; the wire spelling lives nowhere else.
 pub fn from_string(word: String) -> Result(Signal, Nil) {
   case word {

@@ -35,12 +35,12 @@ import glibe/databar.{type DataBar, DataBar}
 
 /// Welford moving-window σ over the closes. Returns σ and the carried state
 /// `(sigma_n, sigma_mean, sigma_m2)` to store on the databar for the next one
-/// (glib `bollinger.gleam:160-186`). `sigma_add` then the inverse
-/// `sigma_remove` keeps the window sliding in O(1) without materialising it
+/// (glib `bollinger.gleam:160-186`). `sigma_add(..)` then the inverse
+/// `sigma_remove(..)` keeps the window sliding in O(1) without materialising it
 /// (UC-63).
 ///
 /// Owner 2026-12-09 (R93 §3.3): this is the THIN ADAPTER — the arithmetic
-/// lives in the pure `sigma_value`; the history (the previous bar's Welford
+/// lives in the pure `sigma_value(..)`; the history (the previous bar's Welford
 /// state and the leaving bar's close) is read HERE, at the one layer that
 /// knows about the dict, and handed over as values.
 pub fn sigma_stream(
@@ -87,7 +87,7 @@ pub fn sigma_stream(
 ///
 /// Returns σ and the carried state `(sigma_n, sigma_mean, sigma_m2)` to write
 /// onto this bar for the next one (glib `bollinger.gleam:160-186`). The window
-/// slides in O(1): `sigma_add` then the inverse `sigma_remove` — the window is
+/// slides in O(1): `sigma_add(..)` then the inverse `sigma_remove(..)` — the window is
 /// never materialised (UC-63).
 pub fn sigma_value(
   close: Float,
@@ -202,7 +202,7 @@ pub fn sigma_add(
   #(next, next_mean, m2 +. delta *. delta2)
 }
 
-/// The exact inverse of `sigma_add`: remove the observation that left the
+/// The exact inverse of `sigma_add(..)`: remove the observation that left the
 /// window (glib `bollinger.sigma_remove:132-139`).
 pub fn sigma_remove(
   n: Int,

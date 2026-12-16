@@ -9,7 +9,7 @@
 ////
 //// Two defects were named, and this module closes both:
 ////
-//// 1. **The return value had no name.** `move_between` returned
+//// 1. **The return value had no name.** `move_between(..)` returned
 ////    `#(Float, Float, Float)` — three positions with no labels, so a caller
 ////    reading only a type signature could not tell magnitude from duration
 ////    from rate. That is the same disease owner named in R47: *"像这种情况……
@@ -20,11 +20,11 @@
 ////
 //// 2. **One word meant two things in one module.** `move` was the CONCEPT
 ////    (a span between two bars) AND the first RETURNED NUMBER (a share).
-////    `move_between`'s own name therefore read as "the move", while it
+////    `move_between(..)`'s own name therefore read as "the move", while it
 ////    returned three numbers whose first was also called "the move". Separating
 ////    them: THIS MODULE owns the concept as a type (`Move`); `branch.gleam`
 ////    keeps only the two branch-shaped windows that PRODUCE one
-////    (`start_end_move` / `enter_exit_move`).
+////    (`start_end_move(..)` / `enter_exit_move(..)`).
 ////
 //// NAMING.md 1.19 / 1.20 (one class, one module) and R50 (one module, one
 //// ownership relation) put the type in its own file: this module owns the
@@ -32,7 +32,7 @@
 //// `databar.gleam` and `branch.gleam` depends on it — no cycle.
 ////
 //// R19 status (2026-11-23): 2 items filled — the `Move` type and
-//// `move_between`. RED -> GREEN via `test/move_test.gleam` (5 tests: the three
+//// `move_between(..)`. RED -> GREEN via `test/move_test.gleam` (5 tests: the three
 //// named numbers, a downward move, a single-bar move, the fields being
 //// distinguishable, and the value comparing by field); the RED run was
 //// observed (93 passed / 6 failures, every new test crashing on this module's
@@ -58,16 +58,16 @@ import glibe/databar.{type DataBar, DataBar}
 ///   separates two strategies covering the same move (glib
 ///   `branch.gleam:222-228`).
 ///
-/// WRITER: `move.move_between` — the only producer. READERS: the branch
-/// windows in `branch.gleam` (`start_end_move` / `enter_exit_move`), and
+/// WRITER: `move.move_between(..)` — the only producer. READERS: the branch
+/// windows in `branch.gleam` (`start_end_move(..)` / `enter_exit_move(..)`), and
 /// whatever projects a branch onto a view (R20 / R30).
 pub type Move {
   Move(magnitude: Float, duration: Int, per_bar: Float)
 }
 
 /// The move between ANY two bars — the one measurement every profit and loss
-/// reads. `branch.start_end_move` calls it with `start_bar` / `end_bar`,
-/// `branch.enter_exit_move` with `enter_bar` / `exit_bar` (R11).
+/// reads. `branch.start_end_move(..)` calls it with `start_bar` / `end_bar`,
+/// `branch.enter_exit_move(..)` with `enter_bar` / `exit_bar` (R11).
 ///
 /// It reads `idx` and the measurement series off the two bars it is handed
 /// (R6) and knows nothing about branches, leaves or timeframes — that is why

@@ -23,7 +23,7 @@
 //// are keyed by `Interval` because that is what they vary by. A number or a
 //// mapping the system needs belongs in the module that owns it (sma / bollinger
 //// / kdj / leaf / branch / timeframe / sourcebar), NOT here. This module imports
-//// no engine module — only stdlib and `glibe/api/interval`. `validate` checks
+//// no engine module — only stdlib and `glibe/api/interval`. `validate(..)` checks
 //// COMPLETENESS (every interval present), never truth.
 ////
 //// SCOPE (R26 / R32): this file carries the indicator + structure parameters —
@@ -35,7 +35,7 @@
 //// overrides the older R91 reading): *"this function should not accept this
 //// IntervalSettings argument"*; *"this timeframe has sourcebar_list so it knows
 //// what the interval is … why send this big thing to each one?"* Therefore
-//// `databar_processing` takes NO settings bag: it reads the interval off the
+//// `databar_processing(..)` takes NO settings bag: it reads the interval off the
 //// closed SourceBar at the head of `Timeframe.sourcebar_list`, obtains this
 //// interval's numbers here, and hands each step ONLY what its body reads —
 //// `IndicatorNumbers` to the indicator chain, one `Int` to leaves/branches.
@@ -115,7 +115,7 @@ pub type IndicatorNumbers {
 }
 
 /// What `config` hands to the pipe head: the indicator's numbers and the
-/// branch's ONE number, each kept under its own ownership. `databar_processing`
+/// branch's ONE number, each kept under its own ownership. `databar_processing(..)`
 /// derives this from `sourcebar_list` and passes the two fields to their own
 /// consumers only (owner 2026-12-07, 17-01). It is never a `Timeframe` field
 /// (R46) and never a parameter of the whole line (new annotation, overrides R91).
@@ -180,7 +180,7 @@ pub fn default_settings() -> Settings {
 /// The only two numbers that vary by interval, stated once. A case over the
 /// closed set is TOTAL (core §0): adding a tenth interval is a compile error,
 /// so there is no missing key, no fallback and no `Result` at this point.
-/// Both `default_settings`' tables and `settings_for` read this one source.
+/// Both `default_settings(..)`' tables and `settings_for(..)` read this one source.
 fn per_interval(interval: Interval) -> #(SmaSeries, Int) {
   case interval {
     IntervalOneMinute -> #(SmaMedium, 40)
@@ -196,7 +196,7 @@ fn per_interval(interval: Interval) -> #(SmaSeries, Int) {
 }
 
 /// The interval's numbers, obtained WITHOUT a settings argument on the pipe:
-/// `databar_processing` reads the closed SourceBar's variant and calls this.
+/// `databar_processing(..)` reads the closed SourceBar's variant and calls this.
 /// Total by construction, so the line never needs a `Result` or an invented
 /// default (owner 2026-12-07, 17-01).
 pub fn settings_for(interval: Interval) -> IntervalSettings {
@@ -223,7 +223,7 @@ pub fn settings_for(interval: Interval) -> IntervalSettings {
 // Module note (not an item doc): this tree has no `is_product_version` flag —
 // R33 retired the runtime test steps that flag gated in glib
 // (`config.gleam:62-86`). Recorded here only so its absence is not mistaken for
-// an omission. Kept as `//` so `gleam docs` does not attach it to `for_interval`.
+// an omission. Kept as `//` so `gleam docs` does not attach it to `for_interval(..)`.
 /// One interval's settings, read from a caller-supplied `Settings`. The only
 /// way to obtain `IntervalSettings` from a `Settings`; no fabricated fallback.
 pub fn for_interval(
@@ -304,7 +304,7 @@ pub fn validate(settings: Settings) -> Result(Nil, SettingsError) {
 }
 
 /// A table over intervals is total or it is wrong; this is what makes the check
-/// happen at `validate`.
+/// happen at `validate(..)`.
 fn covers_all(
   table: Dict(Interval, value),
   item: String,

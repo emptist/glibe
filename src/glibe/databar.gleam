@@ -5,7 +5,7 @@
 //// the one place those values are named. It does not compute an indicator,
 //// settle a leaf or branch, decide a strategy, or archive a bar — those
 //// belong to `timeframe`, `leaf`, `branch` and `trading/signal`. Its birth
-//// belongs to the source: `sourcebar.to_databar` is the one conversion
+//// belongs to the source: `sourcebar.to_databar(..)` is the one conversion
 //// (R39 / R42).
 ////
 //// THE COMPLETE MEASUREMENT SET (owner 2026-11-23: *"所有技术指标，glib有的，
@@ -17,17 +17,17 @@
 //// the model owns; "chart 不消费" is never a reason to omit one. The chart
 //// the reason a field exists.
 ////
-//// WHO WRITES: `sourcebar.to_databar` writes one whole bar from ONE
-//// qualified `SourceBar` (R39); `timeframe.strategy` writes `signal` onto
+//// WHO WRITES: `sourcebar.to_databar(..)` writes one whole bar from ONE
+//// qualified `SourceBar` (R39); `timeframe.strategy(..)` writes `signal` onto
 //// the working bar with a record update (R10 / R11); each indicator step
 //// writes its result onto the same bar as its consumer appears (R26 / R32).
-//// WHO READS: `idx` is read by `leaf.leaf_size`,
-//// `branch.recognised_this_bar` (R1 / R4) and the archive/indicator lookups;
+//// WHO READS: `idx` is read by `leaf.leaf_size(..)`,
+//// `branch.recognised_this_bar(..)` (R1 / R4) and the archive/indicator lookups;
 //// owner 2026-12-15: the next bar's idx is the ARCHIVED bar's idx plus one
 //// (the `Timeframe.next_idx` field is gone — "next_idx 本身已经多余，因为已经用
 //// 更好的 archived_databar 取代了他的功能"), so the former
 //// `timeframe.bars_listed` no longer reads it;
-//// `timestamp` is read by `interval.sourcebar_closed` (R27 / R29); `signal`
+//// `timestamp` is read by `interval.sourcebar_closed(..)` (R27 / R29); `signal`
 //// is read by the view projection of the archived bar (R33 / R30) — **that
 //// application layer is MISSING** (owner 2026-12-16: *"暂时无应用，说明本来有，
 //// 但是后来重写遗漏了应用"*); OHLCV
@@ -49,10 +49,10 @@
 //// variant exists to CARRY a period change, and NO function in this system
 //// changes a `DataBar`'s period. A source that lacks an interval composes
 //// finer bars into its OWN larger variant and transforms it with
-//// `to_sourcebar` — IB does this inside `ib/sourcebar` with
+//// `to_sourcebar(..)` — IB does this inside `ib/sourcebar` with
 //// `five_second_to_*` building `IbSourceBarOneHour` etc. — so only a
 //// standard `SourceBar` reaches the system. That work ends before
-//// `sourcebar.to_databar` gives this bar its one whole birth.
+//// `sourcebar.to_databar(..)` gives this bar its one whole birth.
 //// So this type is ONE record, not a family, and holds no `interval`
 //// field: its `Timeframe` is one interval's stream and the interval is the
 //// key in `Instrument.timeframes` (R23 / R37; owner: *"你的左手不知道他是
@@ -75,7 +75,7 @@ import glibe/trading/signal.{type Signal}
 /// It is not a count of anything here. `signal` is the decision written on
 /// this very bar (`"buy"` / `"sell"` / `""`, R10 / R11; every decision is
 /// made IN the working databar, R39). Everything computed in
-/// `databar_processing` lands on this bar.
+/// `databar_processing(..)` lands on this bar.
 pub type DataBar {
   DataBar(
     idx: Int,
@@ -191,8 +191,8 @@ pub type DataBar {
 // here were field wrappers — a single-variant DataBar's fields are read
 // directly as `bar.idx` / `bar.timestamp` / `bar.signal` (verified gleam check).
 // The rules those docs named still hold, and now live with their readers:
-// idx — `leaf.leaf_size` / `branch.recognised_this_bar` (R1/R4); the NEXT bar's
+// idx — `leaf.leaf_size(..)` / `branch.recognised_this_bar(..)` (R1/R4); the NEXT bar's
 //   idx is the archived bar's idx plus one (owner 2026-12-15), passed into
-//   `to_databar` by the conversion step.
-// timestamp — `interval.sourcebar_closed` against the UTC grid (R27/R29).
-// signal — written by `timeframe.strategy`, read by the view (R10/R11/R30).
+//   `to_databar(..)` by the conversion step.
+// timestamp — `interval.sourcebar_closed(..)` against the UTC grid (R27/R29).
+// signal — written by `timeframe.strategy(..)`, read by the view (R10/R11/R30).

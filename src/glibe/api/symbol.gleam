@@ -19,7 +19,7 @@
 //// R28: each broker's native symbol lives in ITS OWN module and converts here
 //// through its own `to_symbol`. `Broker.instruments` is keyed by this one
 //// standard `Symbol` only, so one broker's spelling never crosses to another.
-//// Precedent: `binance/kline.BinanceKline` + `to_sourcebar` → the standard
+//// Precedent: `binance/kline.BinanceKline` + `to_sourcebar(..)` → the standard
 //// `api/sourcebar.SourceBar`.
 ////
 //// The `<human:>` notes in the earlier skeleton were PSEUDOCODE and examples,

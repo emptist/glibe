@@ -18,11 +18,11 @@
 //// WebSocket, so its facts are DEFINED here, not guessed by a caller:
 //// - `BinanceStream` is the CLOSED set of spot market-data streams; the kline
 ////   stream is `<symbol>@kline_<interval>`.
-//// - `binance_stream_update_interval_ms` gives each stream's OWN update speed
+//// - `binance_stream_update_interval_ms(..)` gives each stream's OWN update speed
 ////   from the official spot WS page: kline / miniTicker / ticker 1000ms,
 ////   aggTrade / bookTicker / partial-depth 100ms, trade per-fill.
 //// - `BinanceRealtimeKline` (`binance/kline.gleam`) carries the WS `k.x` flag
-////   as `is_closed`; `realtime_kline_to_sourcebar` maps it to the standard
+////   as `is_closed`; `realtime_kline_to_sourcebar(..)` maps it to the standard
 ////   `closed: Some(bool)` — a forming bar is NOT dropped here, that is the
 ////   live feed's job (frozen glib `trading/live.gleam`).
 //// - Session constants: base URL `wss://stream.binance.com:443`,

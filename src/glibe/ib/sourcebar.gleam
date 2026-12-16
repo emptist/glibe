@@ -67,23 +67,23 @@
 //// eight fields contain NO closed/completed/finished flag; `historicalDataEnd`
 //// marks the END OF A REQUEST, not one bar. Owner 2026-11-30: "并不是所有的
 //// 数据源都有明确的特别字段来判别，对于没有特别字段的，当然这个option就是
-//// 没有啦". So `to_sourcebar` fills `closed: None` — never a fabricated Bool.
+//// 没有啦". So `to_sourcebar(..)` fills `closed: None` — never a fabricated Bool.
 ////
 //// TRANSFORM vs COMPOSE — two DIFFERENT jobs, never merged (owner 2026-11-30):
-//// - "转化" (transform) = `to_sourcebar` below: ONE just-arrived `IbSourceBar`
+//// - "转化" (transform) = `to_sourcebar(..)` below: ONE just-arrived `IbSourceBar`
 ////   variant becomes the matching standard `SourceBar` variant, immediately,
 ////   one-to-one. It lives HERE, in the data-source module: "什么模块从外部
 ////   数据源获得数据，谁就做这件事…只有glibe里面对接数据源的模块做标准化
 ////   转换转化".
 //// - "合成" (compose) = `five_second_to_*` below: accumulate arriving
 ////   five-second IB bars into ONE LARGER IB VARIANT (`IbSourceBarOneHour`
-////   etc.), then hand it to `to_sourcebar`. Owner: "ib自己的数据类型合成
+////   etc.), then hand it to `to_sourcebar(..)`. Owner: "ib自己的数据类型合成
 ////   自己的数据类型，是因为其他自定义各变体向标准变体的转换必须存在".
 ////   The composed product is IB's OWN type, NOT a standard `SourceBar` —
 ////   that was the 2026-11-30 bug this file now corrects.
 ////
 //// BOUNDARY: only standard `SourceBar` variants enter `instrument` /
-//// `timeframe`. This module's `to_sourcebar` is that door; `instrument` no
+//// `timeframe`. This module's `to_sourcebar(..)` is that door; `instrument` no
 //// longer imports `IbSourceBar`. Composition of standard small bars into
 //// standard large bars is `instrument`'s separate job — the two composition
 //// steps are distinct and are never mixed.
@@ -98,7 +98,7 @@
 //// `SourceBar` + the span `OneMinute`, exactly like
 //// `BinanceKlineOneHour`. The `Ib` prefix says whose bar it is.
 ////
-//// R19 status (2026-11-30): 21 variants declared; `to_sourcebar` fills all
+//// R19 status (2026-11-30): 21 variants declared; `to_sourcebar(..)` fills all
 //// 21 cases; nine `five_second_to_*` bodies compose IB variants. Pinned by
 //// `test/ib_sourcebar_test.gleam`. No `todo` remains here.
 ////
@@ -107,9 +107,9 @@
 //// 填充。骨架的写作方式，以不影响系统正常运行为准"*). The system runs today on
 //// Binance alone; NOTHING outside `test/` imports this module. What is and is
 //// not implemented here, stated exactly:
-//// - IMPLEMENTED: the 21 official `IbSourceBar` variants; `to_sourcebar`
+//// - IMPLEMENTED: the 21 official `IbSourceBar` variants; `to_sourcebar(..)`
 ////   (transform) for all 21; the nine five-second→IB-grade `compose` bodies;
-////   the official DOWNLOAD LIMITS as code values (`ib_download_limits` below),
+////   the official DOWNLOAD LIMITS as code values (`ib_download_limits(..)` below),
 ////   so the limits are DEFINED in this module, not merely described in prose;
 ////   and the official REALTIME SUBSCRIPTION parameters (`IbRealtimeWhatToShow`
 ////   four values + their wire spellings, the five-second interval, and the
@@ -118,7 +118,7 @@
 //// - NOT IMPLEMENTED (skeleton only): the real historical-data download
 ////   (`reqHistoricalData` / wire subscription), the barSize→wire spelling, the
 ////   pacing/request throttling, and the real `reqRealTimeBars` socket wiring
-////   (`subscribe_realtime_bars`). These are left as EMPTY-BODY skeletons ON
+////   (`subscribe_realtime_bars(..)`). These are left as EMPTY-BODY skeletons ON
 ////   PURPOSE. Owner 2026-11-30, verbatim: *"要保留warnings，但是他不会影响你
 ////   编译运行的，如果用 warnings-as-error 才会不能编译，两者是有区别的。也就是说
 ////   当你想要知道哪些地方要改要补充的时候，你可以用那个wae开关，否则你可以不用。
@@ -558,7 +558,7 @@ fn accumulate(
 /// ONE arriving five-second IB bar accumulated toward ONE UTC one-minute
 /// period. Reads `growing_target_sourcebar` (an IB bar) and this arriving bar;
 /// writes `#(closed, growing)` of IB bars. On the boundary the closed
-/// `IbSourceBarOneMinute` is handed to `to_sourcebar` for the standard door.
+/// `IbSourceBarOneMinute` is handed to `to_sourcebar(..)` for the standard door.
 pub fn five_second_to_one_minute(
   growing_target_sourcebar: Option(IbSourceBar),
   arriving_ib_sourcebar: IbSourceBar,
@@ -716,7 +716,7 @@ pub type IbDownloadLimit {
 /// IB's own barSize vocabulary for a REQUEST (as opposed to `IbSourceBar`, the
 /// bar that comes back). The official "Valid Bar Sizes" set is 21 (owner:
 /// "ib自定义类型，你没有定义完整，要看ib文档来补齐"); a tenth spelling here is a
-/// compile error in `ib_download_limits` (R13). Wire spellings ("1 secs") are
+/// compile error in `ib_download_limits(..)` (R13). Wire spellings ("1 secs") are
 /// adapter data and are deliberately NOT constructors (R21).
 pub type IbBarSize {
   IbBarSizeOneSecond
@@ -822,7 +822,7 @@ pub fn request_bar_size_wire(
 /// exactly four values: TRADES / MIDPOINT / BID / ASK; and "To receive volume,
 /// VWAP, or trade count data, it is necessary to specify whatToShow as TRADES".
 /// A CLOSED set (R13): one constructor per official value, full `IbRealtime`
-/// prefix (R21); the wire spelling lives ONLY in `ib_realtime_what_to_show_wire`
+/// prefix (R21); the wire spelling lives ONLY in `ib_realtime_what_to_show_wire(..)`
 /// below, never as a constructor. Defined HERE — the push type is IB's boundary
 /// fact, not a caller string and not a system setting.
 pub type IbRealtimeWhatToShow {

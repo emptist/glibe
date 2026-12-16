@@ -17,7 +17,7 @@
 //// computed on it. It is also what makes the step movable: a function that
 //// names the record cannot leave the record, and this one did (2026-10-03)."*
 ////
-//// The pipeline shape is unchanged: `timeframe.databar_processing` keeps a
+//// The pipeline shape is unchanged: `timeframe.databar_processing(..)` keeps a
 //// step of `fn(Timeframe, ...extra) -> Timeframe` (R40 / R40-A / R41, owner
 //// 逐字 2026-11-12), and that step is the THIN ADAPTER here — it takes the
 //// `working_databar` and the settled databars out of the record, calls
@@ -38,7 +38,7 @@
 //// exact "混杂庞杂 function" the owner ruled out. The computation now lives
 //// as the `indicator` INNER PIPE in `timeframe.gleam` — one `calc_xxx` step
 //// per indicator, each calling the pure function in its own module. This
-//// file keeps only the bar-admission test (`single_bar_test`), which is a
+//// file keeps only the bar-admission test (`single_bar_test(..)`), which is a
 //// separate concern: it validates the bar the pipe produced, it does not
 //// compute indicators.
 
@@ -47,7 +47,7 @@ import gleam/int
 import gleam/list
 import glibe/databar.{type DataBar}
 
-/// Why `single_bar_test` refused a bar — glib `indicator.gleam:80-82`. Names
+/// Why `single_bar_test(..)` refused a bar — glib `indicator.gleam:80-82`. Names
 /// the two bands that broke the strict order and the bar they broke it on, so
 /// a failure points at a bar to inspect.
 pub type BarError {

@@ -36,27 +36,27 @@
 //// `SourceBar`, never a data source's own bar (`binance/kline.BinanceKline`
 //// or `ib/sourcebar.IbSourceBar`). Owner 2026-11-30: "只有标准SourceBar的
 //// 变体可以进入instrument和timeframe等内部部门". Each provider transforms
-//// its own bar in ITS OWN module by `to_sourcebar` (R28). Binance serves all
-//// nine intervals and maps one-to-one with `kline.to_sourcebar`; IB's
+//// its own bar in ITS OWN module by `to_sourcebar(..)` (R28). Binance serves all
+//// nine intervals and maps one-to-one with `kline.to_sourcebar(..)`; IB's
 //// realtime stream serves only five seconds, so `ib/sourcebar` composes
 //// five-second IB bars into IB's OWN larger variants (`five_second_to_*`)
-//// and transforms the result with its own `to_sourcebar`. Both composition
+//// and transforms the result with its own `to_sourcebar(..)`. Both composition
 //// and transformation stay inside the data-source module (R50); no provider
-//// type reaches `instrument` or this module. `sourcebar.validate` refuses
+//// type reaches `instrument` or this module. `sourcebar.validate(..)` refuses
 //// the closed `SourceBar` if unqualified
 //// (R8). The closed bar's variant is the ONE type source of its interval
-//// (owner 2026-11-21 二选一): `sourcebar_gate` takes only the `SourceBar`,
+//// (owner 2026-11-21 二选一): `sourcebar_gate(..)` takes only the `SourceBar`,
 //// not a second `interval` argument. No bar and no `Timeframe` stores an
 //// interval or a key, and NO period is ever changed here.
 //// Nothing in this module decodes a provider or invents a bar type —
 //// that boundary is upstream of the `Timeframe`.
 ////
-//// R40 / R40-A / R41: the body of `databar_processing` is
+//// R40 / R40-A / R41: the body of `databar_processing(..)` is
 //// `timeframe |> f1(settings) |> f2 ... |> fN |> working_databar_archived`.
 //// Each step is `fn(Timeframe, ...extra) -> Timeframe` (any number of extra
 //// args, but the subject is FIRST and is what comes back). `indicator` and
-//// `branches` take `IntervalSettings` as a pipe-call argument (R46: never a
-//// `Timeframe` field); `leaves` / `strategy` need no parameter. NO step takes
+//// `branches(..)` take `IntervalSettings` as a pipe-call argument (R46: never a
+//// `Timeframe` field); `leaves(..)` / `strategy(..)` need no parameter. NO step takes
 //// a bar as an argument: the bar is the `working_databar` field. R41: the
 //// pipe is a SHAPE constraint enforced by the compiler, not a formatting
 //// preference; it stops an AI from inventing parameter order and return
@@ -67,22 +67,22 @@
 //// straight line (R33): a batch is just this same pair of entry points run
 //// n times. R33: no actor, scheduler, clock, poll or heartbeat.
 ////
-//// R19 status: filled — `sourcebar_gate` (the ONE door for the SOURCEBAR:
+//// R19 status: filled — `sourcebar_gate(..)` (the ONE door for the SOURCEBAR:
 //// validate and hand back the qualified bar; NO databar built, NO state held
-//// — owner 2026-12-11 / R95), `sourcebar_to_databar` (the HANDOVER between
+//// — owner 2026-12-11 / R95), `sourcebar_to_databar(..)` (the HANDOVER between
 //// the two eras: records the bar in `sourcebar_list` and writes the converted
-//// bar into `working_databar`), `working_databar_archived` (insert by
+//// bar into `working_databar`), `working_databar_archived(..)` (insert by
 //// `working_databar.idx` into `databar_dict`, clear `working_databar`), and
-//// `databar_processing` (the inner pipe shape, R40/R41).
+//// `databar_processing(..)` (the inner pipe shape, R40/R41).
 ////
 //// OWNER 2026-12-11 (R95) — the two pipes:
 ////   OUTER: `sourcebar_gate(sourcebar)` → `timeframe |> sourcebar_to_databar
 ////   (sourcebar) |> databar_processing |> working_databar_archived`
-////   INNER (inside `databar_processing`): `indicator |> bar_admitted |> leaves
+////   INNER (inside `databar_processing(..)`): `indicator |> bar_admitted |> leaves
 ////   |> branches |> strategy`
 //// The conversion is the HANDOVER between the SourceBar era and the DataBar
 //// era, and it sits between the two, on the outer pipe.
-//// Four remain: `indicator` / `leaves` / `branches` / `strategy` — every one
+//// Four remain: `indicator` / `leaves(..)` / `branches(..)` / `strategy(..)` — every one
 //// needs a value the current skeleton holds back (a measurement series on
 //// DataBar, the leaf-death criterion, the branch_exit_leaf_size, the decision
 //// rule), all recorded in `docs/PENDING_DECISIONS.md` R.5. None invented.
@@ -90,18 +90,18 @@
 //// PHASE 10 / S1 (owner 2026-11-28; `docs/DICT-REFACTOR-ANALYSIS-2026-11-28.md:48-67`,
 //// `docs/HANDOFF.md:131-133`, `.planning/phases/10-dict-model/10-00-PLAN.md` §2):
 //// `databar_list` is now `databar_dict: Dict(Int, DataBar)`. The key is
-//// `DataBar.idx`; `working_databar_archived` inserts at `working_databar.idx`.
+//// `DataBar.idx`; `working_databar_archived(..)` inserts at `working_databar.idx`.
 //// The next bar's idx is the ARCHIVED bar's idx plus one (owner 2026-12-15:
 //// "next_idx 本身已经多余，因为已经用更好的 archived_databar 取代了他的功能")
-//// — the field is gone; `desk_ingest.feed` passes it
-//// into `to_databar` outside the gate (owner 2026-12-06), so the old
+//// — the field is gone; `desk_ingest.feed(..)` passes it
+//// into `to_databar(..)` outside the gate (owner 2026-12-06), so the old
 //// `bars_listed` / `dict.size` are deleted. A settled predecessor is read at
 //// `working_databar.idx - 1`; the databar leaving
 //// a window of `size` is at `working_databar.idx - size`. Those idx expressions
 //// are unchanged from the list form: only the carrier changed (analysis §2.1).
 ////
 //// PHASE 10 / S2 (`10-00-PLAN.md` §S2, owner 2026-11-28): `sourcebar_list`
-//// records every SourceBar that passed `sourcebar_gate`, newest first. The gate
+//// records every SourceBar that passed `sourcebar_gate(..)`, newest first. The gate
 //// conses ONLY in its `Ok` arm, so a rejected bar never enters. It stays a LIST
 //// — unlike the six dict tables: order is meaningful, it is never addressed by
 //// idx, and its only readers are the S4 ETF exporter and offline tests. No
@@ -140,7 +140,7 @@ import glibe/trading/signal
 /// inside `ib/sourcebar` (which produces IB variants and transforms them),
 /// and `instrument` no longer has a compose dispatch. This module never
 /// composes and never reads an `Interval` here. A `SourceBar` that has not
-/// closed is never passed to `sourcebar_gate` (R39).
+/// closed is never passed to `sourcebar_gate(..)` (R39).
 ///
 /// The four growing twins are the owner's "four twins" (R1); `YinBranch` /
 /// `YangBranch` are his words (R2), and R4 names `growing_yang_branch` and
@@ -242,7 +242,7 @@ pub type Timeframe {
 /// normalised from a data source's external bar (R28 / R8). It validates and
 /// records the qualified bar in `sourcebar_list`; it builds NO databar (owner
 /// 2026-12-06: *"sourcebar_gate() as its name only return sourcebar"*) — that
-/// birth is `desk_ingest.feed`'s, outside this gate. An unqualified one is
+/// birth is `desk_ingest.feed(..)`'s, outside this gate. An unqualified one is
 /// refused with a typed reason; a `SourceBar` that has not closed is ignored
 /// and held nowhere (R39).
 ///
@@ -256,9 +256,9 @@ pub type Timeframe {
 /// accumulates one: owner 2026-11-13 *"等到了 databar_processing 你按到手的
 /// 都是弄好的 databar"*. The next bar's `idx` comes from THIS Timeframe's
 /// archived bar's idx plus one (owner 2026-12-15) — owner 2026-12-05:
-/// `working_databar_archived`) — owner 2026-12-05: "idx 在 sourcebar 转化为
+/// `working_databar_archived(..)`) — owner 2026-12-05: "idx 在 sourcebar 转化为
 /// databar 前完成". The gate reads its OWN field, never the downstream
-/// `databar_dict` (no 篡位 reading the container born later). `desk_ingest.feed`
+/// `databar_dict` (no 篡位 reading the container born later). `desk_ingest.feed(..)`
 /// does not touch idx at all.
 /// 
 /// <**human: this function isnot fixed yet**>
@@ -333,7 +333,7 @@ pub fn sourcebar_to_databar(
 }
 
 /// The whole straight line. Its body is a single pipe of steps, each subject
-/// first and returning `Timeframe`, ending at `working_databar_archived`
+/// first and returning `Timeframe`, ending at `working_databar_archived(..)`
 /// (R40 / R40-A / R41). `settings` is the one interval's numbers, read by the
 /// caller off the closed `SourceBar` variant (R39 / R46); it is a pipe-call
 /// argument to the steps that need numbers, never a `Timeframe` field.
@@ -390,13 +390,13 @@ pub fn sourcebar_ingested(
 
 /// Step: UC-60 admission test on the bar `indicator` just computed (frozen glib
 /// `timeframe.gleam:380-386, 394, 470-485`). Immediately after the computation
-/// and before any consumer, `indicator.single_bar_test` checks the seven bands
+/// and before any consumer, `indicator.single_bar_test(..)` checks the seven bands
 /// are strictly ordered. A bar it refuses is **not admitted**: its
 /// `working_databar` goes back to `None` — the state between two bars — so every
-/// downstream step (`leaves` / `branches` / `strategy` / `working_databar_archived`)
+/// downstream step (`leaves(..)` / `branches(..)` / `strategy(..)` / `working_databar_archived(..)`)
 /// is a no-op and the bar never reaches a leaf, a branch, a signal, an order, a
 /// chart point or the history list. An accepted bar passes through unchanged.
-/// `indicator.single_bar_test` supplies the `BarError` that names the broken
+/// `indicator.single_bar_test(..)` supplies the `BarError` that names the broken
 /// bands; this pure domain step carries no IO (R33) and does not itself print.
 pub fn bar_admitted(timeframe: Timeframe) -> Timeframe {
   case timeframe.working_databar {
@@ -479,7 +479,7 @@ pub fn calc_bb(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
   }
 }
 
-/// The KDJ step: a thin adapter calling `kdj.kdj_stream` in its own module.
+/// The KDJ step: a thin adapter calling `kdj.kdj_stream(..)` in its own module.
 pub fn calc_kdj(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
@@ -498,7 +498,7 @@ pub fn calc_kdj(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
 
 /// The five SMA calc steps (owner 2026-12-08 layering). Each is a THIN ADAPTER
 /// in the `indicator` inner pipe: it has the `Timeframe`, reads from it only
-/// the raw values the O(1) recurrence needs, calls the ONE pure `sma.sma_value`
+/// the raw values the O(1) recurrence needs, calls the ONE pure `sma.sma_value(..)`
 /// with those values, and performs the write-back HERE on the timeframe side.
 /// The pure function knows neither `Timeframe` nor `DataBar` nor `Dict`, and is
 /// shared by all five — only the window and the write-back field differ.
@@ -582,7 +582,7 @@ pub fn calc_sma_huge(timeframe: Timeframe, window: Int) -> Timeframe {
 /// a FIELD so the next step needs no extra argument (R40 / R41). It also
 /// records settled leaves into four lists (R68): two complete (`leaf_size >= 2`)
 /// and two significant (`leaf_size >= settings.branch_exit_leaf_size`). Those
-/// lists are research records, NOT a mechanism: `branches` reads the settled
+/// lists are research records, NOT a mechanism: `branches(..)` reads the settled
 /// FIELD, never a list. `settings` is a pipe-call argument (R40-A / R46): the
 /// significance threshold is the branch's own number, never a Timeframe field.
 pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
@@ -719,7 +719,7 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
 /// R68 + owner 2026-12-05: insert a settled leaf into the complete dict iff
 /// it spans >= 2 bars (frozen glib `listed_leaf`, :457-469). KEY = the leaf's
 /// OWN `start_bar` (whole DataBar, read as a field — R88). A one-bar leaf
-/// settles and is not inserted. `leaf.leaf_size` is the same idx arithmetic (R6).
+/// settles and is not inserted. `leaf.leaf_size(..)` is the same idx arithmetic (R6).
 fn insert_if_listed(
   data_leaf_settled: Option(DataLeaf),
   working_databar: DataBar,
@@ -758,7 +758,7 @@ fn insert_if_significant(
 /// Step: branches; reads the settled leaf fields off the record and the
 /// `branch_exit_leaf_size` for this interval out of `settings` (the branch's
 /// OWN closing count, glib `config.gleam:259-274`) to hand to
-/// `branch.next_yang_branch` / `next_yin_branch`. It arrives as a pipe-call
+/// `branch.next_yang_branch(..)` / `next_yin_branch(..)`. It arrives as a pipe-call
 /// argument (R40-A / R50), never as a `Timeframe` field (R46).
 pub fn branches(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
   case timeframe.working_databar {

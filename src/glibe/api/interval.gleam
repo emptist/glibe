@@ -23,7 +23,7 @@
 //// 2026-11-13: *"转换周期的工作是在SourceBar层面完成的"*, so the change
 //// happens before a `DataBar` exists and `DataBar` needs no variant.
 ////
-//// R29: `sourcebar_closed` is a UTC unix-second grid. An exchange whose
+//// R29: `sourcebar_closed(..)` is a UTC unix-second grid. An exchange whose
 //// grid is not UTC-aligned (US equities open 09:30 Eastern, one hour
 //// earlier in summer) is a market-calendar debt: when a consumer for that
 //// market exists it belongs to that market's rules with `tzif`, never to a
@@ -32,14 +32,14 @@
 ////
 //// NAMING (owner 2026-11-15): the noun comes from the `SourceBar` Type,
 //// the verb is `close`, and neither is `bucket` / `ends` / `started`. The
-//// difference from `timeframe.working_databar_archived` is a difference
+//// difference from `timeframe.working_databar_archived(..)` is a difference
 //// of VALUES: a `SourceBar` closes when its period completes, while
 //// `working_databar` was already closed on entry and is archived when the
 //// computation assigned to it is done. Owner's verbatim words are in
 //// `docs/RULINGS.md` (2026-11-15 执行注记).
 ////
-//// R19 status: 4 bodies filled — `all` / `to_string` / `from_string` (the
-//// `Interval` codec pair) and `sourcebar_closed` (the unix grid test,
+//// R19 status: 4 bodies filled — `all` / `to_string(..)` / `from_string(..)` (the
+//// `Interval` codec pair) and `sourcebar_closed(..)` (the unix grid test,
 //// R27 / R29). No `todo` remains here.
 
 import gleam/time/timestamp.{type Timestamp}
@@ -71,7 +71,7 @@ pub type Interval {
 /// The closed set of all nine intervals, in `Interval`'s constructor order.
 /// This list is the one assertion about the system's interval set (glib
 /// `interval.gleam:84-86`); config's completeness check and the round-trip test
-/// read it. Adding a constructor makes `to_string` / `from_string` / `sourcebar_closed`
+/// read it. Adding a constructor makes `to_string(..)` / `from_string(..)` / `sourcebar_closed(..)`
 /// fail to compile until every arm names it, which is what keeps this list honest.
 pub fn all() -> List(Interval) {
   [
@@ -119,7 +119,7 @@ pub fn from_string(name: String) -> Result(Interval, Nil) {
   }
 }
 
-/// The name is settled as `sourcebar_closed` (RULINGS.md:2829-2843): the noun
+/// The name is settled as `sourcebar_closed(..)` (RULINGS.md:2829-2843): the noun
 /// comes from the `SourceBar` Type and `close` stays in the function name; the
 /// official conventions page has no rule for Bool/predicate verb tense.
 /// READS: the `Interval` key of `Instrument.timeframes` and one absolute
@@ -137,7 +137,7 @@ pub fn from_string(name: String) -> Result(Interval, Nil) {
 /// `sourcebar` names the one Type in this question and `closed` is the
 /// verb IN the name. A candle's `open` means open and its `close` means
 /// close; there is no other word for either. This is NOT
-/// `timeframe.working_databar_archived`: that bar was already closed
+/// `timeframe.working_databar_archived(..)`: that bar was already closed
 /// before it entered the system, and `archived` names the end of the work
 /// THIS system assigned to it (R39). No calendar, no offset, no system
 /// clock.

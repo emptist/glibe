@@ -12,7 +12,7 @@
 //// ONE NATIVE TYPE, DECODED HERE: `GET /api/v3/klines` returns an ARRAY OF
 //// ARRAYS. This boundary reads that wire straight into Binance's ONE native
 //// kline type `kline.BinanceKline` (12 official fields, strong types, interval
-//// carried by the variant) and hands it to `kline.to_sourcebar`, the single
+//// carried by the variant) and hands it to `kline.to_sourcebar(..)`, the single
 //// standard exit. There is no second wire-shaped kline type — owner 2026-12-01:
 //// *"为什么一个类型弄出两套东西，正确的类型设计了不用"*.
 ////
@@ -25,11 +25,11 @@
 //// 没有用到，也不要丢失，要保留"*. Fields 7–11 are carried even though only
 //// 0–6 feed a standard bar today (R26).
 ////
-//// WHY THE DECODE IS PURE AND SEPARATE: `decode_klines` takes a payload
+//// WHY THE DECODE IS PURE AND SEPARATE: `decode_klines(..)` takes a payload
 //// STRING, so a test pins it with a REAL captured response from
-//// `data-api.binance.vision` — no network in the test gate. `fetch_klines`
+//// `data-api.binance.vision` — no network in the test gate. `fetch_klines(..)`
 //// is the only impure function: it builds the GET, calls `httpc.send`,
-//// checks the status, then hands the body to `decode_klines`. This is the
+//// checks the status, then hands the body to `decode_klines(..)`. This is the
 //// sans-IO split (core §11): a request builder + a response parser, with
 //// the boundary kept to one function.
 ////
@@ -44,7 +44,7 @@
 //// The clock is read BEFORE the klines are fetched, so the comparison is
 //// conservative — a bar that closed in between is refused and arrives on the
 //// next poll, rather than arriving with values that were still moving.
-//// THE MODEL ASKS NO CLOCK (R33): `timeframe.sourcebar_gate` stays pure, and
+//// THE MODEL ASKS NO CLOCK (R33): `timeframe.sourcebar_gate(..)` stays pure, and
 //// a `SourceBar` that has not closed never reaches it (R39) — the provider is
 //// where that question is answered (frozen glib: *"the provider drops every
 //// kline the exchange has not closed"*, `glib/trading/live.gleam:30`).
@@ -192,7 +192,7 @@ pub fn interval_to_binance_string(interval: Interval) -> String {
 /// native `kline.BinanceKline` (all 12 official fields, strong types, interval
 /// carried by the variant — no second wire type), keeps only the klines the
 /// exchange has CLOSED (their `close_time` is not after `exchange_now_ms` —
-/// the exchange's own clock), then hands them to `kline.to_sourcebar`, the
+/// the exchange's own clock), then hands them to `kline.to_sourcebar(..)`, the
 /// single standard exit (R28/R50).
 /// A malformed numeric field becomes `FetchBadNumber(field_index)` — refusal
 /// with the field's location, never a panic and never a fake value.
@@ -229,7 +229,7 @@ pub fn decode_server_time(payload: String) -> Result(Int, FetchError) {
 /// Decode the raw array-of-arrays STRAIGHT into the ONE native `BinanceKline`
 /// — all twelve official fields, strong types, interval carried by the variant.
 /// PURE: a captured payload pins it with no network. Public so a test can read
-/// the twelve native fields (R47: name the reader); `decode_klines` is the
+/// the twelve native fields (R47: name the reader); `decode_klines(..)` is the
 /// reader that turns these into standard `SourceBar`s.
 ///
 /// THE DECODE SHAPE: `decode.list(of: decode.dynamic)` reads each row as twelve
@@ -548,7 +548,7 @@ fn status_to_error(status: Int) -> FetchError {
 
 /// The impure boundary: build `GET /api/v3/klines?symbol=…&interval=…&limit=…`,
 /// send it with `httpc`, require status 200, and hand the body to
-/// `decode_klines` together with the EXCHANGE's clock. Never falls back to
+/// `decode_klines(..)` together with the EXCHANGE's clock. Never falls back to
 /// synthetic bars: any failure is returned so the caller can log and retry
 /// (R33, no fake data).
 ///

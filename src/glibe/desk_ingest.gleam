@@ -4,7 +4,7 @@
 ////
 //// This holds the pure Desk→Desk ingest previously located at
 //// `app/mutate.gleam:240-269`. It routes one qualified `SourceBar` by the three
-//// domain identity keys through `sourcebar_gate` → `databar_processing` → the
+//// domain identity keys through `sourcebar_gate(..)` → `databar_processing(..)` → the
 //// three `put_*` write pairs, and returns the ONE archived `DataBar`. It is
 //// domain state work (R33, G1/G5), the glibe counterpart of glib
 //// `trading/ingest.gleam:57-71`.
@@ -32,7 +32,7 @@ import glibe/timeframe
 /// READS: `desk` and its three owner Dicts; WRITES: a new `Desk`.
 /// Owner 2026-12-05: this layer does NOT touch idx. The conversion step
 /// numbers the bar with the archived bar's ordinal plus one (owner 2026-12-15)
-/// and passes it into `to_databar`; SourceBar carries no ordinal.
+/// and passes it into `to_databar(..)`; SourceBar carries no ordinal.
 /// Phase 10 S1: the returned bar's key comes from the gate's `working_databar.idx`
 /// (the single source of truth), then `databar_dict` is read BY that key —
 /// no `max_idx` / `dict.size - 1` guessing. `Error(Nil)` on a rejected bar,

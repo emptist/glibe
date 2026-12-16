@@ -46,8 +46,8 @@ import glibe/sma
 /// `kdj_m_period`.
 ///
 /// Owner 2026-12-09 (R93 §3.3): the previous bar's K / D come in as VALUES
-/// (the caller prepares them); the arithmetic is the pure `kdj_value` and the
-/// pure `sma.sma_value`. The window's extremes are still computed here, because
+/// (the caller prepares them); the arithmetic is the pure `kdj_value(..)` and the
+/// pure `sma.sma_value(..)`. The window's extremes are still computed here, because
 /// the amortised rescan needs the whole idx RANGE (R93 §3.1.1 class C) —
 /// that one is the algorithm's own requirement, not a convenience lookup.
 pub fn kdj_stream(
@@ -157,7 +157,7 @@ pub fn kdj_stream_with(
 /// (R93 §3.3: no dead parameters).
 ///
 /// Returns RSV, K, D and J. M is NOT here: M is a moving mean of K, which is
-/// the O(1) `sma.sma_value` recurrence — the caller runs it with this bar's K.
+/// the O(1) `sma.sma_value(..)` recurrence — the caller runs it with this bar's K.
 ///
 /// **RSV is returned, not discarded** (owner 2026-12-11, R94 §1.2): *"databar
 /// 有没有存 rsv？应该存，glib如果按照我要求做的，就必定存了"* — the RSV is a

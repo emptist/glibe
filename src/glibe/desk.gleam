@@ -9,8 +9,8 @@
 //// `account.gleam`, both id types in `id.gleam`.
 ////
 //// READS: `BrokerId`, `Broker`.
-//// WRITES: `Desk.brokers`. `get_broker` reads the broker under a key;
-//// `put_broker` writes the recomputed broker back under that key.
+//// WRITES: `Desk.brokers`. `get_broker(..)` reads the broker under a key;
+//// `put_broker(..)` writes the recomputed broker back under that key.
 //// A missing key is `Nil` (core §6 / R37); see `id.gleam`.
 ////
 //// R42 (owner, verbatim): *"但是他上面不再有东西，这是设计要求，
@@ -36,15 +36,15 @@
 ////
 //// R65 §3 / R69 §3 (owner): production had NO birth point for the nested
 //// chain, so a Desk starting empty (`mutate.initial`) could never process one
-//// bar. `broker_at` below is the birth point at THIS level: it reads the
+//// bar. `broker_at(..)` below is the birth point at THIS level: it reads the
 //// `brokers` Dict and, on a miss, writes the `Broker` constructor directly at
 //// the point of need (R64 — the constructor IS the birth, no `new`). The
-//// recomputed broker is written back by `put_broker` in the same route (R50).
-//// The same rule is applied at the two levels below: `broker.instrument_at`
-//// and `instrument.timeframe_at`. No type changes (shape A′, R65 §4).
+//// recomputed broker is written back by `put_broker(..)` in the same route (R50).
+//// The same rule is applied at the two levels below: `broker.instrument_at(..)`
+//// and `instrument.timeframe_at(..)`. No type changes (shape A′, R65 §4).
 ////
-//// R19 status: 3 bodies filled — `broker_at` (RED→GREEN via
-//// `test/runtime_publish_test.gleam`), `get_broker` / `put_broker` (this
+//// R19 status: 3 bodies filled — `broker_at(..)` (RED→GREEN via
+//// `test/runtime_publish_test.gleam`), `get_broker(..)` / `put_broker(..)` (this
 //// layer's read/write pair, R50). The Desk holds ONE `brokers` Dict; there is
 //// no `DeskId` and no second Desk. No `todo` remains here.
 
@@ -66,7 +66,7 @@ pub fn get_broker(desk: Desk, id: BrokerId) -> Result(Broker, Nil) {
 }
 
 /// READ down: the broker under this key. The caller writes any recomputed
-/// broker back with `put_broker` in the same step (R50).
+/// broker back with `put_broker(..)` in the same step (R50).
 ///
 /// MISS BIRTH IS UNRESOLVED (16-04): R86 made `Broker` a provider variant, so
 /// an empty holder must be either `BinanceBroker` or `IBBroker`. Which one is

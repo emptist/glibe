@@ -9,7 +9,7 @@
 ////
 //// READS: nothing.
 //// WRITES: `BrokerId`, `AccountId` — the two keys.
-//// `string_to_broker_id` / `string_to_account_id` are here because an
+//// `string_to_broker_id(..)` / `string_to_account_id(..)` are here because an
 //// `opaque` constructor is invisible outside its own module, so the only
 //// way to build these keys must live with them (R13, core §3; measured
 //// `error: Use of private value`). Both directions are `x_to_y`
@@ -20,7 +20,7 @@
 //// the caller already holds the key (R37) — so each `get_*` returns
 //// `Result(value, Nil)` (core §6), as `api/interval.from_string` already
 //// does. A typed error carrying the key back would also let a value like
-//// `NoSuchTimeframe(..)` come out of `get_broker`: well-formed, absurd,
+//// `NoSuchTimeframe(..)` come out of `get_broker(..)`: well-formed, absurd,
 //// and unobjected-to (core §2.2). `NoSuch*` was never an owner word
 //// (R47); the whole cross-level error union is DELETED by R50.
 ////
@@ -47,14 +47,14 @@ pub opaque type AccountId {
 }
 
 /// A boundary spelling becomes the key of `Desk.brokers`. The only way in,
-/// because `BrokerId` is opaque. This is the `string_to_broker_id` half of the
-/// two-way conversion; `broker_id_to_string` below is the other (R21).
+/// because `BrokerId` is opaque. This is the `string_to_broker_id(..)` half of the
+/// two-way conversion; `broker_id_to_string(..)` below is the other (R21).
 pub fn string_to_broker_id(spelling: String) -> BrokerId {
   BrokerId(spelling)
 }
 
 /// A boundary spelling becomes the key of `Broker.accounts`. This is the
-/// `string_to_account_id` half of the two-way conversion; `account_id_to_string`
+/// `string_to_account_id(..)` half of the two-way conversion; `account_id_to_string(..)`
 /// below is the other (R21).
 pub fn string_to_account_id(spelling: String) -> AccountId {
   AccountId(spelling)
@@ -63,7 +63,7 @@ pub fn string_to_account_id(spelling: String) -> AccountId {
 /// `BrokerId` read back at a boundary. The constructor is `opaque`, so
 /// this half of the codec must sit in the SAME module as the type (R50 §3,
 /// measured `error: Use of private value`); a caller outside cannot
-/// destructure it. `string_to_broker_id` and this function are the two
+/// destructure it. `string_to_broker_id(..)` and this function are the two
 /// directions of the one key.
 pub fn broker_id_to_string(id: BrokerId) -> String {
   let BrokerId(spelling) = id

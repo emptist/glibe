@@ -2,7 +2,7 @@
 //// by KDJ's M.
 ////
 //// **WHAT THIS MODULE IS NOW (owner 2026-12-12)**: a single pure function,
-//// `sma_value`, over plain numbers — no `DataBar`, no `Dict`, no `Timeframe`.
+//// `sma_value(..)`, over plain numbers — no `DataBar`, no `Dict`, no `Timeframe`.
 //// It does not import `gleam/dict` and does not import `glibe/databar`.
 ////
 //// **WHAT IT WAS, AND WHY IT IS GONE**:
@@ -17,7 +17,7 @@
 ////     the same single need — the Bollinger centre line. Owner 2026-12-12:
 ////     *"其实不就是 config里面用enum设置了bbm用什么吗？… 需要那么横跨多个module
 ////     各种imports然后得到一个就在鼻子底下的数值？"* The translation is now
-////     spelled out **in the step that uses it** (`timeframe.calc_bb`), reading
+////     spelled out **in the step that uses it** (`timeframe.calc_bb(..)`), reading
 ////     `working_databar.sma_xxx` and `settings.sma_xxx_window_size` directly.
 ////   - `set_sma_of` had ZERO production callers: the five `calc_sma_*` steps
 ////     write the NAMED fields directly (`DataBar(..bar, sma_tiny: value)`),
@@ -30,7 +30,7 @@
 //// R50 (one module, one ownership relation): it owns the RECURRENCE, nothing
 //// else. It reads no record and writes no record — the caller does both.
 ////
-//// R19 status (2026-11-23, updated 2026-12-12): one body — `sma_value`.
+//// R19 status (2026-11-23, updated 2026-12-12): one body — `sma_value(..)`.
 //// The three accessors and the two stream wrappers are gone; the black-box
 //// chain (`sma_stream` / `sma_series`) was retired on 2026-12-11 because
 //// production had no caller for it (R96).
@@ -52,7 +52,7 @@
 //// bars is `working_databar.idx` (the ordinal is continuous from 0), and
 //// the previous bar's ordinal is `archived_databar.idx`. `dict.size` would
 //// be O(n) where the idx is O(1), and it would make the caller compute a
-//// number the module can derive itself. So `sma_value` takes the count it
+//// number the module can derive itself. So `sma_value(..)` takes the count it
 //// needs AS A NUMBER — the caller reads it off the bar it already has.
 //// **WHY THE MODULE SURVIVES**: the recurrence is shared — the five SMA
 //// series and KDJ's M run the same add-arriving / subtract-leaving mean.
@@ -61,7 +61,7 @@
 //// R50 (one module, one ownership relation): it owns the RECURRENCE, nothing
 //// else. It reads no record and writes no record — the caller does both.
 ////
-//// R19 status (2026-11-23, updated 2026-12-12): one body — `sma_value`.
+//// R19 status (2026-11-23, updated 2026-12-12): one body — `sma_value(..)`.
 //// The three accessors and the two stream wrappers are gone; the black-box
 //// chain (`sma_stream` / `sma_series`) was retired on 2026-12-11 because
 //// production had no caller for it (R96).
@@ -83,7 +83,7 @@
 //// bars is `working_databar.idx` (the ordinal is continuous from 0), and the
 //// previous bar's ordinal is `archived_databar.idx`. `dict.size` would be
 //// O(n) where the idx is O(1), and it would make the caller compute a number
-//// the module can derive itself. So `sma_value` takes the count it needs AS
+//// the module can derive itself. So `sma_value(..)` takes the count it needs AS
 //// A NUMBER — the caller reads it off the bar it already has.
 
 import gleam/int

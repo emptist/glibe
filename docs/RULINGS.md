@@ -9305,3 +9305,19 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.7）：
 `leaf_depth` · `branch.lower_case_type_name` · `branch.enter_exit_move` ·
 `branch.start_end_move` · `DataBar.signal` —— **域模型在，应用层没跟上来**。
+
+### R102.3 — **引用 function 必须写 `(..)`**（owner 2026-12-16，逐字）
+
+> *"你以后要注意，当引用function时，要写 leaf_depth(..) 不要写leaf_depth misleading"*
+
+**规则**：注释/文档里引用一个 **function** 时，写成 `name(..)`（有模块前缀则 `mod.name(..)`）。
+**不写括号会被读成字段或变量** —— 而本项目里同一个名字**常常既是函数又是别的**：
+`leaf_depth` / `leaf_size` / `leaf_cma` / `kdj_value` / `sma_value` / `sigma_value` …
+⇒ **不写括号 = misleading**。
+
+**不适用**：**type**（`DataBar`）、**field**（`sma_tiny`）、**module**（`indicator`）
+—— 它们本来就没有括号；record update 写 `DataBar(..bar, field: v)`。
+
+**已落地**：全仓 `src/` 的注释扫了一遍 —— **24 个文件、232 处**函数引用补上 `(..)`；
+**未误伤** type / field / module 名（已抽查 `DataBar`、`sma_tiny`、`indicator`、`interval`）。
+166 passed · 五门禁 0 · WAE 9。
