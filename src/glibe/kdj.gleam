@@ -172,9 +172,28 @@ pub fn kdj_value(
 ) -> #(Float, Float, Float, Float) {
   // A flat window is not an error — RSV is the conventional neutral 50 (glib
   // `kdj.gleam:29`).
-  let rsv = case kdj_h -. kdj_l <=. 0.0001 {
-    True -> 50.0
-    False -> { close -. kdj_l } /. { kdj_h -. kdj_l } *. 100.0
+  //
+  // Owner 2026-12-16: the guard used to be `kdj_h -. kdj_l <=. 0.0001` — an
+  // ABSOLUTE threshold, so it treated "very nearly flat" as "flat" and
+  // silently replaced a quotient that IS defined with the neutral 50; and it
+  // does not scale (0.0001 is 1% of a 0.01-priced asset, 0.00001% of a
+  // 1000-priced one).
+  //
+  // Gleam answers the real question: division by zero is not an error in Gleam
+  // (it yields 0.0 — the `gleam/float` docs, "Division by zero"), and
+  // `float.divide` returns a `Result`, so the only thing to ask is whether
+  // the quotient is DEFINED.
+  //
+  // The plain formula is safe however small the denominator gets: `close` is
+  // always inside `[kdj_l, kdj_h]` (they are the window's min and max, and the
+  // window includes the bar in hand), so the quotient stays in [0, 1] and the
+  // RSV in [0, 100].
+  //
+  // glib is frozen and got this wrong; owner 2026-12-16: *"已经冻结的项目glib也
+  // 可以犯错，所以你按照正确的去做就对了。"*
+  let rsv = case float.divide(close -. kdj_l, kdj_h -. kdj_l) {
+    Ok(quotient) -> quotient *. 100.0
+    Error(_) -> 50.0
   }
   let previous_k_value = case previous_k {
     Some(value) -> value

@@ -9180,3 +9180,44 @@ R92（owner 2026-06-06）裁的是"**每指标一个 dict**"；15-01 做成了"*
 ⇒ **R92 的裁决没有被撤销，但它的实现从未存在过** ⇒ 现在树里**没有**任何过程状态 dict。
 ⇒ 重做时按 R103：形态按成本定，helper type 按 `OriginalTypeNameHelper` 命名，
 **helper 必须挂在真正存在的 type 上**（R32/R46）—— **不得为了命名而凭空造 type**。
+
+---
+
+## R104 — Gleam 的规则就是规则；glib 冻结了就可以犯错（owner 2026-12-16）
+
+owner 逐字：
+
+> *"你完全不需要担心erlang语言的规则。gleam编译会解决，不需要你操心。已经冻结的
+> 项目glib也可以犯错，所以你按照正确的去做就对了。"*
+
+### 三条含义
+
+1. **只按 Gleam 的规则推理** —— 不要拿 Erlang 的语义推 Gleam。
+   （**实测教训**：我 2026-12-16 测了 `erl -eval '1.0/0.0'` ⇒ `badarith` 崩溃，
+   就断言"Gleam 里除零会崩"，并据此给一整段 issue 写错结论。
+   **Gleam 的 `/.' 返回 0.0**（官方文档 `gleam/float` §"Division by zero"：
+   *"Gleam … does not have partial functions and operators in core so instead
+   division by zero returns zero"*）。**两个语言必须分别实测。**）
+
+2. **glib 是冻结的、可以犯错** ⇒ **不必复制 glib 的错**。
+   R42 说 glibe = 抄 glib + **owner 修正** ⇒ 修正的依据是**owner 的话**或
+   **语言/数学的正确性**，不是 glib 的现状。
+
+3. ⇒ **不必等裁决**：只要**能说清"正确"是什么**，就按正确的做。
+   **但改动必须可证** —— 例如 RSV 改成 `float.divide` 的 `Result` 之后能证明
+   *"`close` 恒在窗口的 `[min, max]` 内 ⇒ 商恒在 [0,1] ⇒ RSV 恒在 [0,100]"*，
+   这才是"正确"；**不是**"我觉得更优雅"。
+
+### R104 附：Gleam 浮点除法（**实测于本项目 gleam_stdlib 1.0.5**）
+
+| 表达式 | 结果 |
+|---|---|
+| `1.0 /. 0.0` | **0.0** |
+| `0.0 /. 0.0` | **0.0** |
+| `-1.0 /. 0.0` | **0.0** |
+
+⇒ **Gleam 不崩**（Erlang 的 `/` 才崩）⇒ **魔法阈值没有兜底必要性**；
+需要"除零可检查"时用 **`float.divide(a, b) -> Result(Float, Nil)`**
+（`float.divide(1.0, 0.0) == Error(Nil)`）。
+⇒ **已应用**：RSV 的守卫从 `<= 0.0001` 改成 `float.divide` 的 `Result`（D1），
+见 `docs/ISSUE-2026-12-16-logic-parity-glib-vs-glibe.md` §6.6。
