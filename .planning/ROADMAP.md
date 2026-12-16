@@ -100,6 +100,18 @@ Plans:
 **Plans**: 3.
 - [x] 15-01 (DONE 2026-12-06, `15-01-SUMMARY.md`): `IndicatorKey` + `IndicatorState`
   tuple + `StateDict` container in `indicator_state.gleam`; zero behaviour change.
+- [x] **15-01 REVERTED 2026-12-16 (R103)**: the container is **DELETED**
+  (`src/glibe/indicator_state.gleam` + its test gone; 162 passed, five gates 0,
+  WAE 9). Owner 2026-12-16: *"严禁再出现一堆数字的tuple"* — and the 13-slot
+  UNTITLED tuple was in fact **against R92 itself** (R92 wanted one dict PER
+  indicator, so each could have its own value type; one shared dict forces one
+  shared value type ⇒ unnamed slots). It was also never used: production zero
+  references, and its own 30-line header made it look finished. **R92's ruling
+  stands; its implementation never existed.** The redo (below) must follow
+  **R103**: the carrier is a helper type or a dict, chosen by cost; a helper
+  type is named `pub type OriginalTypeNameHelper`; **no tuple of numbers, ever**.
+  ⇒ The redo FIRST needs each indicator to have its own type (R32/R46) — a
+  helper type must hang off a type that really exists.
 - [ ] 15-02 (**PLAN ready 2026-12-07**): migrate KDJ cached extrema into the dict (values looked back from
   `databar_dict`, UC-64 amortisation unchanged); stream-end one-time assembly.
 - [ ] 15-03 (**PLAN ready 2026-12-07**): migrate Bollinger Welford / SMA five series by measured speed.

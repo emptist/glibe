@@ -221,3 +221,79 @@ owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue�
   （删）；`desk_ingest` / `sourcebar_export`（**保留**，是设计的一部分，标"未接线"）
 - **新增 batch 7**：`IndicatorSettings` / `StructureSettings` / `IntervalSettings` ——
   **需 owner 一句**（是否同 R46 的 `TimeframeSettings` 一并处理）
+
+## 9. `IndicatorState`：为什么存在、为什么还在、怎么处置（owner 2026-12-16）
+
+### 9.1 owner 的裁决（逐字）
+
+> *"我在问的是 IndicatorState 这个垃圾，无耻的垃圾，到底为什么存在？如果完全没有用，
+> 为什么还在？"*
+>
+> *"至于计算kdj和其他指标时，所需要的中间状态，如果是必须的，注意是必须的，
+> 不可避免的，则可采用 helper type 或 dict来做，要看成本多高。如果要做成helper type，
+> 命名要一目了然，根据type做，加上helper后缀，即 pub type OriginalTypeNameHelper,
+> 严禁再出现一堆数字的tuple"*
+
+### 9.2 **它为什么存在**（事实链，可核）
+
+| 环节 | 事实 |
+|---|---|
+| 1. R92（owner 2026-06-06）裁 | *"过程状态每指标一个 dict（value=异构tuple，非裸Float非wrapper ADT）取代 XXXState type"* |
+| 2. 实现（15-01）做成了 | **一个** `Dict(IndicatorKey, IndicatorState)`，value 是**所有指标共用的 13 槽 tuple** |
+| 3. 差距 | R92 要的是**每指标一个 dict**（⇒ 每个 dict 的 value 类型可以不同 ⇒ 每个指标的状态是自己的类型）。实现做成了**一个 dict 装所有指标** ⇒ **被迫共用一个 value 类型** ⇒ **13 个无名槽位是 Gleam 类型系统的将就，不是设计** |
+| 4. 范围 | 模块头自己写着 *"SCOPE OF THIS PLAN: define the container only. **NO indicator is migrated**"* ⇒ 迁移从未做 |
+| 5. 前提 | 模块头第 51 行写着 *"0..4 five SMA carried means (Float values — **the bar is not carrying them**)"* ⇒ **但现在的 `DataBar` 确实携带它们**（`sma_tiny`…`sma_huge` / `sigma_n` / `sigma_mean` / `sigma_m2` / `k` / `d` / `j` / `m`，`databar.gleam:99,133-137,161-166`）⇒ **它写的前提已经不成立了** ⇒ 它是**过时前提的化石** |
+
+### 9.3 **它为什么还在**（四个机制，与 §8.3 的根因对应）
+
+1. **它有自己的测试，而且测试是绿的** ⇒ `test/indicator_state_test.gleam`（154 行）测的是一个
+   **没有任何指标使用**的容器 ⇒ **"跑测试看绿"的工作流里它显得健康** ⇒
+   **没有任何机制会问"谁在用你"**（M1 缺失）。
+2. **"容器先建，迁移后做"** ⇒ 15-01 交付了容器，迁移计划从未执行 ⇒ 未接线的容器永远留在树里。
+3. **30 行的模块头在自我辩护** ⇒ 它解释了槽位、解释了"不是 wrapper ADT"、解释了为什么用别名
+   ⇒ **下一轮读文档的人（或 AI）会把它当成设计** ⇒ 文档把自己的错误升格成设计。
+4. **它看起来"已实现"** ⇒ 类型齐全、函数齐全（`empty`/`neutral`/`read`/`write`）、测试齐全
+   ⇒ 在任何"这个模块完成了吗"的检查里都答"完成了"。
+
+⇒ **一句话**：**它不是被需要的，是被"看起来已完成"保护下来的。**
+
+### 9.4 **处置：DONE —— 删掉了**（`src/glibe/indicator_state.gleam` + `test/indicator_state_test.gleam`）
+
+- **生产零引用** ⇒ 删它**不损失任何功能**；
+- 中间状态**已经在 `DataBar` 的具名字段上**（`sma_*` / `sigma_n` / `sigma_mean` / `sigma_m2` /
+  `k` / `d` / `j` / `m`）⇒ **递推照常工作**；
+- owner 明令 *"严禁再出现一堆数字的tuple"* ⇒ 13 槽无名 tuple **出局**；
+- ⇒ 162 passed（169 − 7 个孤儿测试），五门禁 0，WAE 9（= 基线）。
+
+⚠️ **R92 的状态因此变了**：R92 的**容器实现从未落地过**，现在树里**没有**任何
+"过程状态 dict"。R92 的**裁决本身没有被撤销**（"每指标一个 dict"仍是目标），
+但**实现要从零开始**，且**形态按 owner 2026-12-16 的指示重新定**（见 §9.5）。
+⇒ ROADMAP 的 "OPEN (R92)" 要改写成"裁决在，实现从未落地，现在重做"。
+
+### 9.5 **中间状态的正确形态（owner 2026-12-16 的裁决，作为实施规格）**
+
+**前提**：中间状态是**必须的、不可避免的**（递推必需上一根的值）：
+- SMA 的 carried mean（上一根的均值）
+- KDJ 的上一根 K / D（M 是 K 的滚动均值）
+- Bollinger 的 Welford 三件（`n` / `mean` / `m2`）
+- KDJ 窗口内的极值（high / low 及其 bar idx）
+
+**载体（三选一，按成本定）**：
+
+| 形态 | 成本 | 何时选 |
+|---|---|---|
+| **A. 放在 `DataBar` 上**（现状） | 每 bar 复制 **26 个字段**；R92 实测 **27–31× 隔离** | 指标少、或字段本来就属于 bar（`k`/`d`/`j`/`m`/`sigma_*` 确实是 bar 的事实） |
+| **B. helper type** | 每个指标一个类型，各带**具名字段** | 状态**不属于 bar**、字段多、需要类型保证 |
+| **C. dict**（每指标一个） | 一次 `Dict` 查 | 同 B，但要跨 bar 累积 |
+
+**helper type 的命名规则（owner 逐字）**：
+> *"命名要一目了然，根据type做，加上helper后缀，即 pub type OriginalTypeNameHelper"*
+
+⇒ 例如：原 type 是 `Kdj` ⇒ **`pub type KdjHelper`**；原 type 是 `Bollinger` ⇒
+**`pub type BollingerHelper`**；原 type 是 `Sma` ⇒ **`pub type SmaHelper`**。
+⚠️ **但 glibe 现在没有 `Kdj` / `Bollinger` / `Sma` 这些 type** ⇒
+**helper type 必须挂在真正存在的 type 上**（R32/R46：字段加在真正拥有它的 type 上），
+**不得为了给 helper 命名而凭空造 type**。
+⇒ **实施顺序（不自己发明）**：先有指标自己的 type ⇒ 才有 `XxxHelper`。
+⇒ **不变量（owner）**：**严禁再出现一堆数字的 tuple** —— 任何
+`#(Float, Float, Float, …)` 形态的状态一律不合法。

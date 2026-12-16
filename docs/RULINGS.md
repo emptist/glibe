@@ -9141,3 +9141,42 @@ owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue�
 
 **七个防复发机制**（M1 模块头写生产调用方 / M2 不许"容器先建" / M3 测试绿≠被用 /
 M4 迁移即删 / M5 引用必须能核 / M6 参数名必须是法定名 / M7 查零引用是固定动作）。
+
+---
+
+## R103 — 中间状态的形态与 helper 命名（owner 2026-12-16）
+
+owner 逐字：
+
+> *"至于计算kdj和其他指标时，所需要的中间状态，如果是必须的，注意是必须的，
+> 不可避免的，则可采用 helper type 或 dict来做，要看成本多高。如果要做成helper type，
+> 命名要一目了然，根据type做，加上helper后缀，即 pub type OriginalTypeNameHelper,
+> 严禁再出现一堆数字的tuple"*
+
+### 三段含义
+
+1. **中间状态是必须的、不可避免的** —— 递推必需上一根的值（SMA 的 carried mean ·
+   KDJ 的上一根 K/D · Bollinger 的 Welford 三件 · KDJ 窗口内的极值）。
+   **不许假装它不存在。**
+2. **载体**：**helper type** 或 **dict**，**按成本选**（第三种是现状：放在 `DataBar` 上，
+   每 bar 复制 26 字段，实测 27–31× 隔离）。
+3. **helper type 的命名**：`pub type OriginalTypeNameHelper` —— **根据 type 做，
+   加 `Helper` 后缀**（`Kdj` ⇒ `KdjHelper`；`Bollinger` ⇒ `BollingerHelper`；
+   `Sma` ⇒ `SmaHelper`）。
+
+### **不变量（owner）**
+
+**严禁再出现一堆数字的 tuple。**
+⇒ 任何 `#(Float, Float, Float, …)` 形态的**状态**一律不合法。
+⇒ **这条直接判了 `IndicatorState` 死刑**（13 槽无名 tuple）—— **已删除**
+（生产零引用；中间状态本来就在 `DataBar` 的具名字段上，删它不损失功能；
+162 passed，五门禁 0，WAE 9）。
+
+### 与 R92 的关系（**R92 的实现从未落地**）
+
+R92（owner 2026-06-06）裁的是"**每指标一个 dict**"；15-01 做成了"**一个 dict +
+所有指标共用的 13 槽 tuple**" ⇒ **与 R92 自己相反**（R92 要每指标自己的 value 类型，
+共用就逼出了无名槽位）。
+⇒ **R92 的裁决没有被撤销，但它的实现从未存在过** ⇒ 现在树里**没有**任何过程状态 dict。
+⇒ 重做时按 R103：形态按成本定，helper type 按 `OriginalTypeNameHelper` 命名，
+**helper 必须挂在真正存在的 type 上**（R32/R46）—— **不得为了命名而凭空造 type**。
