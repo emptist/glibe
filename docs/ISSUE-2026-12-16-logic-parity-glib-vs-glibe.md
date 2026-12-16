@@ -1,0 +1,188 @@
+# ISSUE — 2026-12-16：glib ↔ glibe 的**计算逻辑**对照（KDJ / SMA / leaf / branch）
+
+> owner 逐字：*"对比 glib kdj等指标计算方法，branch leaf 结构定义方法，从计算逻辑上
+> 而不是代码一一对应上，是否正确。明白吗？实现可以用不同方法和技巧，但是逻辑必须正确。
+> 如果发现问题，那么流程仍然是一贯的，写issue报告，制定fix计划，GDLTDD执行fixing，
+> 积分有限，尽量节省，今天做不完就等下次积分来了再继续"*
+
+**方法**：只比**逻辑**（公式、时序、边界、状态递推），不比代码形状 ——
+glib 用 `list` 载体、glibe 用 `dict` + `archived_databar`，**那是允许的差异**。
+
+---
+
+## 1. 已核实：**五项全部一致** ✅
+
+### 1.1 KDJ（glib `kdj.gleam` 全文 139 行 ↔ glibe `kdj.gleam`）
+
+| 逻辑点 | glib | glibe | 判定 |
+|---|---|---|---|
+| **RSV 分母保护** | `highest -. lowest <=. 0.0001 ⇒ 50.0`（"a flat window is not an error — RSV is the conventional neutral 50"） | 同式同值 | ✅ |
+| **RSV 公式** | `(close -. lowest) /. (highest -. lowest) *. 100.0` | 同 | ✅ |
+| **窗口定义** | `kdj_window_size` 根，**含当前根**（`w - 1` 根已结算 + 当前） | 同（`batch_window` 取 idx 范围 `idx-w+1 .. idx-1` + 当前根） | ✅ |
+| **摊销极值** | 缓存上一根的 `kdj_h/kdj_h_idx/kdj_l/kdj_l_idx`；`leaving_idx = working.idx - w`；**离场根是缓存极值才重扫**（`batch_window`），否则只折入新根 | 同式同条件 | ✅ |
+| **第一根的缓存种子** | `(working.high, working.idx, working.low, working.idx)` | 同 | ✅ |
+| **K/D 种子** | `previous_k`/`previous_d` = `50.0`（无上一根时） | 同（`previous_k_value`/`previous_d_value`） | ✅ |
+| **alpha** | `1.0 /. kdj_k_period` | 同 | ✅ |
+| **D 的 alpha** | **与 K 同一个 alpha**（"idib wins over ibOptions: D is smoothed with the same alpha as K, not a separate 1/2"） | 同 | ✅ |
+| **J** | `3.0 *. k -. 2.0 *. d` | 同 | ✅ |
+| **写回顺序** | `k`/`d`/`j` **先写上 bar**，因为 **M 读这根新算的 k** | 同（代码里先 `DataBar(..working, k:, d:, j:)` 再算 M） | ✅ |
+| **M 的载体** | 通用 `sma.sma(working, list, kdj_m_period, raw_of=k, carry=m, write=m)` —— **不是** `mean_of` 数组 | `sma.sma_value(k, previous.m, held, leaving_k, kdj_m_period)` | ✅ |
+| **M 的离场根** | `sma` 内部取窗口外那根的 `k` | `dict.get(idx - kdj_m_period).k` | ✅ |
+
+### 1.2 SMA 递推（glib `sma.gleam:63-96` ↔ glibe `sma.gleam`）
+
+| 分支 | glib（`list.split(databar_list, size - 1)`） | glibe（`sma_value`） | 判定 |
+|---|---|---|---|
+| **窗口** | `size - 1` 根已结算 + 当前根 | 同 | ✅ |
+| **无已结算** | `set_mean(working, raw)` | `previous_mean = None → arriving` | ✅ |
+| **不足窗口** | `held = 已结算根数`；`(held * mean_of(previous) + raw) / (held + 1)` | `held = working_databar.idx`（= 已结算根数）；同式 | ✅ |
+| **窗口满** | `(size * mean_of(previous) + raw - raw_of(leaving)) / size` | 同式 | ✅ |
+| **载体差异** | `mean_of(previous)` 取**上一根**的 carried mean | `archived_databar` 的 carried mean | ✅ 等价 |
+
+⚠️ **`held` 的等价性证明**：glib 分支 2 只在"已结算 ≤ size-1"时进入，此时
+`list.length(settled)` = 已结算根数 = `working_databar.idx`（序号连续）⇒ **相等**；
+窗口满时两个实现都走分支 3，不用 `held` ⇒ **无差异**。
+
+### 1.3 leaf 的结构与规则（glib `leaf.gleam` ↔ glibe `leaf.gleam`）
+
+| 逻辑点 | glib | glibe | 判定 |
+|---|---|---|---|
+| **结构** | `YinLeaf(start_bar, end_bar: Option, corner_bar)` / `YangLeaf(...)` | 同（字段同名同序） | ✅ |
+| **leaf law 3（死亡）** | yin：`databar.sma_tiny >. leaf.start_bar.sma_tiny` ⇒ 死 | 同式 | ✅ |
+| **yang 镜像** | `sma_tiny <. start_bar.sma_tiny` ⇒ 死 | 同式 | ✅ |
+| **settled 的 end** | `Some(last_bar)`（**上一根**，不是杀死它的那根） | `Some(previous_databar)` | ✅ 等价 |
+| **杀死它的那根** | 归**新叶**（`YinLeaf(databar, None, databar)`） | 同 | ✅ |
+| **角落移动** | `sma_tiny <. corner_bar.sma_tiny` ⇒ 角落到本根；否则角落不动；**start 永不动** | 同 | ✅ |
+| **`leaf_size`** | settled：`end.idx - start.idx + 1`；growing：`working.idx - start.idx + 1` | 同（待终检，见 §3） | ✅ |
+| **`leaf_depth`** | corner→top 的**份额**（share），"A share, not a difference" | 同（待终检） | ✅ |
+
+### 1.4 branch 的结构与规则（glib `branch.gleam` ↔ glibe `branch.gleam`）
+
+| 逻辑点 | glib | glibe | 判定 |
+|---|---|---|---|
+| **结构** | `YinBranch(start_bar, enter_bar, end_bar: Option, exit_bar: Option)` / `YangBranch(...)` | 同 | ✅ |
+| **R2 互补链** | yin branch 骑 **yang** leaf | 同（glibe 的类型注释明写 "Rides yang leaves (R2)"） | ✅ |
+| **无 growing branch 时** | 需 `recognised` **且** 有上一根**已结算的对极 leaf** ⇒ 新 branch：`start_bar = prev.corner_bar`、`enter_bar = databar` | 同式同字段 | ✅ |
+| **有 growing branch 时** | `leaf_size(riding, databar) >= exit_size` ⇒ settled（`end_bar = riding.start_bar`、`exit_bar = databar`），否则原样保持 | 同式同字段 | ✅ |
+
+### 1.5 CMA 递推（glib `leaf.gleam:119-159` ↔ glibe `leaf.gleam`）
+
+| 逻辑点 | glib（`cma_recurrence`） | glibe（`leaf_cma`） | 判定 |
+|---|---|---|---|
+| **平均的是均线不是价格** | `raw_of = b.sma_tiny` | `databar.sma_tiny` | ✅ |
+| **上一根的 carried mean** | 按 leaf 极性取 `yin_leaf_cma`/`yang_leaf_cma` | 同（`cma_of_previous_bar`） | ✅ |
+| **本根出生** | `start_idx == databar.idx` ⇒ `raw` | `held = 0` ⇒ `sma_tiny` | ✅ |
+| **递推式** | `held = idx - start_idx`；`(prev * held + raw) / (held + 1)` | 同式 | ✅ |
+
+⚠️ **唯一差异（不是逻辑差异）**：glib 在"有上一根"时用
+`let assert Ok(previous) = list.first(...)` ⇒ 无上一根会**崩**；
+glibe 用 `previous_mean = None → raw` ⇒ **不崩**（R93 §3.3 的"不崩"原则）。
+⇒ **glibe 更稳健**，**逻辑等价**。
+
+---
+
+## 2. 结论
+
+**已核实的五项（KDJ / SMA 递推 / leaf / branch / CMA），glibe 与 glib 的计算逻辑一致。**
+⇒ **没有发现需要 fix 的逻辑差异** ⇒ **本轮没有 fix 计划**（流程的"写 issue →
+定计划 → GDLTDD"在**无差异**时不启动）。
+
+⇒ **但"没差异"只覆盖已核实的五项** —— 下面的清单**还没核**，积分用完前必须做完。
+
+## 3. 待核清单（**下次积分优先**）
+
+| # | 核查对象 | glib 位置 | 为什么重要 |
+|---|---|---|---|
+| N1 | **`branch.recognised_this_bar` / `exited_branch` / `recognised_start_idx`** | `branch.gleam:194-233` | branch 的**识别规则**（哪根被承认、哪根退出）——比结构更可能藏逻辑差 |
+| N2 | **`bollinger` 的七条线** | glib `bollinger.gleam` | 七条线的**顺序**（音乐 staff）、`bb_multiplier` 的用法、上下轨的钳制 |
+| N3 | **`leaf_depth` 的份额公式** | `leaf.gleam:63+` | 份额 vs 差值；顶/角的方向（yin 顶=start、yang 顶=corner） |
+| N4 | **`leaf_size` 的 growing 分支** | `leaf.gleam:45-50` | growing 用 `working.idx`、settled 用 `end.idx` —— **glibe 是否也这样** |
+| N5 | **管道的步序** | glib `timeframe.gleam` `databar_processing` | indicator → single_bar_test → leaves → branches → strategy → archive；glibe 是否同序同义 |
+| N6 | **`single_bar_test`（UC-60）检查项集合** | glib `indicator.gleam` | 算术自检的**检查项**是否一致（漏一项 = 漏一个缺陷） |
+| N7 | **`leaf_cma` 的"上一根在同一叶内"前提** | glib `leaf.gleam:144-146` | glib 说"叶子只在结算那根被替换" ⇒ 上一根必在同一叶；glibe 若用 `archived_databar` 会不会取到**跨叶**的上一根 |
+
+⚠️ **N7 特别值得查**：glib 的 `cma_recurrence` 用 `list.first(databar_list)`（上一根），
+并靠"叶子不跨根替换"保证上一根在同一叶内。glibe 用 `archived_databar` —— **同一根**，
+前提同样成立（叶子在本根出生时 `held = 0` 走 raw 分支）⇒ **推断一致，但仍要终检**。
+
+## 4. 顺带确认（今天已做）
+
+- **glibe 的 `DataBar` 携带全部中间状态**（`sma_*` / `sigma_n` / `sigma_mean` / `sigma_m2` /
+  `k` / `d` / `j` / `m`）⇒ 今天删掉 `IndicatorState` **不损失任何逻辑**（R103）。
+
+---
+
+## 5. 分母保护：**实测**、真正用意、合理性，以及全仓除法点扫查
+
+> owner 2026-12-16：*"gleam语言分母是0时，你猜猜结果是多少？需要分母保护吗？或者说
+> 分母保护的真正用意是什么？合理吗？"*
+
+### 5.1 **实测**（Erlang/OTP 29，2026-12-16）
+
+```erlang
+1.0 / 0.0   ⇒ ** badarith ** ⇒ 进程崩溃
+0.0 / 0.0   ⇒ ** badarith ** ⇒ 进程崩溃
+```
+
+⇒ **Erlang 的 `/` 不是 IEEE 的 Infinity —— 除零直接抛 `badarith`。**
+Gleam 的 `/.` 编译成 Erlang 的 `/` ⇒ **Gleam 里浮点除零 = 崩溃**（不是 Inf，不是 NaN）。
+
+⇒ **分母保护的第一层用意（防崩溃）是必需的**，不是风格偏好。
+
+### 5.2 **真正用意**（比"防除零"更深一层）
+
+glib `kdj.gleam:29-33` 说得很准：
+
+> *"A flat window is not an error — RSV is the conventional neutral 50,
+> **the defined value of an undefined quotient** (idib), not an invented default."*
+
+⇒ **真正用意 = 给"商无定义"一个定义值**：
+窗口全平（`highest == lowest`）时 RSV 无定义 ⇒ **定义为中性 50**。
+这是**语义裁决**（idib 的定义），**不是**发明的默认值 ⇒ **"平 ⇒ 50" 本身合理**：
+中性值不引入方向性偏差。
+
+### 5.3 **可疑的是那个阈值 `0.0001`，不是"保护"这件事**
+
+| 判据 | 说的是什么 |
+|---|---|
+| **防崩溃真正需要的** | 分母 **恰好为 0** ⇒ 判 `highest == lowest` 就够 |
+| **代码里用的** | `highest -. lowest <=. 0.0001` ⇒ 把"**接近**平"也算平 |
+| **问题** | `0.0001` 是**绝对阈值**，与尺度无关：价格 0.01 的资产上它是 **1%** 的差（不小），价格 1000 的是 **0.00001%**（可忽略）⇒ **同一个阈值在不同资产上含义不同** |
+| **更严谨的两种写法** | ① 精确判 `highest == lowest`（只防崩溃，语义上"接近平"仍按公式算）② 相对判据 `highest -. lowest <=. 0.0001 *. highest`（与尺度无关） |
+
+⇒ ⚠️ **这是 glib 的数值逻辑** ⇒ R42（glibe = 抄 glib + **owner 修正**）⇒
+**改它要 owner 点头** ⇒ 本 issue 只登记，**不改**。
+
+### 5.4 **全仓除法点扫查**（补课铁律：扫全类，不只查被点名的那一处）
+
+12 个 `/` 的点，分母能否为 0：
+
+| 位置 | 分母 | 能否为 0 | 判定 |
+|---|---|---|---|
+| `kdj.gleam:177` | `kdj_h -. kdj_l` | **会** | ✅ **有保护**（`<= 0.0001`） |
+| `leaf.gleam:116` | `start_bar.sma_tiny` | ⚠️ **会**（`sma_tiny` 出生值 0.0） | ❌ **无保护** |
+| `leaf.gleam:121` | `corner_bar.sma_tiny` | ⚠️ **会** | ❌ **无保护** |
+| `move.gleam:85` | `from_sma_tiny` | ⚠️ **会** | ❌ 无保护 |
+| `move.gleam:87` | `duration` | ⚠️ 会（duration=0） | ❌ 无保护 |
+| `bollinger.gleam:123` | `sigma_state.0`（n） | ⚠️ n=0 | ⚠️ 不可达（该分支要求 `n >= window`） |
+| `bollinger.gleam:215` | `next`（n-1） | ⚠️ n=1 ⇒ 0 | ✅ **不可达**（remove 只在 `n > window` 时发生 ⇒ n ≥ 2） |
+| `bollinger.gleam:200` | `next`（n+1） | ❌ | ✅ |
+| `leaf.gleam:181` | `held + 1` | ❌ | ✅ |
+| `sma.gleam:124` | `held + 1` | ❌ | ✅ |
+| `sma.gleam:134` | `window` | ⚠️ 配置为 0 | ⚠️ 配置错误类 |
+| `kdj.gleam:96` | `kdj_k_period` | ⚠️ 配置为 0 | ⚠️ 配置错误类 |
+
+⇒ **`leaf_depth`（`leaf.gleam:116/121`）是真正的风险点**：
+分母是 `sma_tiny`，而 `DataBar` 出生时 `sma_tiny = 0.0`
+⇒ **在指标算出来之前调用 `leaf_depth` ⇒ `badarith` 崩溃**。
+⇒ **它与 glib 逐行一致**（`glib/src/glib/leaf.gleam:63-70` 同样没有保护）
+⇒ **不是 glibe 的偏差，是继承的洞** ⇒ 需要 owner 裁决怎么补（保护值？还是保证调用时序？）。
+
+### 5.5 **待 owner 裁决（两项，不自己动）**
+
+| # | 事项 | 我的建议 |
+|---|---|---|
+| D1 | **RSV 的阈值**：`0.0001`（绝对）→ 精确判等 或 相对判据 | 建议**相对判据**（与尺度无关）；但这是 glib 的数值逻辑，需 owner 点头 |
+| D2 | **`leaf_depth` 的除零**：分母 `sma_tiny` 可为 0 | 建议**保护**（份额无定义时给 0.0 或 1.0，需 owner 定语义）；或保证只在指标算完后调用 |
+
+⇒ 这两项**都不是"glibe 与 glib 的逻辑偏差"**，而是**共同的缺陷**（除 D1 的阈值选择外）。
