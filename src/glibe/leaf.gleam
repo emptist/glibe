@@ -101,9 +101,24 @@ pub fn leaf_size(leaf: DataLeaf, databar: DataBar) -> Int {
   end_bar_idx - start_idx + 1
 }
 
-/// The leaf's magnitude as a share, read off `start_bar` and `corner_bar`.
-/// A view projection reads it for a settled leaf (R20 / R30); it is a
-/// measurement, not the closing decision — that is `leaf_size` (R6).
+/// The leaf's magnitude read off `start_bar` and `corner_bar` — corner to
+/// top. Owner's question for it: *"how 'deep' they are? (corner to top)"*
+/// (glib `leaf.gleam:53` quotes it, [user 2026-10-02]); which end is the top
+/// follows from leaf law 3 — a yin leaf's top is its start (the corner is the
+/// low), a yang leaf's top is its corner.
+///
+/// **The SHARE form (a fraction of the top) is not the owner's** — glib gives a
+/// reason for it but no quotation, and glibe's earlier note called it "R3
+/// (owner verbatim)", which was wrong: R3 (`docs/RULINGS.md:34`) is *"CMA 当然
+/// 同样是选定均线的均值呀"* — about the CMA, not the depth. Owner 2026-12-16:
+/// *"leaf_depth 是什么，他不在我设计之中."* ⇒ **the form is UNDECIDED**; see
+/// `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.6.
+///
+/// **The application layer is MISSING** (owner 2026-12-16: *"暂时无应用，说明本来有，
+/// 但是后来重写遗漏了应用"*) — glib had a web/dashboard layer that read these
+/// measurements; glibe is a rewrite whose application layer was left out.
+/// So the reader named below EXISTS in the design but not yet in the tree —
+/// it is a gap to close, not a reader to delete.
 pub fn leaf_depth(leaf: DataLeaf) -> Float {
   // R3: the top of a yin leaf is its start (the corner is the low); a yang
   // leaf mirrors it. Both are read off the two bars the leaf already names,

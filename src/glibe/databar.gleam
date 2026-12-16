@@ -28,7 +28,9 @@
 //// 更好的 archived_databar 取代了他的功能"), so the former
 //// `timeframe.bars_listed` no longer reads it;
 //// `timestamp` is read by `interval.sourcebar_closed` (R27 / R29); `signal`
-//// is read by the view projection of the archived bar (R33 / R30); OHLCV
+//// is read by the view projection of the archived bar (R33 / R30) — **that
+//// application layer is MISSING** (owner 2026-12-16: *"暂时无应用，说明本来有，
+//// 但是后来重写遗漏了应用"*); OHLCV
 //// are read by the indicator step (R28 / R39).
 ////
 //// R39 (owner, verbatim): *"数据来到我们的系统，合格的sourcebar变成working

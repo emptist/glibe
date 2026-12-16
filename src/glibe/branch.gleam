@@ -4,7 +4,9 @@
 ////
 //// This module owns `DataBranch` and its measurements: a function here
 //// constructs one, reads one of its four bars, or computes a measurement
-//// that a view projection reads (R20 / R30). `timeframe.branches` reads the
+//// that a view projection reads (R20 / R30). **The application layer is
+//// MISSING** — glib had it, glibe's rewrite left it out (owner 2026-12-16).
+//// `timeframe.branches` reads the
 //// `Timeframe.yin_leaf_settled` / `yang_leaf_settled` fields, calls these
 //// functions, and writes `growing_yin_branch` / `growing_yang_branch` and
 //// `yin_branch_dict` / `yang_branch_dict` back onto the record (R40 / R41;
@@ -137,9 +139,12 @@ pub fn branch_size(branch: DataBranch) -> Option(Int) {
   }
 }
 
-/// The polarity name a view projection reads to label a `YinBranch` or a
-/// `YangBranch` (R20 / R30). It is projected from the constructor, so the
+/// The polarity name of a `YinBranch` or a
+/// `YangBranch`. It is projected from the constructor, so the
 /// spelling cannot contradict the value it names (R2).
+/// **The application layer that would read it is MISSING** (owner 2026-12-16:
+/// *"暂时无应用，说明本来有，但是后来重写遗漏了应用"*) — a gap to close, not a
+/// reader to delete.
 pub fn lower_case_type_name(data_branch: DataBranch) -> String {
   case data_branch {
     YinBranch(..) -> "yin"
@@ -151,7 +156,8 @@ pub fn lower_case_type_name(data_branch: DataBranch) -> String {
 /// — the move the STRUCTURE made, from its corner to where it actually died.
 /// `start_end_move` reads `start_bar` and `end_bar` and hands them to
 /// `move.move_between`. A view projection reads the result off
-/// `yin_branch_dict` / `yang_branch_dict` (R20 / R30); a growing branch has no
+/// `yin_branch_dict` / `yang_branch_dict` (R20 / R30) — **that application layer
+/// is MISSING** (owner 2026-12-16). A growing branch has no
 /// `end_bar` to measure, so the result is `None` (R1 / core §2), never a bare
 /// `Move`.
 ///
@@ -170,7 +176,8 @@ pub fn start_end_move(branch: DataBranch) -> Option(Move) {
 /// The actionable window of a branch, `enter_bar` to `exit_bar` (R11) — the
 /// move anyone could have acted on, from the bar it was recognised to the bar
 /// it was recognised as dead. A view projection reads it from the ended branch
-/// (R20 / R30); `None` while no `exit_bar` exists, because one end of a move
+/// (R20 / R30) — **that application layer is MISSING** (owner 2026-12-16);
+/// `None` while no `exit_bar` exists, because one end of a move
 /// is not a move (R1 / R5). It calls `move.move_between`.
 ///
 /// `enter_exit_move` says the PAIR it measures. The old name `recognised_move`

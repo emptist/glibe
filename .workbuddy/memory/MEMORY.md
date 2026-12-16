@@ -156,3 +156,12 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   **形态待 owner 一句话**（建议先删函数：形态未裁决 + 生产零引用）；
   **D2（分母 sma_tiny=0）随之解决**。
   ⇒ **引用前先确认那个编号说的是不是这件事**（R101.1 的 M5）。
+- **2026-12-16 修正（"重写遗漏了应用"）**：owner 逐字 *"暂时无应用，说明本来有，但是
+  后来重写遗漏了应用"* ⇒ 我把"view projection 读取它"判成**幻觉读者**是**方向错误**：
+  **glib 本来有 web/dashboard/wisp 应用层**，glibe 重写时漏了 ⇒ ⇒ 那些是
+  **"还没接回来的读者" = 缺口，不是垃圾** ⇒ 注释改写为"那个会读它的应用层 MISSING"。
+  ⇒ **两条判据必须分开**：①**这个概念/形态是 owner 说的吗**（归属，如 `leaf_depth`
+  的**份额形态** ⇒ 不是 ⇒ 待裁决）②**这个读者存在吗**（存在性 ⇒ view 层**设计里有**
+  ⇒ 缺口）⇒ **混用两条会把"缺应用层"误判成"AI 垃圾"**。
+  ⇒ **欠账清单**（§8.7）：`leaf_depth` · `branch.lower_case_type_name` ·
+  `branch.enter_exit_move` · `branch.start_end_move` · `DataBar.signal`。
