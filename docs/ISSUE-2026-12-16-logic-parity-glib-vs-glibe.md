@@ -186,3 +186,84 @@ glib `kdj.gleam:29-33` 说得很准：
 | D2 | **`leaf_depth` 的除零**：分母 `sma_tiny` 可为 0 | 建议**保护**（份额无定义时给 0.0 或 1.0，需 owner 定语义）；或保证只在指标算完后调用 |
 
 ⇒ 这两项**都不是"glibe 与 glib 的逻辑偏差"**，而是**共同的缺陷**（除 D1 的阈值选择外）。
+
+---
+
+## 6. 分母保护：**更正** —— Gleam 里除以 0 返回 0.0（owner 2026-12-16 的指正）
+
+> owner 逐字：*"gleam允许分母为0，官方文档有。"*
+
+### 6.1 **我错了：我只测了 Erlang 层**
+
+**实测（本项目实际用的 `gleam_stdlib 1.0.5`，Gleam 1.19.2 / OTP 29）**：
+
+| 表达式 | 结果 |
+|---|---|
+| `1.0 /. 0.0` | **0.0** |
+| `0.0 /. 0.0` | **0.0** |
+| `-1.0 /. 0.0` | **0.0** |
+| `5.0 /. 2.0` | 2.5 |
+
+**官方文档**（`gleam_stdlib` `gleam/float` §"Division by zero"）：
+
+> *"Gleam runs on the Erlang virtual machine, which does not follow the IEEE 754
+> standard for floating point arithmetic and does not have an `Infinity` value.
+> **In Erlang division by zero results in a crash, however Gleam does not have
+> partial functions and operators in core so instead division by zero returns
+> zero**, a behaviour taken from Pony, Coq, and Lean."*
+
+⇒ **Gleam 的 `/.' 不编译成 Erlang 的 `/`** ⇒ 它有专门处理 ⇒ **除零返回 0.0**。
+⇒ 我先测了 `erl -eval '1.0/0.0'`（⇒ `badarith`）就下了结论 —— **测错了层**。
+
+### 6.2 **§5 的结论作废，并被推翻**
+
+| §5 写的（**错**） | 更正后 |
+|---|---|
+| "Gleam 里浮点除零 = 崩溃（`badarith`）" | ❌ **作废** ⇒ 返回 **0.0** |
+| "分母保护的第一层用意（防崩溃）是必需的" | ❌ **作废** ⇒ **Gleam 不崩**，没有"必需"这层 |
+| "`leaf_depth` 无保护 ⇒ `badarith` 崩溃风险" | ❌ **作废** ⇒ 它返回 0.0（**语义**可疑，但不是崩溃） |
+| "`move.gleam:85` 同样" | ❌ 同上 |
+
+⇒ **分母保护的"真正用意"现在只剩一层，就是 owner 问的那层：**
+**给"商无定义"一个定义值。**
+⇒ 而 **`0.0001` 这个绝对阈值因此更可疑了** —— 它**不再有任何兜底必要性**，
+纯粹是语义选择，而它**与尺度无关**（价格 0.01 的资产上 0.0001 是 1%；价格 1000 的是 0.00001%）。
+
+### 6.3 **Gleam 给的正解：`float.divide` 返回 `Result`**
+
+同一份官方文档：
+
+> *"Returns division of the inputs as a `Result`."*
+> `float.divide(1.0, 0.0) == Error(Nil)`
+
+⇒ **Gleam 语言本身提供了"除零是可检查的"这条路** ⇒ 不需要魔法阈值：
+
+```gleam
+case float.divide(close -. kdj_l, kdj_h -. kdj_l) {
+  Ok(value) -> value *. 100.0
+  Error(_) -> 50.0   // 商无定义 ⇒ 中性 50（idib 的定义值）
+}
+```
+
+⇒ **这样**：① **阈值消失**（不再有"接近平"的尺度问题）
+② **语义精确**（只有**真的**除零才走中性值）
+③ **与 Gleam 的 `Result` 风格一致**（R13 闭集用类型表达状态）
+
+⇒ ⭐ **这才是"分母保护的真正用意"在 Gleam 里的正确实现方式**：
+**不是猜一个阈值，是问一次"这个商有没有定义"。**
+
+### 6.4 **待 owner 裁决（D1，更正后）**
+
+| 事项 | 现状（glib 与 glibe 相同） | 建议 | 需 owner |
+|---|---|---|---|
+| **D1** | RSV：`highest -. lowest <=. 0.0001 ⇒ 50.0`（**绝对阈值**） | 改用 `float.divide` 的 `Result`：真除零 ⇒ 50；否则照公式 ⇒ **阈值消失** | ✅ 要（改 glib 的数值逻辑，R42） |
+| **D2** | `leaf_depth`：分母 `sma_tiny` 为 0 ⇒ **份额变成 0.0**（不崩，但语义可疑） | 份额无定义时的取值要 owner 定（0.0 / 1.0 / `Result`） | ✅ 要 |
+
+⚠️ **D2 不是崩溃问题**（我 §5 写错了）—— 是**语义问题**：
+`sma_tiny` 为 0 的那根 bar 上，"深度份额"算出来是 0.0，与"深度真的是 0"**无法区分**。
+
+### 6.5 **一条要进记忆的语言事实**
+
+**Gleam 的浮点除零返回 0.0（不崩溃）**；Erlang 的 `/` 才是 `badarith`。
+⇒ 两者**必须分别实测** —— 测 Erlang 推 Gleam 会得到相反结论。
+⇒ 需要"除零可检查"时用 **`float.divide` → `Result`**。

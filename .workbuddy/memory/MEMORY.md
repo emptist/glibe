@@ -135,3 +135,10 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   已删该句，树里另外三处 core §7 准确⇒保留）· **PDCA 被藐视**（Check 的结果必须驱动
   Act **回到 Plan**，不是"再改一版看看"）。**教训第三次**：引用必须能核到出处，
   核不到写"未知来源"，**不许挂 owner 的名字**。
+- **语言事实（Gleam 除零）**：`1.0 /. 0.0` = **0.0**（**不崩溃**）；`0.0 /. 0.0` = 0.0。官方文档
+  `gleam/float` §"Division by zero"：*"Gleam … does not have partial functions … so
+  instead division by zero returns zero"*（Pony/Coq/Lean 的行为）。⚠️ **Erlang 的 `/` 才是
+  `badarith` 崩溃** ⇒ **测 Erlang 推 Gleam 会得到相反结论**（我 2026-12-16 犯过）。
+  要"除零可检查"用 **`float.divide(a,b) -> Result(Float, Nil)`**（`Error(Nil)`）。
+  ⇒ 推论：**魔法阈值（如 RSV 的 `<= 0.0001`）没有兜底必要性** ⇒ 用 `Result` 精确表达
+  "商无定义"（idib 的 RSV=50 是语义裁决，非防崩溃）。
