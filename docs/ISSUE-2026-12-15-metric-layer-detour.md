@@ -134,7 +134,7 @@ sma_of, set_sma_of 这种烂名字"*），12-13 删掉它们之后 `sma.gleam` *
 1. **type / function / field 的名字是既定的**（法律）—— 不是风格偏好。
 2. **参数名与变量名必须一致地用这些法定名** ⇒ 不发明"为了这个函数而造"的词。
 3. **设计对 + 归属对 ⇒ 永无冲突** ⇒ 所以**不需要"名字→字段"的翻译层**
-   （`sma_of` / `size_of` / `previous_kdj` 全部是翻译层的产物）。
+   （`sma_of` / `size_of` / `previous_kdj(..)` 全部是翻译层的产物）。
 
 **规则（可执行）**：函数参数与局部变量名，**只能用系统里已有的 type / function /
 field 名**，或明确的领域实义词；**不得为某个函数专门造词**。
@@ -158,9 +158,9 @@ RULINGS 是**裁决记录**，不是我的笔记：
 | **`account` 模块** | 生产零引用、**测试也零引用** | **纯空壳** |
 | **`desk_ingest` / `sourcebar_export`** | 生产零引用，但**是设计的一部分**（R33/R89） | **该有，只是没接线** —— 与上面两个不同 |
 | **`sma_of` / `set_sma_of` / `size_of`** | glib 继承的"名字→字段"翻译层 | **已删**（12-13） |
-| **`from_string`** ×2（`api/interval.gleam:107`、`trading/signal.gleam:46`） | **R90 明令** "no from(..)"；同族已有正确的 `string_to_broker_id` / `string_to_account_id` / `string_to_symbol` | **不一致，改** |
+| **`from_string(..)`** ×2（`api/interval.gleam:107`、`trading/signal.gleam:46`） | **R90 明令** "no from(..)"；同族已有正确的 `string_to_broker_id(..)` / `string_to_account_id(..)` / `string_to_symbol(..)` | **不一致，改** |
 | **`IndicatorSettings` / `StructureSettings` / `IntervalSettings`** | **R46 的同族病**：owner 逐字 *"TimeframeSettings 是AI搞出来的东西，我不知道是啥玩意"* ⇒ owner 删了 `TimeframeSettings`，**却留着这三个** | **该问**（可能整族都是） |
-| **`single_bar_test`**（`indicator.gleam:63`） | 生产函数名带 `test`；它不是测试，是"单根 bar 的算术自检"（UC-60） | 与测试模块的 `*_test` 混淆 |
+| **`single_bar_test(..)`**（`indicator.gleam:63`） | 生产函数名带 `test`；它不是测试，是"单根 bar 的算术自检"（UC-60） | 与测试模块的 `*_test` 混淆 |
 | **`SmaSeries`** | owner 12-12：*"SmaSeries 不是我设计中的概念"* + 命名规则（季节=**Season** ⇒ 领域实义词单数） | ⇒ **`MovingAverage`** |
 | **`computed_databar` / `after` / `base` / `written_databar` / `the_leaf` / `old` / `cur` / `working.idx`** | 我自己造的 | **已改**（12-15） |
 
@@ -191,8 +191,8 @@ owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue�
    owner 骂的"烂名字"。⇒ **R42 是"抄 glib + owner 修正"，不是"抄 glib 的注释"**。
 
 5. **用"迁移/重写"代替"删除"**。
-   每次发现旧形态不对，我的反应是**加一层新形态**（`sma_value` / `cma_value` /
-   `kdj_value` …），而不是**把旧形态删掉** ⇒ 层数只增不减（KDJ 8 层）。
+   每次发现旧形态不对，我的反应是**加一层新形态**（`sma_value(..)` / `cma_value` /
+   `kdj_value(..)` …），而不是**把旧形态删掉** ⇒ 层数只增不减（KDJ 8 层）。
 
 6. **无人提问的自我循环**：AI 造 → AI 写测试 → AI 写文档解释它为什么合理
    （`indicator_state.gleam` 的 30 行模块头就是一篇自我辩护）⇒ **下一轮 AI 读文档，
@@ -252,7 +252,7 @@ owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue�
 2. **"容器先建，迁移后做"** ⇒ 15-01 交付了容器，迁移计划从未执行 ⇒ 未接线的容器永远留在树里。
 3. **30 行的模块头在自我辩护** ⇒ 它解释了槽位、解释了"不是 wrapper ADT"、解释了为什么用别名
    ⇒ **下一轮读文档的人（或 AI）会把它当成设计** ⇒ 文档把自己的错误升格成设计。
-4. **它看起来"已实现"** ⇒ 类型齐全、函数齐全（`empty`/`neutral`/`read`/`write`）、测试齐全
+4. **它看起来"已实现"** ⇒ 类型齐全、函数齐全（`empty`/`neutral`/`read(..)`/`write`）、测试齐全
    ⇒ 在任何"这个模块完成了吗"的检查里都答"完成了"。
 
 ⇒ **一句话**：**它不是被需要的，是被"看起来已完成"保护下来的。**
@@ -298,7 +298,7 @@ owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue�
 ⇒ **不变量（owner）**：**严禁再出现一堆数字的 tuple** —— 任何
 `#(Float, Float, Float, …)` 形态的状态一律不合法。
 
-### 8.6 **`leaf_depth`：owner 说它不在他设计之中**（owner 2026-12-16，逐字）
+### 8.6 **`leaf_depth(..)`：owner 说它不在他设计之中**（owner 2026-12-16，逐字）
 
 > *"leaf_depth 是什么，他不在我设计之中"*
 
@@ -328,7 +328,7 @@ owner 逐字：*"AI制造出这些垃圾东西，还不第一时间写进issue�
 等 owner 给形态（份额？差值？或"就按 corner 到 top 的距离"）再实现。
 ⇒ **不擅自改形态** —— 那是 owner 的领域语义。
 
-⚠️ **连带**：D2（`leaf_depth` 的分母 `sma_tiny` 为 0 时份额变 0.0）**随形态一起解决**，
+⚠️ **连带**：D2（`leaf_depth(..)` 的分母 `sma_tiny` 为 0 时份额变 0.0）**随形态一起解决**，
 不必单独处理。
 
 ### 8.7 **"重写遗漏了应用"** —— 一批"读者在设计里、还没接回来"的孤儿（owner 2026-12-16）
@@ -340,7 +340,7 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 **glibe 重写时把应用层漏掉了** ⇒ ⇒ **它们不是"幻觉读者"，是"还没接回来的读者"**
 ⇒ **是缺口，不是垃圾**。
 
-#### 这改变了 §8.6 对 `leaf_depth` 的建议
+#### 这改变了 §8.6 对 `leaf_depth(..)` 的建议
 
 | 我先前的建议 | 更正后 |
 |---|---|
@@ -365,12 +365,12 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 
 | 判据 | 适用 | 结论 |
 |---|---|---|
-| **"这个概念/形态是 owner 说的吗"** | `leaf_depth` 的**份额形态** | ❌ **不是** ⇒ 形态待裁决 |
+| **"这个概念/形态是 owner 说的吗"** | `leaf_depth(..)` 的**份额形态** | ❌ **不是** ⇒ 形态待裁决 |
 | **"这个读者存在吗"** | view / dashboard 层 | ✅ **设计里存在**（glib 有）⇒ **缺口，不是垃圾** |
 
 ⇒ **混用这两条，就会把"缺应用层"误判成"AI 垃圾"** ⇒ **今天的错**。
 
-### 8.8 **`leaf_depth` 的形态判定（owner 2026-12-16，逐字）**
+### 8.8 **`leaf_depth(..)` 的形态判定（owner 2026-12-16，逐字）**
 
 > *"你可以对比一下glib看有没有同名的field或变量，这个变量命名不够好，但是如果说的
 > 是叶子自身的幅度，并且如果是function而不是field，就可以保留，否则要改为function"*
@@ -380,14 +380,14 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 | 查什么 | glib | glibe | 结论 |
 |---|---|---|---|
 | `DataBar` 有 `depth` **field** 吗？ | ❌ **没有**（`glib/src/glib/databar.gleam` 无 depth） | ❌ 没有 | **两边都不是字段** |
-| 有叫 `leaf_depth` 的**变量**吗？ | ❌ 没有（只有函数） | ❌ 没有 | — |
+| 有叫 `leaf_depth(..)` 的**变量**吗？ | ❌ 没有（只有函数） | ❌ 没有 | — |
 | 它是什么形态？ | **function**：`glib/census.gleam:15` 明说 *"number below is a Gleam call: `leaf.leaf_depth`, `branch.branch_size`"* | **function** | ✅ 一致 |
 
 ⇒ **两个条件都满足**：
 1. **说的是叶子自身的幅度** ✅（corner 到 top 的深度，从叶自己命名的两根 bar 读出）
 2. **是 function 而不是 field** ✅（glib 与 glibe 都是 function；`DataBar` 两边都无该字段）
 
-⇒ **判定：保留 `leaf_depth` 为 function，不改名、不改形态。**
+⇒ **判定：保留 `leaf_depth(..)` 为 function，不改名、不改形态。**
 ⇒ **仍然未决的只有"份额 vs 差值"这个数值形态**（owner 说那个不在他设计里）——
    **形态待裁决，但函数本身保留**。
 

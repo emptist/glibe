@@ -9283,8 +9283,8 @@ owner 逐字：*"leaf_depth 是什么，他不在我设计之中"*
 
 owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了应用"*
 
-⇒ **我错在方向**：我看到 `leaf_depth` / `lower_case_type_name` /
-`enter_exit_move` / `DataBar.signal` 在域模型里**没有生产读者**，就判它们
+⇒ **我错在方向**：我看到 `leaf_depth(..)` / `lower_case_type_name(..)` /
+`enter_exit_move(..)` / `DataBar.signal` 在域模型里**没有生产读者**，就判它们
 "声明的 view projection 读者是幻觉" ⇒ **不对**：
 **glib 本来有 web/dashboard/wisp 应用层**，**glibe 重写时把应用层漏掉了**
 ⇒ ⇒ **那些读者是"还没接回来的读者"，是缺口，不是垃圾**。
@@ -9296,15 +9296,15 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 
 | 判据 | 问的是 | 例子 |
 |---|---|---|
-| **这个概念/形态是 owner 说的吗** | 归属 | `leaf_depth` 的**份额形态** ⇒ ❌ 不是 ⇒ 形态待裁决 |
+| **这个概念/形态是 owner 说的吗** | 归属 | `leaf_depth(..)` 的**份额形态** ⇒ ❌ 不是 ⇒ 形态待裁决 |
 | **这个读者存在吗** | 存在性 | view/dashboard 层 ⇒ ✅ **设计里存在**（glib 有）⇒ **缺口** |
 
 ⇒ **混用这两条，就会把"缺应用层"误判成"AI 造垃圾"**。
 
 ⇒ **由此产生的欠账清单**（重写第三遍的缺口，见
 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.7）：
-`leaf_depth` · `branch.lower_case_type_name` · `branch.enter_exit_move` ·
-`branch.start_end_move` · `DataBar.signal` —— **域模型在，应用层没跟上来**。
+`leaf_depth(..)` · `branch.lower_case_type_name(..)` · `branch.enter_exit_move(..)` ·
+`branch.start_end_move(..)` · `DataBar.signal` —— **域模型在，应用层没跟上来**。
 
 ### R102.3 — **引用 function 必须写 `(..)`**（owner 2026-12-16，逐字）
 
@@ -9312,7 +9312,7 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 
 **规则**：注释/文档里引用一个 **function** 时，写成 `name(..)`（有模块前缀则 `mod.name(..)`）。
 **不写括号会被读成字段或变量** —— 而本项目里同一个名字**常常既是函数又是别的**：
-`leaf_depth` / `leaf_size` / `leaf_cma` / `kdj_value` / `sma_value` / `sigma_value` …
+`leaf_depth(..)` / `leaf_size(..)` / `leaf_cma(..)` / `kdj_value(..)` / `sma_value(..)` / `sigma_value(..)` …
 ⇒ **不写括号 = misleading**。
 
 **不适用**：**type**（`DataBar`）、**field**（`sma_tiny`）、**module**（`indicator`）
@@ -9346,3 +9346,25 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 遍历** ⇒ 所以"已结算根数"改用 `working_databar.idx`（O(1)）—— 那次改动**对**，
 但**当时的注释写法**（不带括号的 `dict.size`）**误导** ⇒ 两者要分开看：
 **结论对、表述错**。
+
+### R102.5 — **R102.3 的扫描有漏洞：缩进的 `///` 文档注释被漏掉**（owner 2026-12-18）
+
+owner 逐字：*"你上次说的，选择继续吧，还有你知法犯法，又来一遍 leaf_depth 无括号"*
+
+**我的 2026-12-16 那次批量（`024fde3`，24 文件 / 232 处）只覆盖了行首 `//` 的注释** ——
+因为脚本的匹配条件是 `/^\/\//`。⇒ **缩进的 `///` 文档注释（也就是 `pub fn` 上方
+最要紧的那一类）全部漏掉** —— `databar.gleam` 的 `/// \`leaf.leaf_depth\``、
+`glibe_test.gleam` 的 `/// \`leaf_depth\`` 等。
+
+⇒ **2026-12-18 补做**：改用"**取行内第一个 `//` 之后的全部内容**"（不要求行首），
+`src/` + `test/` **再补 91 处 / 24 文件**。**代码注释现在零遗漏**（扫过：只剩散文词
+`all` 与模块名 `indicator` / `interval`）。
+
+⇒ **文档（`docs/` · `.planning/`）只改了 2026-12-15 之后我新增的段落**：
+**历史段落不动** —— 那里有 owner 的逐字记录，改写会篡改他的话（R102.1 的病）。
+
+**规则补强（R102.3 的机制）**：批量加 `(..)` 的脚本必须
+① **不依赖 `//` 在行首**（`///` 与 `//` 同等对待）；
+② **逐字引用区（`*"…"`）跳过**；
+③ **改前改后行数必须相等**，不等就**不替换**（我在 2026-12-18 的一次尝试里，
+`cat` 拼接把 `RULINGS.md` 变成两倍长 ⇒ **靠这条校验挡住的**，已 `git checkout` 恢复）。
