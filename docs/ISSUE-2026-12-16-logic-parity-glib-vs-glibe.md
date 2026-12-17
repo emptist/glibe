@@ -321,3 +321,39 @@ case float.divide(close -. kdj_l, kdj_h -. kdj_l) {
    **且只要能说清"正确"是什么，就不必等裁决**。
 3. ⇒ **例外**：改动必须**可证**（像 RSV 那样要能证明"商恒在 [0,100]"），
    **不是**"我觉得更好"。
+### §7 — 待核清单 N1–N7 的结论（2026-12-18，逐项与 glib 对照）
+
+owner 2026-12-16 指令：*"对比 glib kdj等指标计算方法，branch leaf 结构定义方法，从计算逻辑上看，glibe目前的实现，在逻辑上而不是代码一一对应上，是否正确。"*
+
+**结论：七项里六项逻辑完全一致，一项（`leaf_depth` 的数值形态）不是 owner 的。**
+**⇒ 没有发现逻辑偏差 ⇒ 没有 fix 计划。** 唯一待 owner 一句话的是 `leaf_depth` 的数值形态。
+
+| # | 待核项 | glib | glibe | 判定 |
+|---|---|---|---|---|
+| **N1** | `recognised_this_bar` | `enter_bar(b).idx == idx`（`branch.gleam:255-260`） | 同样读 `enter_bar.idx` 与 `idx` 比较（`branch.gleam:201-209`） | ✅ **一致** |
+| **N2** | `exited_branch` | 从 `yang_branch_list` 取**头**，看它的 `exit_bar.idx == idx`（`branch.gleam:267-283`） | 从 `yang_branch_dict` 用 **exit bar 本身作 key** 查（`timeframe.gleam:870-874`） | ✅ **逻辑等价**（同一根 bar 只可能一支 yang branch 结束 ⇒ "最新结束的"就是它；owner 2026-12-05 裁决把 list 头换成 dict key） |
+| **N3** | Bollinger 七条线 | `band(bb_m, sigma, width)`：`u3 = m + w·σ`、`l3 = m − w·σ`（`l3 ≤ 0` ⇒ `m · band_floor_ratio`）、`u2 = .618·u3 + .382·m`、`u1 = .382·u3 + .618·m`、`l1 = .382·l3 + .618·m`、`l2 = .618·l3 + .382·m`（`bollinger.gleam:199-225`） | 逐项相同（`bollinger.gleam:141-167`）；`write_band` 写回七个字段 + σ 三件（`bollinger.gleam:171-189`），与 glib `set_bband`（`bollinger.gleam:232-246`）同 | ✅ **一致**（只有返回形态不同：glib 用 `Band` record，glibe 用 7 元 tuple —— **形态问题见 §8，不是逻辑问题**） |
+| **N4** | `leaf_depth` 的份额公式 | `(start.sma_tiny − corner.sma_tiny) / start.sma_tiny`（`leaf.gleam:63-68`） | 相同 | ⚠️ **数值逻辑一致，但形态不是 owner 的**（owner 只问 *"how 'deep' they are? (corner to top)"*；"份额"是 AI 的选择）⇒ **待 owner 一句话**（份额 vs 差值） |
+| **N5** | `leaf_size` 的 growing 分支 | `end_bar` 有 ⇒ `end.idx − start.idx + 1`；无 ⇒ `databar.idx − start.idx + 1`（`leaf.gleam:45-50`） | 相同（`leaf.gleam:89-102`） | ✅ **一致** |
+| **N6** | 管道步序 | `databar_processing`：`working_databar` 放手里 → `indicator.compute_bar` → **UC-60 bar_admitted** → `leaves` → `branches` → `strategy` → `working_databar_archived`（`timeframe.gleam:351-462`） | `databar_processing`：`indicator` → `bar_admitted` → `leaves` → `branches` → `strategy`（`timeframe.gleam:364-368`）；**`working_databar_archived` 移出到顶层管道第三步**（owner 2026-12-11 伪代码，R95） | ✅ **一致**（归档位置的差异是 **owner 裁决**，不是偏差） |
+| **N7** | `single_bar_test` 的检查项 | 六个相邻对：`l3≤l2`、`l2≤l1`、`l1≤m`、`m≤u1`、`u1≤u2`、`u2≤u3`；第一个不满足即 `BandOutOfOrder(lower, upper, idx)`（`indicator.gleam:84-103`） | 逐项相同（`indicator.gleam:63-76`） | ✅ **一致** |
+
+**另附：CMA 的"上一根同叶内"前提** —— 已核 ✅
+
+`leaf_cma` 的 `held = working_databar.idx − leaf.start_bar.idx`：
+- `held = 0` ⇒ 叶子**本根出生** ⇒ 用自己的 `sma_tiny`，**不读上一根** ⇒ 前提自动成立；
+- `held > 0` ⇒ 叶子从更早开始 ⇒ 上一根必然在同一片叶子里（叶子不会无理由消失）⇒ 上一根的同极性 CMA 是对的。
+
+glib 同一形态（`leaf.gleam` 的 `cma_recurrence`，`held = idx − start_idx`），**两边一致**。
+⇒ 这个前提**不是漏洞，是结构保证**。
+
+### §7.1 一条需要注意的**顺序依赖**（不是缺陷，是必须记住的约束）
+
+`strategy` 步用 `dict.get(timeframe.yang_branch_dict, working_databar)` 判退出
+（`timeframe.gleam:870-874`），而那张 dict 的**键就是 exit bar 本身**（`timeframe.gleam:820-827`）⇒
+**命中靠结构相等** ⇒ `strategy` 读它时，`working_databar` 必须**还是 `branches` 步写键时的那个值**。
+
+**当前成立**：`branches` 步不改 `working_databar`（它只写 leaf/branch 字段），`strategy` 在它之后、
+且在写 `signal` **之前**读 ⇒ 命中。
+⇒ **若将来有人在 `strategy` 之前改动 `working_databar`，退出判定会静默失效** ⇒
+这条顺序依赖应当有注释守护（**待做，不在本次**）。
