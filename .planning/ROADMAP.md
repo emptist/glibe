@@ -226,9 +226,21 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     `written_databar`/`old`/`cur`/`working.idx`）。
     ⚠ **形态以 glib 为准**（`leaf_cma` 返回**数值**，timeframe 组装 bar，不嵌套）——
     我一度改成"返回 bar"，那会逼出嵌套，是发明形态，已回退。
-  - [ ] **batch 2 — KDJ**：删 `kdj_value`（**6 个裸数字**）→ 内部直接算；删
-    `kdj_stream_with` 转发层。8 层 → 2 层。
+  - [x] **batch 2 — KDJ**（`d0e6011` RED → `19c1361` GREEN）：**8 层 → 5 个函数**
+    （1 入口 `kdj_stream` + 4 个算法函数 `rsv_extrema`/`batch_window`/`fold_window`/
+    `fold_extrema`）。删 `kdj_value`（**6 个裸数字**）、`kdj_stream_with`（转发层）、
+    `previous_kdj`（把 bar 拆成 (k,d)）；`kdj.gleam` 338 → 296 行。
+    ⚠ **glib 形态为准**：`kdj` 收 bar + 历史、返回**写好的 bar**（glib `kdj.gleam:15-72`），
+    只换载体（list → dict + `archived_databar`）。
+    ⚠ **旧测试删除而非改写**：`kdj_rsv_test.gleam`（直接测 `kdj_value`）与
+    `pure_functions_take_values_test` 的 `kdj_value` 绑定**都删了**；新增
+    `test/kdj_step_test.gleam`（5 个端到端断言，**全走 `kdj_stream` 一个入口**）。
+    ⚠ 我这次测试数据错了一次：archived bar 必须带它自己的 `kdj_h`/`kdj_l`
+    （生产一定有，我漏了 ⇒ 窗口极值变 0 ⇒ K 算错）——**测试数据必须符合生产不变量**。
   - [ ] **batch 3 — Bollinger**：删 `sigma_value`（**6 个裸数字**）→ 内部直接算。
+    ⚠ 另：`band` 返回 **7 元 tuple**、`write_band` 收 7 元 tuple、`sigma_state` 是
+    **3 元 tuple** ⇒ 按 R103「严禁数字 tuple」，这三条都要换成**有名字的 helper type**
+    （`BollingerHelper`，挂在真实存在的 type 上）。
   - [ ] **batch 4 — SMA**：`sma.gleam` 重新拥有 SMA 字段（收 bar + dict + 写回 bar，
     **不是** 12-11 退役的那版）；`calc_sma` 变薄。
   - [ ] **batch 5 — 命名收尾**：按 issue §4 扫全仓（含 `docs/`、`.planning/` 历史文档）。

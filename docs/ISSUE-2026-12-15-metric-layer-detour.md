@@ -100,7 +100,7 @@ sma_of, set_sma_of 这种烂名字"*），12-13 删掉它们之后 `sma.gleam` *
 | 批 | 内容 | RED 钉什么 | 状态 |
 |---|---|---|---|
 | **1** | **Leaf**：删 `cma_value`（拆了又装那层），参数改 `archived_databar` | 编译级：`leaf_cma` 的参数是 bar；行为级：给/不给 archived bar 结果不同 | **DONE**（`babfff5` RED → `17446a2` GREEN） |
-| **2** | **KDJ**：删 `kdj_value`（6 个裸数字）→ `kdj_stream` 内部直接算；删 `kdj_stream_with` 这层转发 | `kdj_stream` 的签名不再有"上一根的 K/D 数值"；数值不变（现有 KDJ 测试全部继续绿） | 待做 |
+| **2** | **KDJ**：删 `kdj_value`（6 个裸数字）→ `kdj_stream` 内部直接算；删 `kdj_stream_with` 这层转发 | `kdj_stream` 的签名不再有"上一根的 K/D 数值"；数值不变（现有 KDJ 测试全部继续绿） | **DONE**（`d0e6011` RED → `19c1361` GREEN）：**8 层 → 5 个函数**（1 入口 + 4 个算法函数 `rsv_extrema`/`batch_window`/`fold_window`/`fold_extrema`）；`kdj_value`/`kdj_stream_with`/`previous_kdj` 全删；`kdj.gleam` 338 → 296 行；旧机制的两个测试（`kdj_rsv_test.gleam`、`pure_functions_take_values_test` 的 `kdj_value` 绑定）**删除而非改写**；新增 `test/kdj_step_test.gleam`（5 个端到端断言，全走 `kdj_stream` 一个入口） |
 | **3** | **Bollinger**：删 `sigma_value`（6 个裸数字）→ `sigma_stream` 内部直接算 | 同上 | 待做 |
 | **4** | **SMA**：`sma.gleam` 重新拥有 SMA 字段 —— 恢复"收 bar、写回 bar"的一层（**不是** 12-11 退役的那版，是 owner 12-13 的形态） | `sma.gleam` 的函数收 bar 与 dict；`calc_sma` 变薄 | 待做 |
 | **5** | **命名收尾**：全仓按 §4 扫一遍（含 `docs/` 与 `.planning/` 的历史文档里的缩略） | — | 部分完成 |
