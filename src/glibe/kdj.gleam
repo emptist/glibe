@@ -105,7 +105,7 @@ pub fn kdj_stream_with(
     )
   // K/D/J/RSV are written BEFORE M, because M reads this bar's freshly
   // computed K (glib kdj.gleam:46-63). M is the rolling mean of K over
-  // kdj_m_period, the same O(1) `sma.sma_value` recurrence — no array mean, no
+  // kdj_m_period, the same O(1) `sma.sma_value(..)` recurrence — no array mean, no
   // window walk.
   //
   // The LEAVING bar (the K that drops out of a full M window) is the one
@@ -212,7 +212,7 @@ pub fn kdj_value(
 /// The cached highest-high / lowest-low of the window ending at
 /// `working_databar` and the idx of each (glib `kdj.gleam:79-114`). If the bar
 /// leaving the window is not a cached extreme, only the new databar is folded
-/// in; if it is, the window is fetched once with `batch_window`.
+/// in; if it is, the window is fetched once with `batch_window(..)`.
 ///
 /// Owner 2026-12-11 (R94 §1.1): the PREVIOUS bar comes in as an argument
 /// (`archived_databar`, held by the `timeframe` layer) — this function does
@@ -270,7 +270,7 @@ fn rsv_extrema(
 }
 
 /// The window's extrema: the databar in hand plus the `kdj_window_size - 1`
-/// settled databars before it (glib `kdj.gleam:119-139`, `batch_window`).
+/// settled databars before it (glib `kdj.gleam:119-139`, `batch_window(..)`).
 /// Phase 10 S1: the old `list.take(..., size - 1)` becomes the contiguous idx
 /// range `working_databar.idx - size + 1 .. working_databar.idx - 1`
 /// (DICT-REFACTOR-ANALYSIS:64-65). O(kdj_window_size) only when a cached

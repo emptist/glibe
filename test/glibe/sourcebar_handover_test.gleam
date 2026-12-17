@@ -15,14 +15,14 @@
 ////   1. the GATE takes one sourcebar and returns the qualified SourceBar — it
 ////      does NOT take a Timeframe and does NOT return one (it is a door, not
 ////      a container);
-////   2. `sourcebar_to_databar` takes the Timeframe as subject AND the sourcebar
+////   2. `sourcebar_to_databar(..)` takes the Timeframe as subject AND the sourcebar
 ////      as an argument, and returns a Timeframe whose `working_databar` is the
 ////      converted bar;
-////   3. `databar_processing` takes ONLY the Timeframe (no `databar` argument —
+////   3. `databar_processing(..)` takes ONLY the Timeframe (no `databar` argument —
 ////      glib's `databar_processing(tf, databar, publish)` is not ported);
 ////   4. the TOP-LEVEL pipe is the three steps in the order the owner gave,
-////      and `working_databar_archived` is the LAST of them (it used to be
-////      inside `databar_processing`).
+////      and `working_databar_archived(..)` is the LAST of them (it used to be
+////      inside `databar_processing(..)`).
 
 import gleam/dict
 import gleam/option.{None, Some}
@@ -64,7 +64,7 @@ pub fn sourcebar_to_databar_shape_test() {
   Nil
 }
 
-/// Promise 3 (SHAPE): `databar_processing` takes ONLY the Timeframe. glib's
+/// Promise 3 (SHAPE): `databar_processing(..)` takes ONLY the Timeframe. glib's
 /// `databar_processing(timeframe, databar, publish)` is NOT ported — owner
 /// 2026-12-11's pipe has `|> databar_processing` with no second argument.
 pub fn databar_processing_takes_only_the_timeframe_test() {

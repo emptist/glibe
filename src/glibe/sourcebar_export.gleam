@@ -26,7 +26,7 @@
 //// positional array and carries three generations of codec fallback.
 //// glibe writes **ETF (Erlang External Term Format), one term per bar**
 //// (RULINGS:4457/4470). Two `@external` lines reach `erlang:term_to_binary` /
-//// `binary_to_term`; there is no codec, no dependency on grade-on-the-wire,
+//// `binary_to_term(..)`; there is no codec, no dependency on grade-on-the-wire,
 //// no parser. Owner 2026-12-05 (verbatim): *"现在 glibe要用 ETF 导出，跟glib
 //// json文件不一样"*. The nine grade variants, the nanosecond `Timestamp` and
 //// every `Float` survive a term round-trip byte-for-byte (R38 measured 73B/bar).
@@ -59,7 +59,7 @@ pub type EtfError {
 fn term_to_binary(term: a) -> BitArray
 
 /// The term inside one frame. Gleam checks the Gleam-side use; the runtime
-/// checks that the bytes really are a term (`binary_to_term` errors on junk).
+/// checks that the bytes really are a term (`binary_to_term(..)` errors on junk).
 @external(erlang, "erlang", "binary_to_term")
 fn binary_to_term(bits: BitArray) -> a
 
@@ -78,7 +78,7 @@ pub fn sourcebar_to_etf(sourcebar: SourceBar) -> BitArray {
 /// the tail is what lets a reader split a whole file into frames without
 /// reading it all first; the caller folds over the tail until it is empty.
 /// `Error(EtfTruncatedFrame)` when the header overruns the available bits.
-/// The body is decoded by the runtime `binary_to_term`; it is written by this
+/// The body is decoded by the runtime `binary_to_term(..)`; it is written by this
 /// module, so a non-SourceBar term is not a case the file can produce (R26).
 pub fn etf_to_sourcebar(
   frame: BitArray,

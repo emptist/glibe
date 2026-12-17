@@ -13,7 +13,7 @@
 ////   2. the NUMBERS — feeding the same values in gives the same results
 ////      (the values are unchanged; only where they are read from moves).
 ////
-//// RED today: `sma.sma_stream` / `kdj.kdj_stream` / `bollinger.sigma_stream`
+//// RED today: `sma.sma_stream` / `kdj.kdj_stream(..)` / `bollinger.sigma_stream(..)`
 //// / `leaf.cma_recurrence` all take a `Dict` and look inside it.
 
 import gleam/dict.{type Dict}

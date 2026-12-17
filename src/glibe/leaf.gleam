@@ -57,9 +57,9 @@ import glibe/databar.{type DataBar, DataBar}
 /// reads `start_bar` for recognition (R4) and `corner_bar` for the branch's
 /// own `start_bar` (R4 / R5).
 pub type DataLeaf {
-  /// A yin leaf. `timeframe.leaves` holds it in `growing_yin_leaf`.
+  /// A yin leaf. `timeframe.leaves(..)` holds it in `growing_yin_leaf`.
   YinLeaf(start_bar: DataBar, end_bar: Option(DataBar), corner_bar: DataBar)
-  /// A yang leaf. `timeframe.leaves` holds it in `growing_yang_leaf`.
+  /// A yang leaf. `timeframe.leaves(..)` holds it in `growing_yang_leaf`.
   YangLeaf(start_bar: DataBar, end_bar: Option(DataBar), corner_bar: DataBar)
 }
 

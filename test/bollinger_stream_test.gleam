@@ -1,6 +1,6 @@
 //// Behavior tests for Welford's O(1) σ recurrence. Implements
-//// `.planning/BRIEF.md`. These pin `sigma_add` / `sigma_remove` directly —
-//// before them the operators were covered only through `sigma_stream`
+//// `.planning/BRIEF.md`. These pin `sigma_add(..)` / `sigma_remove(..)` directly —
+//// before them the operators were covered only through `sigma_stream(..)`
 //// (TEST-AUDIT 2026-11-27).
 
 import glibe/bollinger

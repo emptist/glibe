@@ -1,8 +1,8 @@
-//// RED tests for the `Move` type and `move.move_between`. Implements
+//// RED tests for the `Move` type and `move.move_between(..)`. Implements
 //// `.planning/phases/02-domain-stream/02-02-PLAN.md` Task 3.
 ////
 //// These pin the OBSERVABLE promises of the measurement:
-////   - `move_between` returns a `Move` whose three fields are the magnitude
+////   - `move_between(..)` returns a `Move` whose three fields are the magnitude
 ////     (a SHARE of the level it opened on, on `sma_tiny` — never price, R3),
 ////     the duration (a bar count, both ends inclusive, R6), and the per-bar
 ////     rate (magnitude / duration).
@@ -10,7 +10,7 @@
 ////     signature can tell them apart (owner 2026-11-23: *"从move这个名字完全
 ////     看不出他 return的东西……但是这正好说明，命名太差了"*).
 ////   - The rules are ported from frozen glib `branch.gleam:229-236`
-////     (`move_between`), which returned the same three numbers unnamed.
+////     (`move_between(..)`), which returned the same three numbers unnamed.
 
 import gleam/time/timestamp
 import glibe/databar.{type DataBar, DataBar}
@@ -59,7 +59,7 @@ fn databar_at(idx: Int, sma: Float) -> DataBar {
   )
 }
 
-/// `move_between` measures the span between two bars: magnitude as a SHARE of
+/// `move_between(..)` measures the span between two bars: magnitude as a SHARE of
 /// the level it opened on (100 -> 125 over sma_tiny is 0.25, not 25), duration
 /// as a bar count with both ends included (idx 0..4 is 5 bars), and the
 /// per-bar rate (0.25 / 5 = 0.05).
@@ -103,7 +103,7 @@ pub fn move_fields_are_distinguishable_test() {
 
 /// `None` is never needed here: both bars are IN HAND, so the measurement
 /// always exists — the absence lives single_databar_move level up, in the branch windows
-/// (`branch.start_end_move` / `branch.enter_exit_move`), where one end of a
+/// (`branch.start_end_move(..)` / `branch.enter_exit_move(..)`), where one end of a
 /// move does not exist yet (R1).
 pub fn move_between_needs_no_option_test() {
   let move_value = move.move_between(databar_at(0, 10.0), databar_at(1, 12.0))

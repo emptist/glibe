@@ -99,7 +99,7 @@ import glibe/move.{type Move, move_between}
 /// `timeframe.branches(..)` writes all four; `timeframe.strategy(..)` reads
 /// `enter_bar` / `exit_bar` (R11).
 pub type DataBranch {
-  /// Rides yang leaves (R2). `timeframe.branches` holds it in
+  /// Rides yang leaves (R2). `timeframe.branches(..)` holds it in
   /// `growing_yin_branch` and archives it into `yin_branch_dict`.
   YinBranch(
     start_bar: DataBar,
@@ -107,7 +107,7 @@ pub type DataBranch {
     end_bar: Option(DataBar),
     exit_bar: Option(DataBar),
   )
-  /// Rides yin leaves (R2). `timeframe.branches` holds it in
+  /// Rides yin leaves (R2). `timeframe.branches(..)` holds it in
   /// `growing_yang_branch` and archives it into `yang_branch_dict`.
   YangBranch(
     start_bar: DataBar,

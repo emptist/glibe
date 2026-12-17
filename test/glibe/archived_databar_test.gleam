@@ -5,7 +5,7 @@
 //// 策略分析。"*
 ////
 //// This test pins THREE promises before the field exists:
-////   (a) ARCHIVING HOLDS — after `working_databar_archived`, `archived_databar`
+////   (a) ARCHIVING HOLDS — after `working_databar_archived(..)`, `archived_databar`
 ////       IS the bar just archived (its idx is that bar's own idx);
 ////   (b) THE PREVIOUS BAR IS DIRECTLY AVAILABLE — when the next bar arrives,
 ////       `archived_databar` is exactly the `idx - 1` bar, WITHOUT consulting
@@ -95,7 +95,7 @@ pub fn empty_timeframe_has_no_archived_databar_test() {
   assert timeframe.archived_databar == None
 }
 
-/// Promise (a): archiving HOLDS the bar just archived. `working_databar_archived`
+/// Promise (a): archiving HOLDS the bar just archived. `working_databar_archived(..)`
 /// is the only writer.
 pub fn archiving_holds_the_archived_bar_test() {
   let bar = databar_at(0, 10.0, 12.0, 9.0, 10.0)

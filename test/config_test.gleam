@@ -12,7 +12,7 @@ import glibe/api/interval
 import glibe/config
 
 /// The nine intervals are stated once and round-trip through the wire codec.
-/// A tenth constructor makes `to_string`/`from_string` fail to compile, which
+/// A tenth constructor makes `to_string(..)`/`from_string(..)` fail to compile, which
 /// is what keeps this list (and config's completeness check) honest.
 pub fn all_intervals_round_trip_test() {
   assert list.length(interval.all()) == 9

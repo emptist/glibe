@@ -1,4 +1,4 @@
-//// RED tests for the two leaf-life helpers `next_yin_leaf` / `next_yang_leaf`.
+//// RED tests for the two leaf-life helpers `next_yin_leaf(..)` / `next_yang_leaf(..)`.
 //// Implements `.planning/phases/02-domain-stream/02-02-PLAN.md` Task 1.
 ////
 //// Rules ported from frozen glib `leaf.gleam:207-247` (leaf law 3, seib

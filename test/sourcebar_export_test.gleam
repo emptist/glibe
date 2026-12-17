@@ -8,7 +8,7 @@
 //// writes once at exit and reads back newest-first → oldest-first by prepend.
 ////
 //// Every list walk here is a tail-recursive prepend — the same shape as the
-//// module's `read`. No `list.map` (it hides a reverse and a second list), no
+//// module's `read(..)`. No `list.map` (it hides a reverse and a second list), no
 //// `reverse`, no `list.append` (owner 2026-12-05; R38 §5).
 ////
 //// These are pure/boundary tests: the ETF codec is a runtime BIF, so no
@@ -91,7 +91,7 @@ fn split_all(bits: BitArray, acc: List(SourceBar)) -> List(SourceBar) {
 }
 
 /// A header that claims more bytes than the frame holds is a typed refusal,
-/// not a crash deep inside `binary_to_term` (R13).
+/// not a crash deep inside `binary_to_term(..)` (R13).
 pub fn truncated_frame_is_an_error_test() {
   let frame = sourcebar_export.sourcebar_to_etf(first_bar())
   let assert Ok(cut) = bit_array.slice(frame, 0, bit_array.byte_size(frame) - 1)

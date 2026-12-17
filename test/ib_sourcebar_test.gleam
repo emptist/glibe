@@ -3,7 +3,7 @@
 ////
 //// Owner's three rulings, each pinned by a test below:
 //// ① `IbSourceBar` has the official 21 barSize variants, not one.
-//// ② Every variant has a `to_sourcebar` conversion defined IN ib's module.
+//// ② Every variant has a `to_sourcebar(..)` conversion defined IN ib's module.
 //// ③ Composition builds an IB variant first, then converts; the standard
 ////    layer never imports `IbSourceBar` and `instrument` only sees standard
 ////    `SourceBar`.

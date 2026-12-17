@@ -6,13 +6,13 @@
 //// databar.sma_tiny ..... } 需要那么横跨多个module各种imports然后得到一个就在鼻子
 //// 底下的数值？"*
 ////
-//// **This test was MISSING**: `calc_bb` had no direct assertion at all, so the
+//// **This test was MISSING**: `calc_bb(..)` had no direct assertion at all, so the
 //// whole "which line is the BB centre" path was untested. It pins the
 //// BEHAVIOUR — change what the config selects and the centre follows.
 //// Whether the translation is spelled out in the step that uses it or
 //// reached through a helper, the numbers must be the same.
 ////
-//// The bar is built with the PRODUCTION constructor (`sourcebar.to_databar`)
+//// The bar is built with the PRODUCTION constructor (`sourcebar.to_databar(..)`)
 //// and then updated field by field — so no test file spells out the whole
 //// 34-field record again (the disease `test/fixture.gleam` warns about).
 

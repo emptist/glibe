@@ -89,14 +89,14 @@ pub type DataBar {
     /// The five simple moving averages — the exact field set of frozen glib
     /// `databar.gleam:41-45`. `sma_tiny` is the series the YinLeaf / YangLeaf
     /// rides (R3, owner verbatim *"CMA 当然同样是选定均线的均值呀"*):
-    /// `leaf.leaf_depth` and
-    /// `move.move_between` read it off the two bars a structure names. All
+    /// `leaf.leaf_depth(..)` and
+    /// `move.move_between(..)` read it off the two bars a structure names. All
     /// five are WRITTEN by the five `timeframe.calc_sma_*` steps, one per field
     /// (O(1) add-arriving / subtract-leaving, glib `sma.gleam:60-108`); each is
     /// READ back on the next bar at key `working_databar.idx - 1` in
     /// `databar_dict` as the carried mean of its own window (Phase 10 S1).
     /// `bb_m` selects one of the five via `config.sma_for_bbm`. R46 deleted the
-    /// WINDOW-SIZE settings, not these fields. `sourcebar.to_databar` seeds all
+    /// WINDOW-SIZE settings, not these fields. `sourcebar.to_databar(..)` seeds all
     /// five at birth with a neutral 0.0.
     sma_tiny: Float,
     sma_small: Float,
@@ -108,8 +108,8 @@ pub type DataBar {
     /// (`sma_of(working, settings.sma_for_bbm)`); the outer u3/l3 are the
     /// `bb_multiplier·σ` edges (l3 floored before interpolation, glib
     /// `bollinger.gleam:199-225`) and u2/u1/l1/l2 are the 0.618/0.382 blends.
-    /// WRITER: `timeframe.calc_bb` (via `bollinger.write_band`).
-    /// READER: `indicator.single_bar_test` enforces the strict
+    /// WRITER: `timeframe.calc_bb(..)` (via `bollinger.write_band(..)`).
+    /// READER: `indicator.single_bar_test(..)` enforces the strict
     /// l3≤l2≤l1≤m≤u1≤u2≤u3 order. Born 0.0.
     bb_m: Float,
     /// See `bb_m` — outer upper edge, the centre plus `bb_multiplier·σ`.
@@ -128,10 +128,10 @@ pub type DataBar {
     /// Welford moving-window state for σ, carried bar to bar so
     /// `timeframe.indicator` updates it in O(1) (glib `bollinger.gleam:69-71`;
     /// R26/R32 — the indicator step is its real consumer). WRITER:
-    /// `timeframe.calc_bb` (via `bollinger.write_band`) on this bar; READER:
-    /// `timeframe.calc_bb` on the next bar at key `working_databar.idx - 1`
+    /// `timeframe.calc_bb(..)` (via `bollinger.write_band(..)`) on this bar; READER:
+    /// `timeframe.calc_bb(..)` on the next bar at key `working_databar.idx - 1`
     /// in `databar_dict` (never a full-window fold).
-    /// Born neutral at `sourcebar.to_databar`.
+    /// Born neutral at `sourcebar.to_databar(..)`.
     sigma_n: Int,
     /// See `sigma_n` — the running mean of the closes in the σ window.
     sigma_mean: Float,
@@ -143,7 +143,7 @@ pub type DataBar {
     /// NOT store it (its RSV is a local that is discarded), so this is a
     /// **new requirement**, not a copy of the frozen source.
     ///
-    /// WRITER: `timeframe.calc_kdj` (via `kdj.kdj_value`, which now RETURNS
+    /// WRITER: `timeframe.calc_kdj(..)` (via `kdj.kdj_value(..)`, which now RETURNS
     /// the RSV instead of dropping it). READERS: the strategy layer and the
     /// chart projection (it is a measurement the model owns — "chart 不消费"
     /// is never a reason to omit one, same law as the other fields here).
@@ -155,7 +155,7 @@ pub type DataBar {
     /// Born 0.0.
     rsv: Float,
     /// KDJ oscillator — K, D, J and M of frozen glib `databar.gleam:60-63`.
-    /// WRITER: `timeframe.calc_kdj` (via `kdj.kdj_stream`; one alpha for
+    /// WRITER: `timeframe.calc_kdj(..)` (via `kdj.kdj_stream(..)`; one alpha for
     /// K/D, J = 3K−2D, M the rolling mean of K — glib `kdj.gleam:15-72`).
     /// M is the carried mean of K, read at key `working_databar.idx - 1` in
     /// `databar_dict` on the next bar for the O(1) `sma_stream` recurrence.
@@ -167,22 +167,22 @@ pub type DataBar {
     /// `kdj.gleam:50-63`), the fourth KDJ line; not drawn by the chart.
     m: Float,
     /// Cached highest-high of this bar's KDJ window and the idx carrying it.
-    /// WRITER / READER: `timeframe.calc_kdj` — the next bar rescans only when
+    /// WRITER / READER: `timeframe.calc_kdj(..)` — the next bar rescans only when
     /// the bar leaving the window was this extreme (glib `kdj.gleam:74-114`,
     /// amortised O(1)). Born neutral.
     kdj_h: Float,
     /// See `kdj_h` — the idx of the bar that set the cached high.
     kdj_h_idx: Int,
     /// Cached lowest-low of this bar's KDJ window and the idx carrying it.
-    /// WRITER / READER: `timeframe.calc_kdj`; mirror of `kdj_h`.
+    /// WRITER / READER: `timeframe.calc_kdj(..)`; mirror of `kdj_h`.
     kdj_l: Float,
     /// See `kdj_l` — the idx of the bar that set the cached low.
     kdj_l_idx: Int,
     /// The YinLeaf / YangLeaf CMAs of frozen glib `databar.gleam:76-77` (the
     /// four `inner_*` were retired there — Question 31 — and are not revived
-    /// here). WRITER: `timeframe.leaves` via `leaf.leaf_cma` (R3: the mean of
+    /// here). WRITER: `timeframe.leaves(..)` via `leaf.leaf_cma(..)` (R3: the mean of
     /// the selected `sma_tiny` series, not of price). READER: the next bar's
-    /// `leaf_cma` as the carried mean of the same YinLeaf / YangLeaf. Born 0.0.
+    /// `leaf_cma(..)` as the carried mean of the same YinLeaf / YangLeaf. Born 0.0.
     yin_leaf_cma: Float,
     yang_leaf_cma: Float,
   )

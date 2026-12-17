@@ -155,8 +155,8 @@ import glibe/trading/signal
 pub type Timeframe {
   Timeframe(
     growing_target_sourcebar: Option(SourceBar),
-    /// Every SourceBar that passed `sourcebar_gate`, newest first (Phase 10
-    /// S2). WRITER: `sourcebar_to_databar` conses the qualified bar in
+    /// Every SourceBar that passed `sourcebar_gate(..)`, newest first (Phase 10
+    /// S2). WRITER: `sourcebar_to_databar(..)` conses the qualified bar in
     /// (owner 2026-12-11 / R95: the gate no longer holds a Timeframe, so it
     /// cannot write this field — the handover step, which has the Timeframe
     /// as its subject, is the one writer). READERS: a future S4 ETF export and
@@ -173,9 +173,9 @@ pub type Timeframe {
     /// archived_databar to hold the past working_databar,新bar到来时就方便获得idx，
     /// 也能方便某些技术指标计算以及策略分析。"*
     ///
-    /// WRITER: `working_databar_archived` — it assigns the bar it archives, in
+    /// WRITER: `working_databar_archived(..)` — it assigns the bar it archives, in
     /// the same update that clears `working_databar`.
-    /// READERS: `calc_sma` (the previous bar's carried mean — see below).
+    /// READERS: `calc_sma(..)` (the previous bar's carried mean — see below).
     ///
     /// **It is a convenience reference, NOT a second carrier of history**:
     /// `databar_dict` remains the one holder of every settled bar (R93 §1).
@@ -199,8 +199,8 @@ pub type Timeframe {
     /// Every settled YinLeaf of `leaf_size >= 2`, keyed by its OWN
     /// `start_bar` (the whole DataBar, not its idx — owner 2026-12-05:
     /// "databar 自身做 key"; `dict.gleam:3-6` allows any key type). A RECORD,
-    /// not a mechanism: `branches` does NOT read it and must not (glib
-    /// `timeframe.gleam:120-127`). WRITER `leaves`, READER research (a test).
+    /// not a mechanism: `branches(..)` does NOT read it and must not (glib
+    /// `timeframe.gleam:120-127`). WRITER `leaves(..)`, READER research (a test).
     /// Single-bar leaves are never inserted (glib leaf law 4).
     yin_leaf_dict: Dict(DataBar, DataLeaf),
     /// The settled YangLeaf mirror of `yin_leaf_dict` (R68).
@@ -208,7 +208,7 @@ pub type Timeframe {
     /// Settled YinLeaves whose `leaf_size >= settings.branch_exit_leaf_size`,
     /// keyed by `start_bar` (R68; glib `signif_yin_leaf_list`). A record for
     /// research, not the source of a branch's start (that is `yin_leaf_settled`).
-    /// WRITER `leaves`, READER research (a test).
+    /// WRITER `leaves(..)`, READER research (a test).
     signif_yin_leaf_dict: Dict(DataBar, DataLeaf),
     /// The settled YangLeaf mirror of `signif_yin_leaf_dict` (R68).
     signif_yang_leaf_dict: Dict(DataBar, DataLeaf),
@@ -216,7 +216,7 @@ pub type Timeframe {
     growing_yang_branch: Option(DataBranch),
     /// Exited branches keyed by the working bar they were found dead on —
     /// `working_databar`, which IS `branch.exit_bar` (branch.gleam:326).
-    /// `strategy` looks up `dict.get(dict, working_databar)` to detect an exit
+    /// `strategy(..)` looks up `dict.get(dict, working_databar)` to detect an exit
     /// on this bar (owner 2026-12-05 "读者手上有什么就用什么做 key").
     yin_branch_dict: Dict(DataBar, DataBranch),
     yang_branch_dict: Dict(DataBar, DataBranch),
@@ -225,15 +225,15 @@ pub type Timeframe {
     /// *"the leaf that just settled is a fact about this bar"*).
     ///
     /// It is **NOT "the last leaf"**: nothing here remembers the most recent
-    /// settled leaf, and this field must not become it. WRITER: `leaves`
-    /// (every bar). READER: `branches` — the RETIRED leaf whose corner opens
+    /// settled leaf, and this field must not become it. WRITER: `leaves(..)`
+    /// (every bar). READER: `branches(..)` — the RETIRED leaf whose corner opens
     /// the new branch (glib `timeframe.gleam:398-412`). A sticky value would
-    /// hand `branches` a stale leaf on a bar where only the opposite polarity
+    /// hand `branches(..)` a stale leaf on a bar where only the opposite polarity
     /// settled, so the retired corner would be the wrong one (R63 §2).
     yin_leaf_settled: Option(DataLeaf),
     /// The leaf that settled **ON THIS BAR**, opposite polarity — same
     /// contract as `yin_leaf_settled`: `Some` only on the bar the leaf dies,
-    /// `None` otherwise; WRITER `leaves`, READER `branches` (R63 §2).
+    /// `None` otherwise; WRITER `leaves(..)`, READER `branches(..)` (R63 §2).
     yang_leaf_settled: Option(DataLeaf),
   )
 }
@@ -273,7 +273,7 @@ pub fn sourcebar_gate(
   //
   // Owner 2026-12-11 (R95): it no longer takes a `Timeframe` and no longer
   // returns one — it is a DOOR, not a container operation. The bar is RECORDED
-  // (`sourcebar_list`) by the next step, `sourcebar_to_databar`, which is the
+  // (`sourcebar_list`) by the next step, `sourcebar_to_databar(..)`, which is the
   // one that has the Timeframe as its subject.
   //
   // Composition of smaller→larger spans already happened in the source's own
@@ -311,7 +311,7 @@ pub fn sourcebar_to_databar(
   sourcebar: SourceBar,
 ) -> Timeframe {
   // Phase 10 S2: capture the QUALIFIED bar (never a rejected one) into the
-  // record, newest first. glib's `sourcebar_export.accumulate` is the same
+  // record, newest first. glib's `sourcebar_export.accumulate(..)` is the same
   // cons; here it is inlined — no one-line wrapper (R88). This list is a
   // record for S4 ETF export / offline tests, never read by the pipeline (R39).
   let sourcebar_list = [sourcebar, ..timeframe.sourcebar_list]
@@ -353,8 +353,8 @@ pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
   // why send this big thing to each one?**>
   //
   // Owner 2026-12-11 (R95): this is the INNER pipe — it works on the bar in
-  // hand (`working_databar`). It does NOT archive: `working_databar_archived`
-  // is the LAST step of the OUTER pipe (`sourcebar_ingested`), so the three
+  // hand (`working_databar`). It does NOT archive: `working_databar_archived(..)`
+  // is the LAST step of the OUTER pipe (`sourcebar_ingested(..)`), so the three
   // steps the owner gave are three separate steps, not two.
   case list.first(timeframe.sourcebar_list) {
     Error(_) -> timeframe
@@ -671,7 +671,7 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       // R68 + owner 2026-12-05: record settled leaves in Dicts keyed by the
       // leaf's OWN start_bar (the whole DataBar, not its idx). Complete dict
       // takes size >= 2 (glib law 4); significant dict also needs the branch's
-      // count. These are research RECORDS — `branches` reads the settled FIELD
+      // count. These are research RECORDS — `branches(..)` reads the settled FIELD
       // above, never these dicts (glib timeframe.gleam:120-127).
       let yin_leaf_dict =
         insert_if_listed(
@@ -775,7 +775,7 @@ pub fn branches(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
       let yang_leaf_settled = timeframe.yang_leaf_settled
       // A branch is recognised on the bar a leaf of the opposite class STARTS
       // (R4): the growing twin's start_bar.idx == this bar. A growing twin
-      // implies `leaves` ran, so both are Some; match explicitly (core §7).
+      // implies `leaves(..)` ran, so both are Some; match explicitly (core §7).
       let yang_recognised = case timeframe.growing_yin_leaf {
         Some(growing_yin_leaf) ->
           start_idx_of_leaf(growing_yin_leaf) == working_databar.idx
@@ -887,7 +887,7 @@ pub fn strategy(timeframe: Timeframe) -> Timeframe {
   }
 }
 
-/// The manual strategy's one output (UC-62, frozen glib `manual_signal`):
+/// The manual strategy's one output (UC-62, frozen glib `manual_signal(..)`):
 /// recognised yang -> buy, exited yang -> sell, else no signal. A `databar`
 /// carries one signal; recognition and exit cannot collide (recognising a yang death
 /// births the opposite branch, never another yang).

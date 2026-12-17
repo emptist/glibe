@@ -7,9 +7,9 @@
 //// however, what are in this settings? if more than anyone would use, then why
 //// send this big thing to each one?"*
 ////
-//// These pin the new shape BEFORE any body changes: `databar_processing` takes
+//// These pin the new shape BEFORE any body changes: `databar_processing(..)` takes
 //// only the Timeframe; the interval is read from `sourcebar_list`'s closed
-//// variant; `indicator` gets only the indicator numbers, `leaves`/`branches`
+//// variant; `indicator` gets only the indicator numbers, `leaves(..)`/`branches(..)`
 //// get only the branch count. R56: written and run RED before GREEN.
 
 import fixture
@@ -118,7 +118,7 @@ pub fn processing_reads_interval_from_sourcebar_list_test() {
       sourcebar_list: [qualified],
     )
   // Owner 2026-12-11 (R95): archiving is the LAST step of the OUTER pipe,
-  // not inside `databar_processing` — so the test spells the two steps out.
+  // not inside `databar_processing(..)` — so the test spells the two steps out.
   let out = timeframe.working_databar_archived(timeframe.databar_processing(tf))
   let assert Ok(archived_databar) =
     dict.get(out.databar_dict, working_databar.idx)

@@ -80,7 +80,7 @@ pub fn databar_processing_shape_test() {
   Nil
 }
 
-/// R39 / 2026-11-21 二选一: `sourcebar_gate` receives ONE closed SourceBar — the single
+/// R39 / 2026-11-21 二选一: `sourcebar_gate(..)` receives ONE closed SourceBar — the single
 /// type carrier of the grade (sourcebar variant). No separate `interval` param:
 /// that was a dead argument (WAE Unused) and a second encoding of the same fact.
 /// It never asks the Timeframe for its own identity (R37).
@@ -639,7 +639,7 @@ pub fn interval_wire_round_trip_test() {
     as "wire codec is two-way over the closed set"
 }
 
-/// R27 / R29: `sourcebar_closed` is a UTC unix-second grid — no calendar, no
+/// R27 / R29: `sourcebar_closed(..)` is a UTC unix-second grid — no calendar, no
 /// offset. A bar closes when the instant lands exactly on the grid boundary
 /// (`unix_second % span_seconds == 0`); mid-period instants do not close it.
 pub fn sourcebar_closed_grid_test() {
@@ -809,7 +809,7 @@ pub fn leaf_size_idx_arithmetic_test() {
   Nil
 }
 
-/// `leaf_depth` — the depth of a leaf, corner to top.
+/// `leaf_depth(..)` — the depth of a leaf, corner to top.
 ///
 /// Owner's words (glib `leaf.gleam:53` quotes them): *"how 'deep' they are?
 /// (corner to top)"* [user 2026-10-02] — so the DEPTH is a question of the
@@ -900,7 +900,7 @@ pub fn branch_recognition_test() {
 }
 
 /// Owner 2026-12-05: an exited branch lives in a dict keyed by its exit bar
-/// (the whole DataBar). `strategy` asks "did one exit on THIS bar?" with
+/// (the whole DataBar). `strategy(..)` asks "did one exit on THIS bar?" with
 /// `dict.get(dict, working_databar)` — O(1), no list head, no idx compare.
 pub fn branch_exited_by_bar_test() {
   let b = ended_yang_branch()
@@ -916,7 +916,7 @@ pub fn branch_exited_by_bar_test() {
 /// 2026-12-06: "sourcebar_gate() as its name only return sourcebar").
 /// Owner 2026-12-11 (R95): it holds NO state and takes no Timeframe — it is a
 /// DOOR, not a container operation. The RECORDING and the birth of
-/// `working_databar` are the next step, `sourcebar_to_databar` (which has the
+/// `working_databar` are the next step, `sourcebar_to_databar(..)` (which has the
 /// Timeframe as its subject), with idx from `Timeframe.next_idx` (owner
 /// 2026-12-05). An unqualified bar is refused with a typed reason (reject,
 /// never repair).
@@ -946,7 +946,7 @@ pub fn timeframe_sourcebar_gate_test() {
   Nil
 }
 
-/// Owner 2026-12-13 (R100.1): the handover step — `sourcebar_to_databar` takes
+/// Owner 2026-12-13 (R100.1): the handover step — `sourcebar_to_databar(..)` takes
 /// the Timeframe as subject and the qualified bar as an argument, stamps it
 /// with the ARCHIVED bar's ordinal plus one (0 when nothing is archived yet),
 /// and writes it into `working_databar`.

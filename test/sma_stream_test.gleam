@@ -3,7 +3,7 @@
 //// Owner 2026-12-11 (R96): the black-box chain (`sma.sma_stream` /
 //// `sma.sma_series`) is retired — production had no caller for it, and it
 //// was the only thing left keeping it alive. What remains is the one pure
-//// function `sma.sma_value`, and these tests pin its three branches:
+//// function `sma.sma_value(..)`, and these tests pin its three branches:
 ////   no previous      → the arriving value IS the mean;
 ////   warm-up          → (held * previous_mean + arriving) / (held + 1);
 ////   full window      → (window * previous_mean + arriving - leaving) / window.
@@ -12,7 +12,7 @@
 //// recurrence against itself — the expected numbers are the same arithmetic
 //// the function performs. The INDEPENDENT check is
 //// `test/glibe/sma_step_test.gleam`, which pins the layered
-//// `timeframe.calc_sma_tiny` against HAND-COMPUTED means (10 / 15 / 25).
+//// `timeframe.calc_sma_tiny(..)` against HAND-COMPUTED means (10 / 15 / 25).
 //// Two layers of testing, two different jobs: this one pins the branch
 //// logic, that one pins the wiring.
 

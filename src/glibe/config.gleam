@@ -156,8 +156,8 @@ pub fn default_settings() -> Settings {
       kdj_m_period: 10,
       bb_multiplier: 1.99,
       // The family rule (glib config.gleam:239-255) and the branch's closing
-      // count (glib config.gleam:259-274) are stated ONCE, in `per_interval`;
-      // both the tables below and the total `settings_for` read that one fact.
+      // count (glib config.gleam:259-274) are stated ONCE, in `per_interval(..)`;
+      // both the tables below and the total `settings_for(..)` read that one fact.
       sma_for_bbm: dict.from_list(
         list.map(interval.all(), fn(each) {
           let #(series, _) = per_interval(each)

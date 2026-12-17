@@ -3,13 +3,13 @@
 //// `02-02-PLAN.md` Task 1/3.
 ////
 //// These pin the OBSERVABLE promises of the five bodies that were `todo`:
-//// `branch.branch_size` / `start_end_move` (Option contract, R1) and
-//// `timeframe.leaves` / `branches` / `strategy` (the last three pipe steps).
+//// `branch.branch_size(..)` / `start_end_move(..)` (Option contract, R1) and
+//// `timeframe.leaves(..)` / `branches(..)` / `strategy(..)` (the last three pipe steps).
 //// Every rule is ported from frozen glib:
 ////   - branch size/move: glib `branch.gleam:96-98, 201-204` (a growing branch
 ////     has no late bar -> None; an ended branch measures start->exit / start->end).
-////     glib's `branch_stat` / `recognised_move` are named `start_end_move` /
-////     `enter_exit_move` here (owner, 2026-11-23: naming was wrong).
+////     glib's `branch_stat` / `recognised_move` are named `start_end_move(..)` /
+////     `enter_exit_move(..)` here (owner, 2026-11-23: naming was wrong).
 ////   - leaves: glib `timeframe.gleam:511-582` (born on first bar; next_yin/yang
 ////     settle+reborn; CMA written onto the working_databar; settled leaves kept as
 ////     FIELDS here per glibe R40/R42, not returned as a tuple).
@@ -146,7 +146,7 @@ pub fn start_end_move_ended_measure_and_growing_none_test() {
 
 // --- leaves ------------------------------------------------------------------
 
-/// First working_databar: both growing leaves are None, so `leaves` births a
+/// First working_databar: both growing leaves are None, so `leaves(..)` births a
 /// YinLeaf and a YangLeaf on that bar (start=corner=this bar, no end), writes
 /// the settled fields to None, and writes the two CMAs onto the working_databar
 /// (a leaf born this bar has CMA = its own sma_tiny, R3).
@@ -237,7 +237,7 @@ pub fn leaves_records_significant_leaf_in_both_dicts_test() {
 // --- bar_admitted (UC-60) -----------------------------------------------------
 
 /// UC-60 (review doc §7, frozen glib `timeframe.gleam:394,470-485`): a bar whose
-/// seven bands are out of order is NOT admitted. `bar_admitted` clears its
+/// seven bands are out of order is NOT admitted. `bar_admitted(..)` clears its
 /// `working_databar` to None so every downstream step is a no-op and the bar
 /// never reaches a leaf, branch, signal, chart point or the history list.
 pub fn bar_admitted_refuses_out_of_order_bands_test() {
@@ -395,7 +395,7 @@ pub fn strategy_buy_on_yang_recognition_test() {
 
 /// UC-62: a YangBranch whose exit_bar is this bar -> SignalSell. Exited
 /// branches live in `yang_branch_dict` keyed by the working bar they were
-/// found dead on (= that branch's `exit_bar`); `strategy` looks up
+/// found dead on (= that branch's `exit_bar`); `strategy(..)` looks up
 /// `dict.get(dict, working_databar)` on this bar. A yin branch exiting is not
 /// an action and yields NoSignal.
 pub fn strategy_sell_on_yang_exit_test() {

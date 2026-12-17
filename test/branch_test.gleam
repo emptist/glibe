@@ -1,5 +1,5 @@
-//// RED tests for the two branch-life helpers `next_yang_branch` /
-//// `next_yin_branch`. Implements `.planning/phases/02-domain-stream/
+//// RED tests for the two branch-life helpers `next_yang_branch(..)` /
+//// `next_yin_branch(..)`. Implements `.planning/phases/02-domain-stream/
 //// 02-02-PLAN.md` Task 1.
 ////
 //// Rules ported from frozen glib `branch.gleam:346-424`: a branch is born on
