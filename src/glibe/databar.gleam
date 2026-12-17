@@ -143,9 +143,9 @@ pub type DataBar {
     /// NOT store it (its RSV is a local that is discarded), so this is a
     /// **new requirement**, not a copy of the frozen source.
     ///
-    /// WRITER: `timeframe.calc_kdj(..)` (via `kdj.kdj_value(..)`, which now RETURNS
-    /// the RSV instead of dropping it). READERS: the strategy layer and the
-    /// chart projection (it is a measurement the model owns — "chart 不消费"
+    /// WRITER: `timeframe.calc_kdj(..)` (via `kdj.kdj_stream(..)`, which writes
+    /// the RSV onto the bar instead of dropping it). READERS: the strategy layer
+    /// and the chart projection (it is a measurement the model owns — "chart 不消费"
     /// is never a reason to omit one, same law as the other fields here).
     ///
     /// RSV is the raw oscillator over the KDJ window:

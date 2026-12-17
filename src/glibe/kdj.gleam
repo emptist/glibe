@@ -40,143 +40,50 @@ import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 
 /// KDJ on the working databar, ported from glib `kdj.gleam:15-72`: RSV from
-/// cached extremes (amortised O(1); the window is fetched once only when the
-/// leaving databar WAS an extreme), then K/D/J rolling with one alpha seeded
-/// at 50, then M: the O(1) rolling mean of this bar's freshly computed K over
-/// `kdj_m_period`.
+/// the cached extremes (amortised O(1); the window is fetched once only when
+/// the leaving databar WAS an extreme), then K / D / J rolling with one alpha
+/// seeded at 50, then M: the O(1) rolling mean of this bar's freshly computed K
+/// over `kdj_m_period`.
 ///
-/// Owner 2026-12-09 (R93 §3.3): the previous bar's K / D come in as VALUES
-/// (the caller prepares them); the arithmetic is the pure `kdj_value(..)` and the
-/// pure `sma.sma_value(..)`. The window's extremes are still computed here, because
-/// the amortised rescan needs the whole idx RANGE (R93 §3.1.1 class C) —
-/// that one is the algorithm's own requirement, not a convenience lookup.
+/// **ONE entrance** (owner 2026-12-15, R101 batch 2). This module used to be
+/// eight layers deep: `kdj_stream` → `kdj_stream_with` → `previous_kdj` /
+/// `rsv_extrema` → `kdj_value` / `sma_value` → `batch_window` → `fold_window` →
+/// `fold_extrema`. The middle of it took the bar apart into six bare numbers
+/// (`kdj_value(close, kdj_h, kdj_l, previous_k, previous_d, alpha)`) and put
+/// it back together — the "number games" R102 names.
+///
+/// glib's shape is one function: `kdj(working, databar_list, settings)` hands
+/// back the FINISHED bar (`glib/src/glib/kdj.gleam:15-72`). glibe changes only
+/// the CARRIER: the previous bar is handed in as `archived_databar` (owner
+/// 2026-12-11, R94 §1.1) instead of being dug out of a list, and the settled
+/// bars are a `Dict` keyed by idx.
+///
+/// The dict is still needed for ONE thing: the window RESCAN needs the whole
+/// idx RANGE (R93 §3.1.1 class C — the algorithm's own requirement, not a
+/// convenience lookup). The LEAVING bar of the M window is read from it too
+/// (class B — it is further back than the previous bar).
 pub fn kdj_stream(
   working_databar: DataBar,
-  previous_databar: Option(DataBar),
+  archived_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
   settings: IndicatorNumbers,
-) -> DataBar {
-  kdj_stream_with(
-    working_databar,
-    previous_databar,
-    databar_dict,
-    settings,
-    previous_kdj(previous_databar),
-  )
-}
-
-/// The previous bar's K and D. Owner 2026-12-11 (R94 §1.1): the previous bar
-/// is HANDED IN (the `timeframe` layer holds it in `archived_databar`) — this
-/// function does not look it up. `None` when there is no previous bar — the
-/// oscillator then seeds K and D at 50.
-fn previous_kdj(
-  previous_databar: Option(DataBar),
-) -> #(Option(Float), Option(Float)) {
-  case previous_databar {
-    Some(databar) -> #(Some(databar.k), Some(databar.d))
-    None -> #(None, None)
-  }
-}
-
-/// The oscillator, given the previous bar's K and D.
-pub fn kdj_stream_with(
-  working_databar: DataBar,
-  previous_databar: Option(DataBar),
-  databar_dict: Dict(Int, DataBar),
-  settings: IndicatorNumbers,
-  previous: #(Option(Float), Option(Float)),
 ) -> DataBar {
   let #(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx) =
     rsv_extrema(
       working_databar,
-      previous_databar,
+      archived_databar,
       databar_dict,
       settings.kdj_window_size,
     )
   let alpha = 1.0 /. int.to_float(settings.kdj_k_period)
-  let #(rsv, k, d, j) =
-    kdj_value(
-      working_databar.close,
-      kdj_h,
-      kdj_l,
-      previous.0,
-      previous.1,
-      alpha,
-    )
-  // K/D/J/RSV are written BEFORE M, because M reads this bar's freshly
-  // computed K (glib kdj.gleam:46-63). M is the rolling mean of K over
-  // kdj_m_period, the same O(1) `sma.sma_value(..)` recurrence — no array mean, no
-  // window walk.
-  //
-  // The LEAVING bar (the K that drops out of a full M window) is the one
-  // thing this still reads from the dict (R93 §3.1.1 class B — it is further
-  // back than the previous bar, and the window's own definition needs it).
-  let leaving_k = case
-    dict.get(databar_dict, working_databar.idx - settings.kdj_m_period)
-  {
-    Ok(leaving_databar) -> Some(leaving_databar.k)
-    Error(_) -> None
-  }
-  let m =
-    sma.sma_value(
-      k,
-      case previous_databar {
-        Some(previous) -> Some(previous.m)
-        None -> None
-      },
-      working_databar.idx,
-      leaving_k,
-      settings.kdj_m_period,
-    )
-  let kdj_databar = DataBar(..working_databar, k: k, d: d, j: j, rsv: rsv, m: m)
-  DataBar(
-    ..kdj_databar,
-    kdj_h: kdj_h,
-    kdj_h_idx: kdj_h_idx,
-    kdj_l: kdj_l,
-    kdj_l_idx: kdj_l_idx,
-  )
-}
-
-/// THE PURE STEP of the KDJ oscillator (owner 2026-12-09, R93 §3.3): the
-/// arithmetic takes the values it needs as ARGUMENTS and never looks in the
-/// dict. The window's extremes are prepared by the caller (`timeframe`), which
-/// is the one layer that knows about history.
-///
-///   `high`      — this bar's high;
-///   `close`     — this bar's close;
-///   `kdj_h`     — the window's highest high (prepared by the caller);
-///   `kdj_l`     — the window's lowest low (prepared by the caller);
-///   `previous_k`— the previous bar's K, `None` when nothing is settled;
-///   `previous_d`— the previous bar's D, `None` when nothing is settled;
-///   `alpha`     — the smoothing factor `1 / kdj_k_period`.
-///
-/// This bar's own `high` / `low` are NOT arguments: the window's extremes
-/// already carry what RSV needs (the extremes are the max/min over the window,
-/// which includes this bar). Passing them again would be a dead argument
-/// (R93 §3.3: no dead parameters).
-///
-/// Returns RSV, K, D and J. M is NOT here: M is a moving mean of K, which is
-/// the O(1) `sma.sma_value(..)` recurrence — the caller runs it with this bar's K.
-///
-/// **RSV is returned, not discarded** (owner 2026-12-11, R94 §1.2): *"databar
-/// 有没有存 rsv？应该存，glib如果按照我要求做的，就必定存了"* — the RSV is a
-/// measurement the model owns, so it goes onto the bar.
-pub fn kdj_value(
-  close: Float,
-  kdj_h: Float,
-  kdj_l: Float,
-  previous_k: Option(Float),
-  previous_d: Option(Float),
-  alpha: Float,
-) -> #(Float, Float, Float, Float) {
-  // A flat window is not an error — RSV is the conventional neutral 50 (glib
-  // `kdj.gleam:29`).
+  // RSV: the quotient of the window's range. A flat window is not an error —
+  // RSV is the conventional neutral 50, the DEFINED value of an undefined
+  // quotient (idib), not an invented default.
   //
   // Owner 2026-12-16: the guard used to be `kdj_h -. kdj_l <=. 0.0001` — an
   // ABSOLUTE threshold, so it treated "very nearly flat" as "flat" and
   // silently replaced a quotient that IS defined with the neutral 50; and it
-  // does not scale (0.0001 is 1% of a 0.01-priced asset, 0.00001% of a
+  // does not scale (0.0001 is 1% of a 0.01-priced asset and 0.00001% of a
   // 1000-priced one).
   //
   // Gleam answers the real question: division by zero is not an error in Gleam
@@ -191,22 +98,73 @@ pub fn kdj_value(
   //
   // glib is frozen and got this wrong; owner 2026-12-16: *"已经冻结的项目glib也
   // 可以犯错，所以你按照正确的去做就对了。"*
-  let rsv = case float.divide(close -. kdj_l, kdj_h -. kdj_l) {
+  let rsv = case float.divide(working_databar.close -. kdj_l, kdj_h -. kdj_l) {
     Ok(quotient) -> quotient *. 100.0
     Error(_) -> 50.0
   }
-  let previous_k_value = case previous_k {
-    Some(value) -> value
-    None -> 50.0
-  }
-  let previous_d_value = case previous_d {
-    Some(value) -> value
-    None -> 50.0
-  }
-  let k = { 1.0 -. alpha } *. previous_k_value +. alpha *. rsv
-  let d = { 1.0 -. alpha } *. previous_d_value +. alpha *. k
+  // K and D: one alpha, seeded at the neutral 50. idib wins over ibOptions: D
+  // is smoothed with the SAME alpha as K, not a separate 1/2 (glib
+  // `kdj.gleam:37-45`). The previous bar's K / D are read off the archived
+  // bar — the one that carries them.
+  let k =
+    { 1.0 -. alpha }
+    *. {
+      case archived_databar {
+        Some(bar) -> bar.k
+        None -> 50.0
+      }
+    }
+    +. alpha
+    *. rsv
+  let d =
+    { 1.0 -. alpha }
+    *. {
+      case archived_databar {
+        Some(bar) -> bar.d
+        None -> 50.0
+      }
+    }
+    +. alpha
+    *. k
   let j = 3.0 *. k -. 2.0 *. d
-  #(rsv, k, d, j)
+  // M: the plain mean of the last `kdj_m_period` K values, carried as `m` by
+  // the general SMA recurrence over `k` — add the arriving `k`, subtract the
+  // one that left. No mean of an array (UC-64). The previous bar's `m` is the
+  // carried mean; the window is the bar in hand plus the `kdj_m_period - 1`
+  // before it, exactly as the SMA series.
+  //
+  // The LEAVING bar (the K that drops out of a full M window) is the one
+  // thing this still reads from the dict (R93 §3.1.1 class B — it is further
+  // back than the previous bar, and the window's own definition needs it).
+  let leaving_k = case
+    dict.get(databar_dict, working_databar.idx - settings.kdj_m_period)
+  {
+    Ok(leaving_databar) -> Some(leaving_databar.k)
+    Error(_) -> None
+  }
+  let m =
+    sma.sma_value(
+      k,
+      case archived_databar {
+        Some(bar) -> Some(bar.m)
+        None -> None
+      },
+      working_databar.idx,
+      leaving_k,
+      settings.kdj_m_period,
+    )
+  DataBar(
+    ..working_databar,
+    k: k,
+    d: d,
+    j: j,
+    rsv: rsv,
+    m: m,
+    kdj_h: kdj_h,
+    kdj_h_idx: kdj_h_idx,
+    kdj_l: kdj_l,
+    kdj_l_idx: kdj_l_idx,
+  )
 }
 
 /// The cached highest-high / lowest-low of the window ending at
@@ -221,13 +179,13 @@ pub fn kdj_value(
 /// algorithm's own requirement, not a convenience lookup).
 fn rsv_extrema(
   working_databar: DataBar,
-  previous_databar: Option(DataBar),
+  archived_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
   kdj_window_size: Int,
 ) -> #(Float, Int, Float, Int) {
   // The cached state is the previous bar's.
   let #(cached_kdj_h, cached_kdj_h_idx, cached_kdj_l, cached_kdj_l_idx) = case
-    previous_databar
+    archived_databar
   {
     Some(databar) -> #(
       databar.kdj_h,
