@@ -1,5 +1,5 @@
 //// GDLTDD RED — the pure indicator modules must not touch the dict
-//// (owner 2026-12-09 逐字: *"模块之外也不应该需要dict.size之类的东西，
+//// (owner 2026-12-09 逐字: *"模块之外也不应该需要dict.size(..)之类的东西，
 //// 因为你所有的之外都是从timeframe里面call的，所以function参数设计好就可以
 //// 直接传递需要的东西"*).
 ////

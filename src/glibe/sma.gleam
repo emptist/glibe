@@ -48,9 +48,9 @@
 //// first — an incremental build served a stale binary once and nearly made a
 //// mutation look like a false pass.
 ////
-//// OWNER 2026-12-13 — **`dict.size` IS NOT NEEDED**: the number of settled
+//// OWNER 2026-12-13 — **NO `dict.size(..)` CALL IS NEEDED**: the number of settled
 //// bars is `working_databar.idx` (the ordinal is continuous from 0), and
-//// the previous bar's ordinal is `archived_databar.idx`. `dict.size` would
+//// the previous bar's ordinal is `archived_databar.idx`. `dict.size(..)` would
 //// be O(n) where the idx is O(1), and it would make the caller compute a
 //// number the module can derive itself. So `sma_value(..)` takes the count it
 //// needs AS A NUMBER — the caller reads it off the bar it already has.
@@ -79,9 +79,9 @@
 //// first — an incremental build served a stale binary once and nearly made a
 //// mutation look like a false pass.
 ////
-//// OWNER 2026-12-13 — **`dict.size` IS NOT NEEDED**: the number of settled
+//// OWNER 2026-12-13 — **NO `dict.size(..)` CALL IS NEEDED**: the number of settled
 //// bars is `working_databar.idx` (the ordinal is continuous from 0), and the
-//// previous bar's ordinal is `archived_databar.idx`. `dict.size` would be
+//// previous bar's ordinal is `archived_databar.idx`. `dict.size(..)` would be
 //// O(n) where the idx is O(1), and it would make the caller compute a number
 //// the module can derive itself. So `sma_value(..)` takes the count it needs AS
 //// A NUMBER — the caller reads it off the bar it already has.
@@ -97,7 +97,7 @@ import gleam/option.{type Option, None, Some}
 ///                       no previous bar;
 ///   `held`           — how many bars are ALREADY held. The caller reads it
 ///                       off `working_databar.idx` (the ordinal is continuous
-///                       from 0), so no `dict.size` is needed anywhere;
+///                       from 0), so no `dict.size(..)` is needed anywhere;
 ///   `leaving`        — the value dropping out of a full window, `None` during
 ///                       warm-up (and when the leaving bar is missing);
 ///   `window`         — the window size in bars.

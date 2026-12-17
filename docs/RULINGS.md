@@ -9321,3 +9321,28 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 **已落地**：全仓 `src/` 的注释扫了一遍 —— **24 个文件、232 处**函数引用补上 `(..)`；
 **未误伤** type / field / module 名（已抽查 `DataBar`、`sma_tiny`、`indicator`、`interval`）。
 166 passed · 五门禁 0 · WAE 9。
+
+### R102.4 — **`dict.size` 必须写成 `dict.size(..)`**（owner 2026-12-18，逐字）
+
+> *"AI之前经常说 dict.size 也是非常错误的，dict.size 没有资源成本，dict.size(...)就不同了，
+> 用dict.size来问我，直接就是陷害我，让我误以为这是一个field 让我觉得不会有额外的消耗"*
+
+**这是 R102.3（引用 function 要写 `(..)`）的一个具体、危险的实例**：
+
+| 写法 | 读者会理解成 | 实际 |
+|---|---|---|
+| **`dict.size`** | "字典的大小"这个**事实/字段** —— 因为本项目的 key 是 idx 且连续，"大小 = 最大 idx + 1" 看着像 **O(1) 的免费事实** | 它是 **`gleam/dict` 的函数** |
+| **`dict.size(..)`** | **一次调用** —— 要遍历整个 dict ⇒ **O(n)** | ✅ |
+
+⇒ **不带括号 = 误导成本**（owner 说这是"陷害"）⇒ **凡引用它，必须写 `dict.size(..)`**。
+
+⇒ **已落地**：`src/` + `test/` 的注释里 **10 处** `dict.size` 引用全部改为 `dict.size(..)`，
+并把两处**把函数当字段说**的表述改正：
+- *"`bars_listed` / `dict.size(..)` are deleted"* ⇒ *"`bars_listed` is deleted, and **no
+  `dict.size(..)` call is needed**"*（**`dict.size` 从来不是字段，没被"删"**）
+- *"**`dict.size(..)` IS NOT NEEDED**"* ⇒ *"**NO `dict.size(..)` CALL IS NEEDED**"*
+
+⚠️ **顺带一条实测事实**（本项目 2026-12-16 的改动依据）：Gleam 的 `dict.size` **是 O(n)
+遍历** ⇒ 所以"已结算根数"改用 `working_databar.idx`（O(1)）—— 那次改动**对**，
+但**当时的注释写法**（不带括号的 `dict.size`）**误导** ⇒ 两者要分开看：
+**结论对、表述错**。

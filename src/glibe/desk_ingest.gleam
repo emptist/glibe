@@ -35,7 +35,7 @@ import glibe/timeframe
 /// and passes it into `to_databar(..)`; SourceBar carries no ordinal.
 /// Phase 10 S1: the returned bar's key comes from the gate's `working_databar.idx`
 /// (the single source of truth), then `databar_dict` is read BY that key —
-/// no `max_idx` / `dict.size - 1` guessing. `Error(Nil)` on a rejected bar,
+/// no `max_idx` / `dict.size(..) - 1` guessing. `Error(Nil)` on a rejected bar,
 /// missing settings, or a missing archived bar.
 pub fn feed(
   desk: Desk,

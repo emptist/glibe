@@ -170,3 +170,9 @@ Gleam 1.19.2 / OTP 29. import mod.{type T, Ctor}; no T(..); custom type nominal;
   `leaf_depth`/`leaf_size`/`kdj_value`/`sma_value` 等常常同名易混）。
   **不适用**：type（`DataBar`）、field（`sma_tiny`）、module（`indicator`）——
   record update 写 `DataBar(..bar, field: v)`。**已全仓落地**（24 文件 / 232 处）。
+- **`dict.size` 必须写 `dict.size(..)`**（owner 2026-12-18）：不带括号会被读成
+  **"字典大小 = 零成本的字段事实"**（本项目 key 是 idx 且连续 ⇒ 看着像 O(1)）⇒
+  **owner: "这是陷害我"** ⇒ 实则 `dict.size(..)` 是 **O(n) 遍历**。
+  ⇒ **已落地**：`src/`+`test/` 共 10 处引用改正，并把两处**把函数当字段说**的表述改掉
+  （"`dict.size(..)` are deleted" ⇒ "no `dict.size(..)` call is needed" ——
+  **它从来不是字段**）。⇒ 属 R102.3 的具体危险实例。

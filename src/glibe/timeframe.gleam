@@ -95,7 +95,7 @@
 //// "next_idx 本身已经多余，因为已经用更好的 archived_databar 取代了他的功能")
 //// — the field is gone; `desk_ingest.feed(..)` passes it
 //// into `to_databar(..)` outside the gate (owner 2026-12-06), so the old
-//// `bars_listed` / `dict.size` are deleted. A settled predecessor is read at
+//// `bars_listed` is deleted, and no `dict.size(..)` call is needed. A settled predecessor is read at
 //// `working_databar.idx - 1`; the databar leaving
 //// a window of `size` is at `working_databar.idx - size`. Those idx expressions
 //// are unchanged from the list form: only the carrier changed (analysis §2.1).
@@ -305,7 +305,7 @@ pub fn sourcebar_gate(
 ///   3. WRITES the result into `working_databar`.
 ///
 /// One qualified SourceBar → one whole DataBar (R39): no fold accumulator, no
-/// `dict.size`, no `with_idx`.
+/// `dict.size(..)`, no `with_idx`.
 pub fn sourcebar_to_databar(
   timeframe: Timeframe,
   sourcebar: SourceBar,
@@ -530,8 +530,9 @@ fn calc_sma(
       }
       // Owner 2026-12-13: the number of settled bars is the working bar's own
       // ordinal (`working_databar.idx`) — the ordinal is continuous from 0, so
-      // it IS the count. `dict.size` would be O(n) where this is O(1), and it
-      // would make the caller compute a number the module can derive itself.
+      // it IS the count. A `dict.size(..)` CALL would be O(n) where this is
+      // O(1), and it would make the caller compute a number the module can
+      // derive itself.
       let held = working_databar.idx
       let leaving = case
         dict.get(timeframe.databar_dict, working_databar.idx - window)
@@ -903,7 +904,7 @@ fn manual_signal(recognised_yang: Bool, exited_yang: Bool) -> signal.Signal {
 pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
   // R39 / R41: take the ONE databar in the field (no argument). Phase 10 S1:
   // key it by THAT bar's own idx — working_databar is the single source of
-  // truth, no `dict.size - 1` / max-idx guessing — and clear the field back
+  // truth, no `dict.size(..) - 1` / max-idx guessing — and clear the field back
   // to None (DICT-REFACTOR-ANALYSIS:50-51; 10-00-PLAN §2).
   case timeframe.working_databar {
     None -> timeframe
