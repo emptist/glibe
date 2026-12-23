@@ -457,7 +457,7 @@ owner 2026-12-15 逐字：*"首先弄清楚 timeframe 的巧妙设计，不要�
 **glib `bollinger.gleam` 有两个 record**（`glib/src/glib/bollinger.gleam:51` 与 `:69`）：
 
 ```gleam
-pub type Band { Band(bb_m, bb_u3, bb_l2, bb_l1, bb_u1, bb_u2, bb_l3, bb_sigma) }
+pub type Band { Band(bb_m, bb_u3, bb_u2, bb_u1, bb_l1, bb_l2, bb_l3, bb_sigma) }
 pub type SigmaState { SigmaState(n: Int, mean: Float, m2: Float) }
 ```
 
@@ -498,7 +498,7 @@ fn sigma_remove(s: SigmaState, x: Float) -> SigmaState
 pub type SigmaState { SigmaState(sigma_n: Int, sigma_mean: Float, sigma_m2: Float) }
 
 // 一个 record 装七条线（glib `Band` 的形状）
-pub type Band { Band(bb_m, bb_u3, bb_l2, bb_l1, bb_u1, bb_u2, bb_l3, bb_sigma) }
+pub type Band { Band(bb_m, bb_u3, bb_u2, bb_u1, bb_l1, bb_l2, bb_l3, bb_sigma) }
 
 // 一步：收 bar + 上一根 + dict + 窗口 + 宽度 → 返回写好的 bar
 pub fn sigma_stream(
@@ -509,6 +509,14 @@ pub fn sigma_stream(
   width: Float,
 ) -> DataBar
 ```
+
+⚠ **2026-12-25 增补：这份签名缺中轨 `bb_m`，与 §10.10 的 RED 期望自相矛盾**
+（§10.10 要指定 centre=10 / 1.0，而 centre 不在签名里 ⇒ RED 写不出来）。
+⇒ **待裁决（G1，见 `docs/BATCH3-BOLLINGER-2026-12-25.md`）**：加 `bb_m: Float` 参数
+（`calc_bb` 的就地 case 结果直接传进去，case 本身不动），
+还是拆成"σ 一段 + 七条线一段"（不推荐：两个入口、两个 bar 重建 ⇒ 正是 owner 骂过的"绕"）。
+⚠ **另注**：glib 的 `Band.bb_sigma` **是死字段**（glib 的 `DataBar` 没有它、`set_bband` 不写、
+全仓无读者）⇒ glibe 的 `Band` **只放写回 bar 的七条线**（R105 的两条判据分开用）。
 
 ⚠️ **R103 的命名**：owner 逐字*"命名要一目了然，根据 type 做，加上 helper 后缀，即
 `pub type OriginalTypeNameHelper`"*。

@@ -65,14 +65,20 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - 改完必须**逐个复核**（批量改测试数据尤其要——语义在数据里）。
 
 ## 状态（分支 some-list-to-dict；166 passed · 五门禁 0 · WAE 9）
-> **⚠ 新会话第一件事：读 `docs/HANDOVER-2026-12-24-metric-layer.md`**（交接班文件，
-> 含批次 3/4 的完整执行规格）。**下一件事：读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §10**
-> （参数设计病根 + 剩余数字游戏全清单 + 旧测试逐份核对 + 每批 RED 钉什么）。
+> **⚠ 新会话第一件事：读 `docs/BATCH3-BOLLINGER-2026-12-25.md`**（**batch 3 施工单**：
+> 目标形态 + RED 该钉什么 + **G1-G5 五个规格缺口**）。
+> **第二件事：读 `docs/HANDOVER-2026-12-24-metric-layer.md` §4**（批次 3/4 的原始规格 +
+> §10 隐性知识）· **第三件事：`docs/ISSUE-2026-12-15-metric-layer-detour.md` §10**（病根 +
+> 剩余数字游戏全清单 + 旧测试逐份核对）。
+> ⚠ **2026-12-25 核实：batch 3 的目标签名缺中轨 `bb_m`（G1）⇒ §10.10 的 RED 期望写不出来；
+> `Band.bb_sigma` 在 glib 里是死字段（G2）；ISSUE §10.3 的 Band 字段顺序是笔误（G3，已改）；
+> `test/glibe/sma_step_test.gleam` 是空文件 ⇒ 手算基准已丢（G4，属 batch 4）。**
+> **本轮（12-25 凌晨）未改任何生产代码。**
 - **已落地**：Phase 10 list→dict · 20-01 交接（R95）· 21-01 `DataBar.rsv` · 21-02 指标接 `archived_databar`（`dict.size` 清零）· 21-03 退役 sma 旧链 · 21-05 删 `next_idx` · **21-06 batch 1 Leaf**（删 `cma_value`）· **21-06 batch 2 KDJ**（**8 层→5 个函数**；删 `kdj_value`/`kdj_stream_with`/`previous_kdj`）· **R103 删 `indicator_state`**（13 槽无名 tuple）· **D1 RSV 守卫改 `float.divide` 的 `Result`** · 命名整改 · 管道只有一根 bar · 注释函数引用 232+91 处补 `(..)`（**缩进的 `///` 是第二次才补上的**）· **N1–N7 与 glib 逻辑全核完（六项一致）**。
 - **病根（owner 2026-12-24 判词）**：*"主要问题是因为**参数设计错误**，导致 type 拆了装装了拆反复做无用功"* ⇒ **参数把完整 type 打散成裸数字**是所有混乱的根源。
   ⭐ **glib 从来没有数字游戏**（`glib/src/glib/bollinger.gleam:51/69` 有 `Band` + `SigmaState` 两个 record，`sigma_add` 收 record）⇒ **是 glibe 2026-12-09「纯函数只收值」那一步抄错的** ⇒ **目标形态抄 glib 即可，不发明**。
 - **Issue 报告**：`docs/ISSUE-2026-12-15-metric-layer-detour.md`（§8 垃圾清单 + §9 `IndicatorState` + **§10 病根与批次 3/4 规格**）· `docs/ISSUE-2026-12-16-logic-parity-glib-vs-glibe.md`（N1–N7 结论）· `docs/HANDOVER-2026-12-24-metric-layer.md`（**交接班**）。
-- **待做**：**batch 3 Bollinger**（删 `sigma_value` 6 裸数字 / `band` 7 元 tuple / `write_band` / `sigma_add`·`sigma_remove` 4 裸数字 → 照 glib 的 `SigmaState`+`Band` + 一个 `sigma_stream` 收 bar 返 bar）· **batch 4 SMA**（`sma_value` 5 裸数字；`sma.gleam` 不 import databar ⇒ 已失归属 R50 → 照 glib `sma` 的三个函数参数形状）· batch 5 命名收尾 · 21-04 Signal 四态 · 21-07 fixture dict 版。
+- **待做**：**batch 3 Bollinger**（施工单 `docs/BATCH3-BOLLINGER-2026-12-25.md`；删 `sigma_value` 6 裸数字 / `band` 7 元 tuple / `write_band` / `sigma_add`·`sigma_remove` 4 裸数字 → 照 glib 的 `SigmaState`+`Band` + 一个 `sigma_stream` 收 bar 返 bar；**先裁决 G1：`sigma_stream` 收不收 `bb_m`**）· **batch 4 SMA**（`sma_value` 5 裸数字；`sma.gleam` 不 import databar ⇒ 已失归属 R50 → 照 glib `sma` 的三个函数参数形状；**且要重建 G4 那个空掉的手算基准文件**）· batch 5 命名收尾 · 21-04 Signal 四态 · 21-07 fixture dict 版。
   **要删的旧测试（约 334 行）**：`test/glibe/pure_functions_take_values_test.gleam`（**前提就是把病当规格**）· `test/sma_stream_test.gleam` · `test/bollinger_stream_test.gleam`。
 - **待 owner 一句话**：**D-1** `SigmaState`/`Band` 命名 · **D-2** `sma_stream` 三参数命名 · **D-3** `SmaSeries`→`MovingAverage` · **D-4** `leaf_depth` 数值形态（份额 vs 差值）· 决策 **C** closed 判定 · **D** provider 侧小周期合成归属。
 - **欠账（应用层缺失，§8.7）**：`leaf_depth` · `branch.lower_case_type_name` · `branch.enter_exit_move` · `branch.start_end_move` · `DataBar.signal`。

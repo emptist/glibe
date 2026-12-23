@@ -56,6 +56,16 @@ owner 的话 + glib（冻结、只读）**，没有第三来源。
 
 ## 4. 下一步：**batch 3 — Bollinger**（照 issue §10.10 执行）
 
+> ⚠ **2026-12-25 凌晨增补（下一会话先读 `docs/BATCH3-BOLLINGER-2026-12-25.md`）**：
+> 本节与 issue §10.4 的目标签名**缺中轨 `bb_m`**，而 §10.10 的 RED 期望要指定 centre
+> ⇒ **两者自相矛盾，RED 写不出来**。另实测出 4 件事：
+> ① glib 的 `Band.bb_sigma` **是死字段**（glib 的 `DataBar` 没有它，无读者）⇒ glibe 的 `Band` 只放七条线；
+> ② glib **不是单函数**（`sigma` → `band` → `set_bband` 三段）⇒ "照 glib"指的是**数据形状**，
+> 入口数按 R101 §5 收敛成一个；
+> ③ 离场根口径与减法条件 glibe 与 glib **已经一致**，不用改；
+> ④ `test/glibe/sma_step_test.gleam` **是空文件** ⇒ 手算基准 10/15/25 已丢（属 batch 4）。
+> **详见施工单的 G1-G5 五个缺口。**
+
 ### 4.1 目标形态（**glib 的形状，不是我的发明**）
 
 glib `src/glib/bollinger.gleam` 有两个 record，且**它的 `sigma_add` / `sigma_remove`

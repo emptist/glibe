@@ -243,7 +243,14 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     glib 有 `SigmaState` 与 `Band` 两个 record（`glib/src/glib/bollinger.gleam:51/69`），
     `sigma_add` / `sigma_remove` 收的是 record 而非四个裸数字 ⇒ **glib 从来没有数字游戏，
     是 glibe 2026-12-09「纯函数只收值」那一步拆坏的**。
-    - RED：端到端走**一个** `sigma_stream`（收 bar + 上一根 + dict + 窗口 + 宽度），
+    - **施工单（2026-12-25）**：`docs/BATCH3-BOLLINGER-2026-12-25.md`
+      （目标形态 + RED 该钉什么 + **G1-G5 五个规格缺口**）。
+    - ⚠ **G1 待裁决**：目标签名缺中轨 `bb_m`，与 issue §10.10 的 RED 期望**自相矛盾**
+      ⇒ RED 写不出来。倾向：加 `bb_m: Float` 参数（`calc_bb` 的就地 case 结果直接传进去）。
+      ⚠ **G2**：`Band` **不写 `bb_sigma`**（glib 里也是死字段，R105 判据②）。
+      ⚠ **G3**：issue §10.3 的 `Band` 字段顺序是笔误（已改成 glib 实况）。
+      ⚠ **G4**：`test/glibe/sma_step_test.gleam` **是空文件** ⇒ 手算基准已丢（属 batch 4）。
+    - RED：端到端走**一个** `sigma_stream`（收 bar + 上一根 + dict + 窗口 + **中轨** + 宽度），
       断言 bar 上的 `bb_m` / `bb_u3` / `bb_l3` / `bb_u2` / `bb_u1` / `bb_l1` / `bb_l2`
       与 `sigma_n` / `sigma_mean` / `sigma_m2`。
     - **先删** `test/glibe/pure_functions_take_values_test.gleam` 里那四个
