@@ -220,7 +220,9 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
 - [ ] 21-06: **指标层的"拆了又装"与"数字游戏"**（owner 2026-12-15，**R101**）。
   **Issue 报告**：`docs/ISSUE-2026-12-15-metric-layer-detour.md`
   （含：glib timeframe 的四条权威依据 · 三处我做错的地方 · 混乱全清单 · 命名对照表 ·
-  执行批次表）。
+  执行批次表 · **§10 参数设计病根 + 剩余数字游戏全清单 + 旧测试逐份核对 + 每批 RED 钉什么**）。
+  **交接班**：`docs/HANDOVER-2026-12-24-metric-layer.md`（**新会话先读这一份**）。
+  **状态：batch 1 Leaf DONE · batch 2 KDJ DONE · batch 3 Bollinger 待做 · batch 4 SMA 待做。**
   - [x] **batch 1 — Leaf**（`babfff5` RED → `17446a2` GREEN）：删 `cma_value`（拆了又装
     那层，3 个裸数字）；参数改 `archived_databar`；命名整改（`after`/`base`/`the_leaf`/
     `written_databar`/`old`/`cur`/`working.idx`）。
