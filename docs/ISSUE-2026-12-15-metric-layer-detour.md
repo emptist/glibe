@@ -394,3 +394,188 @@ owner 逐字：*"暂时无应用，说明本来有，但是后来重写遗漏了
 ⚠️ **与 §8.6 的关系**：§8.6 我建议"先删这个函数"，**那条已撤回**
 （读者存在于设计中，只是应用层还没接回来 ⇒ 缺口，不是垃圾）。
 ⇒ **本节是最终判定**：保留 function；只待裁决数值形态。
+
+---
+
+## 10. 二次复查（owner 2026-12-24 指令）：**参数设计错误**是整条混乱的病根
+
+owner 逐字（2026-12-24）：
+
+> *"主要问题是因为**参数设计错误**，导致 type 拆了装装了拆反复做无用功，并且令代码
+> 极度混乱无法辨认理解，一旦这些问题解决之后，**很多废代码的引用方自动消失**，那些
+> 函数即可删除。注意不要沿用以往的 test，那些也一样存在完整 type 被拆成数字游戏的
+> 严重错误。"*
+
+owner 逐字（同日）：
+
+> *"你查到问题一定要及时写进 issue 报告，不然积分用完会终止，什么都留不下来。"*
+
+⇒ **本节就是那份"及时落纸"的东西。** 以下全部是 **2026-12-24 当天实测**的，
+行号可核。**这一节不写完不动代码。**
+
+### 10.1 病根的准确表述：**不是"函数太多"，是"参数把 type 打散了"**
+
+每一处混乱都长成同一个形状：
+
+```
+完整 type  ──拆成 N 个裸数字──▶  纯算术函数  ──算完──▶  N 个裸数字  ──装回──▶  完整 type
+   (bar)        (参数全是 Float)      (value)                 (返回值)          (bar)
+```
+
+**代价（每一处都实测过）**：
+
+| 代价 | 具体 |
+|---|---|
+| **签名读不出意图** | `sma_value(arriving, previous_mean, held, leaving, window)` —— 五个参数，谁都看不出这是"均线的递推一步" |
+| **命名全是自造词** | `arriving` / `held` / `leaving` / `previous_mean` / `previous_k` / `sigma_n` / `sigma_mean` / `sigma_m2` —— **没有一个是系统里的法定名**（R102 的判据：自造词 = 那层本身违规） |
+| **同一件事被写两遍** | 上层拆、下层算、上层再装 —— 而**上层本来就有那根 bar** |
+| **测试被迫追认** | 旧测试只能测"裸数字进去、裸数字出来" ⇒ **测试本身成了数字游戏的同谋**（owner 2026-12-24 点的正是这个） |
+| **多出 helper 层** | 每多一层就多一组参数、一次转手 |
+
+### 10.2 全仓实测：还剩几处"拆了装"（2026-12-24）
+
+| # | 位置 | 形态 | 判定 |
+|---|---|---|---|
+| **1** | `sma.gleam:109` `sma_value(arriving, previous_mean, held, leaving, window)` | **5 个裸数字进 → Float 出** | ❌ **还在**（owner 2026-12-15 已点过它"5 个裸数字"） |
+| **2** | `bollinger.gleam:92` `sigma_value(close, sigma_n, sigma_mean, sigma_m2, leaving_close, window_size)` | **6 个裸数字进 → `#(Float, #(Int, Float, Float))` 出** | ❌ **还在** |
+| **3** | `bollinger.gleam:141` `band(bb_m, sigma, width) -> #(Float × 7)` | **7 元 tuple** | ❌ **还在**（R103：**严禁数字 tuple**） |
+| **4** | `bollinger.gleam:171` `write_band(databar, lines: #(Float × 7), sigma_state: #(Int, Float, Float))` | **收两个数字 tuple** | ❌ **还在** |
+| **5** | `bollinger.gleam:192/207` `sigma_add(n, mean, m2, x)` / `sigma_remove(...)` | **4 个裸数字进 → 3 元 tuple 出** | ❌ **还在**（glib 同名函数收的是 **`SigmaState` 这个 record**） |
+| **6** | `kdj.gleam` 的 `#(Float, Int, Float, Int)`（`rsv_extrema` / `batch_window` / `fold_window` / `fold_extrema` 四处） | **4 元 tuple**（窗口极值 + 两个 idx） | ⚠️ **半剩**（batch 2 已把主函数收敛，但算法层的极值仍在用 tuple 传递） |
+| **7** | `leaf.gleam:218/245` `#(Option(DataLeaf), DataLeaf)` | **2 元 tuple，内含两个完整 type** | ✅ **可接受** —— 不是数字游戏，是两个**有名字的 type** 的配对 |
+| **8** | `branch.gleam:248/300` `#(Option(DataBranch), Option(DataBranch))` | 同上 | ✅ 同上 |
+| **9** | `config.gleam:184` `per_interval(interval) -> #(SmaSeries, Int)` | **1 个 type + 1 个数字** | ⚠️ 待议（与 R99.1 的 `SmaSeries` 命名裁决相关） |
+| **10** | `ib/sourcebar.gleam` 十处 `#(Option(IbSourceBar), Option(IbSourceBar))` | 同 #7 | ✅ 同上 |
+
+⇒ **真正还在的"数字游戏"= #1 #2 #3 #4 #5 五处，全在 `sma.gleam` 与 `bollinger.gleam`**，
+外加 #6 的**算法内部 tuple**（窗口极值）。
+
+### 10.3 **glib 的形态就是答案**（不是我的发明）
+
+owner 2026-12-15 逐字：*"首先弄清楚 timeframe 的巧妙设计，不要乱搞一套自己东西"*。
+
+**glib `bollinger.gleam` 有两个 record**（`glib/src/glib/bollinger.gleam:51` 与 `:69`）：
+
+```gleam
+pub type Band { Band(bb_m, bb_u3, bb_l2, bb_l1, bb_u1, bb_u2, bb_l3, bb_sigma) }
+pub type SigmaState { SigmaState(n: Int, mean: Float, m2: Float) }
+```
+
+**glib 的 `sigma_add` / `sigma_remove` 收的是 `SigmaState` 这个 record，不是四个裸数字**
+（`glib/src/glib/bollinger.gleam:123` 与 `:132`）：
+
+```gleam
+fn sigma_add(s: SigmaState, x: Float) -> SigmaState
+fn sigma_remove(s: SigmaState, x: Float) -> SigmaState
+```
+
+⇒ **glib 从来没有"数字游戏"** —— 是 **glibe 在 2026-12-09 的"纯函数只收值"那一步
+把 record 拆成了裸数字**（那次改动把 `SigmaState` 变成了 `#(Int, Float, Float)`，
+把 `Band` 变成了 7 元 tuple）。
+⇒ **这不是 glibe 的设计，是那一步引入的回归。**（R104：**glib 冻结了、可以犯错，
+但这里 glib 是对的 —— 是我们抄错了。**）
+
+**glib 的 `sma.gleam` 同理**：`sma(working, databar_list, size, raw_of, mean_of, set_mean) -> DataBar`
+（`glib/src/glib/sma.gleam:70-101`）—— **收 bar 与历史，返回写好的 bar**，
+`raw_of` / `mean_of` / `set_mean` 是**三个函数参数**（不是拆开的数字）。
+
+### 10.4 目标形态（**每一批都先 RED**）
+
+#### 批次 3 — Bollinger（`bollinger.gleam`）
+
+| 现在 | 目标 |
+|---|---|
+| `sigma_value(6 个裸数字) -> #(Float, #(Int,Float,Float))` | **删**；算术内联进 `sigma_stream` |
+| `band(...) -> #(Float × 7)` | **删**；改写回 bar |
+| `write_band(databar, lines: tuple, sigma_state: tuple)` | **删** |
+| `sigma_add(n, mean, m2, x) -> tuple` | 收 `SigmaState` record（**glib 的形状**） |
+| `sigma_remove(n, mean, m2, x) -> tuple` | 同上 |
+
+**新形态（glib 的 `sigma` 步骤，载体换成 dict）**：
+
+```gleam
+// 一个 record 装 Welford 三件（glib `SigmaState` 的形状）
+pub type SigmaState { SigmaState(sigma_n: Int, sigma_mean: Float, sigma_m2: Float) }
+
+// 一个 record 装七条线（glib `Band` 的形状）
+pub type Band { Band(bb_m, bb_u3, bb_l2, bb_l1, bb_u1, bb_u2, bb_l3, bb_sigma) }
+
+// 一步：收 bar + 上一根 + dict + 窗口 + 宽度 → 返回写好的 bar
+pub fn sigma_stream(
+  working_databar: DataBar,
+  archived_databar: Option(DataBar),
+  databar_dict: Dict(Int, DataBar),
+  window_size: Int,
+  width: Float,
+) -> DataBar
+```
+
+⚠️ **R103 的命名**：owner 逐字*"命名要一目了然，根据 type 做，加上 helper 后缀，即
+`pub type OriginalTypeNameHelper`"*。
+⇒ `SigmaState` / `Band` 是 **glib 的名字**，不是 `XxxHelper` 形状 ⇒ **待 owner 一句话**
+（见 §10.6 的 D-1）。
+
+#### 批次 4 — SMA（`sma.gleam`）
+
+| 现在 | 目标 |
+|---|---|
+| `sma_value(5 个裸数字) -> Float` | **删**；算术内联 |
+| 模块只有 1 个函数、**不 import databar** ⇒ 失去归属（R50） | 模块重新**拥有那五个 SMA 字段** |
+
+**目标形态（glib `sma` 的形状，载体换成 dict）**：
+
+```gleam
+// 收 bar + 上一根 + dict + 窗口 + 三个函数参数 → 返回写好的 bar
+pub fn sma_stream(
+  working_databar: DataBar,
+  archived_databar: Option(DataBar),
+  databar_dict: Dict(Int, DataBar),
+  window: Int,
+  raw_of: fn(DataBar) -> Float,
+  mean_of: fn(DataBar) -> Float,
+  set_mean: fn(DataBar, Float) -> DataBar,
+) -> DataBar
+```
+
+**为什么是"三个函数参数"而不是"按名字 case"**：owner 2026-12-15 逐字*"参数尽量用
+custom type，不要搞数字游戏"* —— `fn(DataBar) -> Float` **就是 custom type**
+（函数也是类型）；而"按名字 case 出一个 field"是 R88 禁的**字段包装访问器**，
+也是 owner 12-12 骂过的 `sma_of` / `set_sma_of` / `size_of` 那一层。
+⇒ **glib 的三个函数参数形状正是"既不拆数字、又不做字段包装"的解。**
+
+### 10.5 **旧测试的处置（owner 逐字："不要沿用以往的 test"）**
+
+**实测**：现有测试里有**四处**本身就在做"数字游戏"，它们必须**删除**，不能改写：
+
+| 测试文件 | 病 |
+|---|---|
+| `test/glibe/pure_functions_take_values_test.gleam` | **整个文件的前提就是"纯函数只收值"** ⇒ 它**把病当成了规格**。`sma_value_takes_only_raw_values_test` / `sigma_takes_values_not_a_dict_test` / `sma_value_numbers_are_unchanged_test` / `prepared_values_equal_dict_read_values_test` **全部删除** |
+| `test/sma_stream_test.gleam` | 测的是 `sma_value` 的裸数字三分支 ⇒ **随 `sma_value` 一起删** |
+| `test/leaf_test.gleam` 里 `cma_value` 相关 | 已删（batch 1） |
+| `test/kdj_rsv_test.gleam` | 已删（batch 2，改为端到端走 `kdj_stream`） |
+
+⇒ **新测试一律端到端**：只调**入口**（`kdj_stream` / `sigma_stream` / `sma_stream`），
+断言**bar 上的字段**，不断言裸数字。
+⇒ **样板**（batch 1/2 已建立）：`test/kdj_step_test.gleam` ——
+bar 用**生产构造器** `sourcebar.to_databar` 造，字段用 record update 改，
+**测试数据必须符合生产不变量**（batch 2 我漏了 archived bar 的 `kdj_h`/`kdj_l`，被自己的测试抓住）。
+
+### 10.6 待 owner 一句话（**不自己拍**）
+
+| # | 问题 | 我的倾向 | 依据 |
+|---|---|---|---|
+| **D-1** | `SigmaState` / `Band` 这两个 record 的名字 | **用 glib 的名字**（`SigmaState` / `Band`） | 它们是 **glib 的既有形状**，抄 glib 是 R42；但 owner 的 `XxxHelper` 规则是为"挂在真实 type 上的 helper"定的，而这两个是**独立值**，不是 helper ⇒ 规则可能不适用 |
+| **D-2** | `sma_stream` 的三个函数参数叫什么名 | `raw_of` / `mean_of` / `set_mean`（glib 的名字） | 同上；owner 12-12 骂的是 `sma_of`/`set_sma_of`/`size_of`（**字段包装**），glib 这三个是**泛型参数**，不是包装 |
+| **D-3** | `SmaSeries` 的名字（决策 E1，仍未决） | `MovingAverage` | R99/R99.1 |
+
+### 10.7 这一轮的**执行顺序**（owner 逐字："写 issue 报告，然后制定计划，然后 GDLTDD"）
+
+| 步 | 做什么 |
+|---|---|
+| **1** | **本节落纸**（就是 issue 报告）✅ |
+| **2** | ROADMAP 批次表更新（3 / 4 的 RED 钉什么） |
+| **3** | **批次 3 — Bollinger**：RED（端到端）→ 删旧测试 → GREEN（`SigmaState` + `Band` + 一个 `sigma_stream`） |
+| **4** | **批次 4 — SMA**：RED（端到端）→ 删旧测试 → GREEN（一个 `sma_stream`，收三个函数参数） |
+| **5** | 批次 5 — 命名收尾（issue §4 全仓扫） |
+
+⇒ **每一批都先 RED；旧测试先删；形态以 glib 为准；不发明。**
