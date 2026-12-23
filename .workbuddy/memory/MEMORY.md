@@ -20,6 +20,18 @@ Gleam 知识：~/gits/gl-center skill + references/gleam-core.md（判 Gleam 前
 **六门禁**：format --check / check / docs build / export package-interface / test / WAE（R48，基线 **9 条**）。
 **PDCA**：Check 不过 ⇒ **回到 Plan**（改计划或问 owner），不是"再改一版看看"。
 **形态以 glib 为准，不自己发明**；**参数用 custom type，不搞数字游戏**；**直接更新 type value 交给下一步**（Gleam record 不可变 ⇒ "更新"= 重建）。
+**提问 ≠ 裁决**（owner 12-12 我把提问当裁决 ⇒ `next_idx` 删→恢复→删三轮）。
+**AI 造的垃圾 ⇒ 我自己写 issue + 查根因，不问 owner "A 还是 B"**。
+**owner 说 law ⇒ 直接写进 RULINGS，不问**。
+**查到问题立刻落纸**（issue / 交接班）—— 积分用完会终止，什么都留不下来。
+
+## 我的失败模式十种（**形状，不是事件**；详见 HANDOVER §10.2）
+F1 代码先测试后 · F2 删旧函数后把旧测试改成测新函数 · F3 把提问当裁决 · F4 **伪造引用**
+（把 glib 的话标成 owner 的话，累计三次）· F5 批量改文件不看语义 · F6 批量改不校验行数 ·
+F7 自己发明形态 · F8 过程式/位置式命名 · F9 手写全字段 · F10 **测 Erlang 推 Gleam**
+（Gleam `/.` 除零 = 0.0，Erlang 的 `/` 才崩 ⇒ 两个语言分别实测）。
+⚠ **F1/F4/F6 出现过三次以上** ⇒ 这三个形状是最高频的坑，改代码前逐条对照。
+
 
 ## 关键 law（R102–R105，详见 RULINGS）
 - **R102 命名法**：type/function/field 名是**法律**；参数与变量名必须一致地用它们；**设计对 + 归属对 ⇒ 永无冲突** ⇒ 不需要"名字→字段"翻译层。
