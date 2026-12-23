@@ -579,3 +579,76 @@ bar 用**生产构造器** `sourcebar.to_databar` 造，字段用 record update 
 | **5** | 批次 5 — 命名收尾（issue §4 全仓扫） |
 
 ⇒ **每一批都先 RED；旧测试先删；形态以 glib 为准；不发明。**
+
+### 10.8 旧测试的逐份核对（owner 逐字："不要沿用以往的 test"）—— 2026-12-24 实测
+
+**判据**：一个测试若**断言的是裸数字**（而不是 bar 上的字段），它就在**追认数字游戏**
+⇒ 它必须**删除**，不能改写。
+
+| 测试文件 | 现状 | 判定 | 处置 |
+|---|---|---|---|
+| `test/glibe/pure_functions_take_values_test.gleam`（242 行） | **整个文件的前提**是 *"纯函数只收值"*（文件头第 6-9 行：*"a function in `sma` / `bollinger` / `kdj` / `leaf` takes the values it needs as ARGUMENTS"*） | ❌ **把病当成了规格** —— owner 2026-12-15 已判这个前提为"我那个错误认知" | **整个文件删除**。其中 `kdj_takes_the_previous_bar_test` / `sigma_takes_the_previous_bar_test` 的**形状**（收 `Option(DataBar)` + `Dict`）是对的 ⇒ **搬进新测试文件**再删旧的 |
+| `test/sma_stream_test.gleam`（44 行） | 三个测试全部断言 `sma.sma_value(裸数字...)` | ❌ 数字游戏的同谋 | **整个文件删除**（`sma_value` 本身要删） |
+| `test/bollinger_stream_test.gleam`（48 行） | 两个测试全部断言 `bollinger.sigma_add(0, 0.0, 0.0, 10.0)` 的**裸数字三元组** | ❌ 同上 | **整个文件删除**；它的**内容**（Welford 加了又减回到原点 / 与朴素均值一致）**搬进新的端到端测试** —— 通过 `sigma_stream` 断言 bar 上的 `sigma_n` / `sigma_mean` / `sigma_m2` |
+| `test/glibe/bollinger_step_test.gleam` | 断言 bar 上的 `bb_m`（端到端走 `calc_bb`） | ✅ **形态正确**（端到端、断言 bar 字段） | **保留**（batch 3 后它应仍绿） |
+| `test/glibe/sma_step_test.gleam` | 断言 bar 上的 `sma_tiny`（端到端走 `calc_sma_tiny`），基准是**手算期望值** 10/15/25 | ✅ **形态正确且基准独立** | **保留** |
+| `test/kdj_step_test.gleam`（batch 2 新建） | 端到端走 `kdj_stream`，断言 bar 字段 | ✅ **形态正确** | **保留**（本轮样板） |
+| `test/glibe/sourcebar_handover_test.gleam` | 端到端走 `sourcebar_to_databar` / `sourcebar_ingested` | ✅ | 保留 |
+| `test/timeframe_steps_test.gleam` 里 `indicator_bb_m_uses_selected_sma_series_test` | 断言 bar 上的 `bb_m` | ✅ | 保留 |
+| `test/glibe_test.gleam` 的 `databar_at` helper（`pure_functions_take_values_test` 的副本） | 逐字段列出 34 个字段造 bar | ⚠️ **重复**（fixture 警告过的"六处各抄一遍"） | 随那个文件一起删 |
+
+⇒ **净效果**：删 3 个文件（`pure_functions_take_values_test.gleam` 242 行 +
+`sma_stream_test.gleam` 44 行 + `bollinger_stream_test.gleam` 48 行），
+**约 334 行测试被移除**，其中**没有一个断言是关于 bar 的**。
+⇒ **留下的测试全部断言 bar 的字段** ⇒ **形态上不可能再回到数字游戏**。
+
+### 10.9 端到端新测试的样板（batch 3 / 4 都照此写）
+
+**已由 batch 2 建立**（`test/kdj_step_test.gleam`），四条纪律：
+
+1. **只调入口**：`kdj_stream` / `sigma_stream` / `sma_stream` —— 不断言中间函数。
+2. **bar 用生产构造器造**：`sourcebar.to_databar(qualified, idx)` + record update
+   ⇒ **不逐字段列 34 个**（owner 2026-12-12 的重复批评）。
+3. **断言 bar 的字段**，不断言裸数字。
+4. **测试数据必须符合生产不变量** —— batch 2 我漏了 archived bar 的 `kdj_h` / `kdj_l`
+   ⇒ 窗口极值变 0 ⇒ K 算错 ⇒ **被自己的测试抓住**（25.0 vs 23.33 那次的同类）。
+   ⚠ **每个中间状态字段都要问："生产里它在这里是什么值？"**
+
+### 10.10 批次 3 的 RED 具体钉什么（可直接执行）
+
+**新文件**：`test/glibe/bollinger_step_test.gleam`（扩写现有的同名文件，或新建
+`test/bollinger_step_test.gleam`）
+
+| 测试 | 钉什么 | 手算期望 |
+|---|---|---|
+| `the_welford_state_lands_on_the_bar_test` | `sigma_n` / `sigma_mean` / `sigma_m2` 写回 bar | 加了 2.0 / 4.0 / 6.0 ⇒ n=3, mean=4.0, m2=8.0 |
+| `adding_then_removing_returns_to_the_original_state_test` | Welford 可逆 | 加 10.0 再减 10.0 ⇒ n=0, m2=0.0 |
+| `the_seven_lines_land_on_the_bar_test` | `bb_m` / `bb_u3` / `bb_l3` / `bb_u2` / `bb_u1` / `bb_l1` / `bb_l2` | centre=10, σ=0, width=2 ⇒ u3=10, l3=10, u2=u1=l1=l2=10 |
+| `the_lower_edge_is_floored_test` | `raw_l3 ≤ 0` ⇒ `bb_m · band_floor_ratio` | centre=1.0, σ=2.0, width=1.0 ⇒ raw_l3 = −1 ⇒ l3 = 1.0 × 1e−6 |
+| `the_inner_lines_blend_at_382_and_618_test` | 两条内插线 | centre=10, σ=2, width=1 ⇒ u3=12, l3=8 ⇒ u2 = .618×12+.382×10 = 11.236；l1 = .382×8+.618×10 = 9.236 |
+
+**编译级 RED**：`sigma_stream` 的签名 = **收 bar + 上一根 + dict + 窗口 + 宽度，
+返回 `DataBar`**（不是 `#(Float, #(Int,Float,Float))`）。
+
+### 10.11 批次 4 的 RED 具体钉什么
+
+**新文件**：`test/glibe/sma_series_test.gleam`
+
+| 测试 | 钉什么 |
+|---|---|
+| `each_series_lands_on_its_own_field_test` | 五个 series 各写各的字段（`sma_tiny` / `sma_small` / …） |
+| `the_window_is_the_series_window_test` | 不同 series 用不同窗口 ⇒ 值不同 |
+| `the_previous_bar_is_handed_in_test` | 给/不给 `archived_databar` 结果不同 ⇒ 证明上一根被真读 |
+| `the_leaving_bar_is_subtracted_test` | 满窗口时减去离场根 |
+
+**编译级 RED**：`sma_stream` 的签名 = 收 bar + 上一根 + dict + window + **三个函数参数**，
+返回 `DataBar`。
+
+### 10.12 本轮**不做**的（留给后续，避免开新战场）
+
+- `SmaSeries` → `MovingAverage` 改名（决策 E1，仍未决）
+- `per_interval` 的 `#(SmaSeries, Int)`（#9）
+- `kdj` 算法层的 4 元 tuple（#6）—— 那是**窗口极值 + idx**，
+  与"把 type 拆成数字"不同类；**先不动**
+- `leaf` / `branch` / `ib.sourcebar` 的 2 元 tuple（#7 #8 #10）—— 内含**完整 type**，
+  不是数字游戏 ⇒ **合法**
