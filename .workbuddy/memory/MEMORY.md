@@ -53,9 +53,16 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - 改完必须**逐个复核**（批量改测试数据尤其要——语义在数据里）。
 
 ## 状态（分支 some-list-to-dict；166 passed · 五门禁 0 · WAE 9）
-- **已落地**：Phase 10 list→dict · 20-01 交接（R95）· 21-01 `DataBar.rsv` · 21-02 指标接 `archived_databar`（`dict.size` 清零）· 21-03 退役 sma 旧链 · 21-05 删 `next_idx` · **21-06 batch 1 Leaf**（删 `cma_value`、参数改 `archived_databar`）· **R103 删 `indicator_state`**（13 槽无名 tuple，生产零引用）· **D1 RSV 守卫改 `float.divide` 的 `Result`** · 命名整改（`after`/`base`/`working.idx` 等全改法定名）· 管道只有一根 bar（**无 `computed_databar`**）· 注释函数引用 232+91 处补 `(..)`。
-- **Issue 报告**：`docs/ISSUE-2026-12-15-metric-layer-detour.md`（垃圾清单 + 根因六机制 + 防复发七机制 M1–M7 + `leaf_depth` 判定 + `IndicatorState` 来龙去脉）· `docs/ISSUE-2026-12-16-logic-parity-glib-vs-glibe.md`（**glib↔glibe 逻辑已核 5 项全部一致**：KDJ/SMA 递推/leaf 结构与规则/branch 结构与进出/CMA 递推）。
-- **待做（下次积分优先）**：待核 N1–N7（`recognised_this_bar`/`exited_branch` · bollinger 七条线 · `leaf_depth` 份额公式 · `leaf_size` growing 分支 · 管道步序 · `single_bar_test` 检查项 · CMA 同叶前提）· **batch 2 KDJ（8 层→2）** · batch 3 Bollinger（删 `sigma_value`）· batch 4 SMA（`sma.gleam` 重新拥有 SMA 字段）· batch 5 命名收尾 · 21-04 Signal 四态（`Buy/Hold/Sell/Watch`）· 21-06 fixture dict 版 + 不连续 idx 测试。
-- **待 owner 一句话**：`leaf_depth` **数值形态**（份额 vs 差值；owner 只问了 *"how 'deep' they are? (corner to top)"*，形态是 AI 的）；决策 **C** closed 判定 · **D** provider 侧小周期合成归属 · **E** `SmaSeries`→`MovingAverage` 命名（E1）与归属（E2）。
+> **⚠ 新会话第一件事：读 `docs/HANDOVER-2026-12-24-metric-layer.md`**（交接班文件，
+> 含批次 3/4 的完整执行规格）。**下一件事：读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §10**
+> （参数设计病根 + 剩余数字游戏全清单 + 旧测试逐份核对 + 每批 RED 钉什么）。
+- **已落地**：Phase 10 list→dict · 20-01 交接（R95）· 21-01 `DataBar.rsv` · 21-02 指标接 `archived_databar`（`dict.size` 清零）· 21-03 退役 sma 旧链 · 21-05 删 `next_idx` · **21-06 batch 1 Leaf**（删 `cma_value`）· **21-06 batch 2 KDJ**（**8 层→5 个函数**；删 `kdj_value`/`kdj_stream_with`/`previous_kdj`）· **R103 删 `indicator_state`**（13 槽无名 tuple）· **D1 RSV 守卫改 `float.divide` 的 `Result`** · 命名整改 · 管道只有一根 bar · 注释函数引用 232+91 处补 `(..)`（**缩进的 `///` 是第二次才补上的**）· **N1–N7 与 glib 逻辑全核完（六项一致）**。
+- **病根（owner 2026-12-24 判词）**：*"主要问题是因为**参数设计错误**，导致 type 拆了装装了拆反复做无用功"* ⇒ **参数把完整 type 打散成裸数字**是所有混乱的根源。
+  ⭐ **glib 从来没有数字游戏**（`glib/src/glib/bollinger.gleam:51/69` 有 `Band` + `SigmaState` 两个 record，`sigma_add` 收 record）⇒ **是 glibe 2026-12-09「纯函数只收值」那一步抄错的** ⇒ **目标形态抄 glib 即可，不发明**。
+- **Issue 报告**：`docs/ISSUE-2026-12-15-metric-layer-detour.md`（§8 垃圾清单 + §9 `IndicatorState` + **§10 病根与批次 3/4 规格**）· `docs/ISSUE-2026-12-16-logic-parity-glib-vs-glibe.md`（N1–N7 结论）· `docs/HANDOVER-2026-12-24-metric-layer.md`（**交接班**）。
+- **待做**：**batch 3 Bollinger**（删 `sigma_value` 6 裸数字 / `band` 7 元 tuple / `write_band` / `sigma_add`·`sigma_remove` 4 裸数字 → 照 glib 的 `SigmaState`+`Band` + 一个 `sigma_stream` 收 bar 返 bar）· **batch 4 SMA**（`sma_value` 5 裸数字；`sma.gleam` 不 import databar ⇒ 已失归属 R50 → 照 glib `sma` 的三个函数参数形状）· batch 5 命名收尾 · 21-04 Signal 四态 · 21-07 fixture dict 版。
+  **要删的旧测试（约 334 行）**：`test/glibe/pure_functions_take_values_test.gleam`（**前提就是把病当规格**）· `test/sma_stream_test.gleam` · `test/bollinger_stream_test.gleam`。
+- **待 owner 一句话**：**D-1** `SigmaState`/`Band` 命名 · **D-2** `sma_stream` 三参数命名 · **D-3** `SmaSeries`→`MovingAverage` · **D-4** `leaf_depth` 数值形态（份额 vs 差值）· 决策 **C** closed 判定 · **D** provider 侧小周期合成归属。
 - **欠账（应用层缺失，§8.7）**：`leaf_depth` · `branch.lower_case_type_name` · `branch.enter_exit_move` · `branch.start_end_move` · `DataBar.signal`。
-- **R92 实现从未落地** ⇒ 现在树里**没有**过程状态 dict；重做按 R103（helper type 或 dict，按成本）。
+- **R92 实现从未落地** ⇒ 树里**没有**过程状态 dict；重做按 R103。
+- **⚠ owner 自己的改动不要提交**：`gleam.toml`（加了 `gsh`）· `manifest.toml` · `docs/AI-GLEAM-BEAM-WORKFLOW.md` · `.vscode/`。
