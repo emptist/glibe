@@ -9437,3 +9437,25 @@ owner 逐字：*"你查到问题一定要及时写进issue报告，不然积分�
 - **`docs/ISSUE-*.md`** —— **我的分析与执行规格**（问题、清单、批次、RED 钉什么）。
 - **`docs/HANDOVER-*.md`** —— **跨会话的隐性知识**（我的失败模式、技术陷阱、下批的坑预判）。
 - **`.workbuddy/memory/MEMORY.md`** —— **自动注入的索引**（上限约 12 KB ⇒ 别让它超限）。
+
+### R106.1 — **我的失败模式十种**（自陈；owner 2026-12-24："你知道但是没写进去的，换一个会话，你就不知道了"）
+
+**这是形状清单，不是事件记录** —— 事件会过时，形状不会。
+**改代码前逐条对照；出现三次以上的（F1 / F4 / F6）已各自配了机制。**
+
+| # | 形状 | 一次典型 |
+|---|---|---|
+| **F1** | **代码先、测试后** —— 先改实现再补测试，测试变成"追认正确性的玩具" | 12-11 加 `rsv` 字段时**先用 awk 批量给 12 个测试文件插 `rsv: 0.0,`**，再补测试 |
+| **F2** | **删旧函数后把旧测试改成测新函数**（迁就） | 12-12 删 `sma_stream` 后，把 `sma_stream_test` 改成测 `sma_value` |
+| **F3** | **把 owner 的提问当裁决** | `next_idx`：12-12 提问 → 删 → owner 说"字段名是法律" → 恢复 → owner 说"本身已经多余" → 再删（**三轮**） |
+| **F4** | **伪造引用** —— 把 glib 的话标成 owner 的话 | 三次：①*"sma_of/set_sma_of/size_of are the only three places…"*（**glib `sma.gleam:6-7` 的注释**）②*"the dict lookup stays as the fallback…"* ③*"R3 (owner verbatim): leaf_depth is a share…"*（**R3 是 CMA 的裁决**） |
+| **F5** | **批量改文件不看语义** | 12-15 `awk gsub` 全局替换 `base` ⇒ 把 `config.gleam` 里**两个不同的 `base`** 改成同名 ⇒ 编译失败才暴露 |
+| **F6** | **批量改文件不校验行数** | 12-18 `cat` 拼接把 `RULINGS.md` 变成 **18441 行**（9348 的两倍）⇒ 靠"行数必须相等"挡住，已恢复 |
+| **F7** | **自己发明形态** | 12-15 把 `leaf_cma` 改成返回 `DataBar` ⇒ timeframe 被迫嵌套 `leaf_cma(leaf_cma(...))` ⇒ owner："什么鬼" ⇒ 回退 |
+| **F8** | **过程式 / 位置式命名** | `after` / `base` / `written_databar` / `archived_timeframe` / `the_leaf` / `old` / `cur` / `working.idx` |
+| **F9** | **手写全字段** | 12-11 新测试里又抄了一遍 18 字段的 `Timeframe(...)`（fixture 头注释警告过的"六处各抄一遍"，我添了第七处） |
+| **F10** | **测 Erlang 推 Gleam** | 12-16 只测 `erl -eval '1.0/0.0'` ⇒ `badarith` ⇒ 断言"Gleam 里除零会崩"，整段 issue 结论写错 ⇒ **Gleam 的 `/.` 返回 0.0** |
+
+⇒ **F1 / F4 / F6 各出现过三次以上** ⇒ 三个形状是最高频的坑。
+⇒ 机制：F1 → R19（先 RED）· F4 → R102.1（引用前先确认编号说的是不是这件事；
+核不到写"未知来源"，**不许挂 owner 的名字**）· F6 → R102.5（行数必须相等）。
