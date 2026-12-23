@@ -237,12 +237,31 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     `test/kdj_step_test.gleam`（5 个端到端断言，**全走 `kdj_stream` 一个入口**）。
     ⚠ 我这次测试数据错了一次：archived bar 必须带它自己的 `kdj_h`/`kdj_l`
     （生产一定有，我漏了 ⇒ 窗口极值变 0 ⇒ K 算错）——**测试数据必须符合生产不变量**。
-  - [ ] **batch 3 — Bollinger**：删 `sigma_value`（**6 个裸数字**）→ 内部直接算。
-    ⚠ 另：`band` 返回 **7 元 tuple**、`write_band` 收 7 元 tuple、`sigma_state` 是
-    **3 元 tuple** ⇒ 按 R103「严禁数字 tuple」，这三条都要换成**有名字的 helper type**
-    （`BollingerHelper`，挂在真实存在的 type 上）。
-  - [ ] **batch 4 — SMA**：`sma.gleam` 重新拥有 SMA 字段（收 bar + dict + 写回 bar，
-    **不是** 12-11 退役的那版）；`calc_sma` 变薄。
+  - [ ] **batch 3 — Bollinger**（issue §10.4）：**glib 的形状是答案** ——
+    glib 有 `SigmaState` 与 `Band` 两个 record（`glib/src/glib/bollinger.gleam:51/69`），
+    `sigma_add` / `sigma_remove` 收的是 record 而非四个裸数字 ⇒ **glib 从来没有数字游戏，
+    是 glibe 2026-12-09「纯函数只收值」那一步拆坏的**。
+    - RED：端到端走**一个** `sigma_stream`（收 bar + 上一根 + dict + 窗口 + 宽度），
+      断言 bar 上的 `bb_m` / `bb_u3` / `bb_l3` / `bb_u2` / `bb_u1` / `bb_l1` / `bb_l2`
+      与 `sigma_n` / `sigma_mean` / `sigma_m2`。
+    - **先删** `test/glibe/pure_functions_take_values_test.gleam` 里那四个
+      「纯函数只收值」的测试（**它把病当成了规格**）+ `test/sma_stream_test.gleam`
+      （随 `sma_value` 一起删）。
+    - GREEN：删 `sigma_value`（6 裸数字）· `band`（7 元 tuple）· `write_band`；
+      `sigma_add` / `sigma_remove` 改收 record；新增 `sigma_stream` 返回写好的 bar。
+    - ⚠ **D-1 待 owner 一句话**：record 叫 `SigmaState` / `Band`（glib 的名字）
+      还是 `XxxHelper`（R103 的规则是为"挂在真实 type 上的 helper"定的，
+      这两个是独立值 ⇒ 规则可能不适用）。
+  - [ ] **batch 4 — SMA**（issue §10.4）：`sma.gleam` 现在只有 `sma_value`（**5 个裸数字**）
+    且**不 import databar** ⇒ 已失去归属（R50）。
+    - 目标：**glib `sma` 的形状** —— `sma_stream(working_databar, archived_databar,
+      databar_dict, window, raw_of, mean_of, set_mean) -> DataBar`（收 bar 与历史、
+      返回写好的 bar；三个**函数参数**是 custom type，不是拆开的数字，
+      也不是 R88 禁的字段包装访问器）。
+    - RED：端到端走 `sma_stream`，断言 bar 上的 `sma_tiny` / `sma_small` / … 五个字段。
+    - **先删** `test/sma_stream_test.gleam` 与 `pure_functions_take_values_test` 里
+      `sma_value` 的两个测试。
+    - ⚠ **D-2 待 owner 一句话**：三个函数参数叫什么名（glib 的 `raw_of`/`mean_of`/`set_mean`）。
   - [ ] **batch 5 — 命名收尾**：按 issue §4 扫全仓（含 `docs/`、`.planning/` 历史文档）。
   - [ ] **待 owner 一句话**：指标层返回数值（glib 形态）还是更新后的 bar？
     KDJ/Bollinger 写多个字段，若返回 bar 会像 leaf 那样被迫嵌套。
