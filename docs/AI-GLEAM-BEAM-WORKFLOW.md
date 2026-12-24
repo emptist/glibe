@@ -1,6 +1,6 @@
 # AI Gleam+BEAM 编程项目工作流
 
-Canonical: `/Users/jk/gits/gl-center/AI-GLEAM-BEAM-WORKFLOW.md`（gl-center 根目录，与 `README.md` 平级）。
+Canonical: `gl-center/AI-GLEAM-BEAM-WORKFLOW.md`（gl-center repo 根目录，与 `README.md` 平级）。
 
 > **单一文件协议**：本文件用文件级硬链接（`ln`，无 `-s`）消费；canonical 在 gl-center，
 > 谁用谁链接，编辑必须 in place，`stat -f '%i %l'` 验证同一 inode。禁目录链接、禁 symlink。
@@ -9,7 +9,7 @@ Canonical: `/Users/jk/gits/gl-center/AI-GLEAM-BEAM-WORKFLOW.md`（gl-center 根�
 ## 0. 适用范围与路线前提
 
 Owner 2026-11-26 六要点第 1 条：**用户新项目将会恪守 Gleam+BEAM，是 30 年编程实践的最终选择**。
-逐字根据在 `tools_ib/glibe/README.md:43-45`、`docs/RULINGS.md:5757`：*"我用了几十年时间，
+逐字根据在 `glibe/README.md:43-45`、`glib/docs/RULINGS.md:5757`：*"我用了几十年时间，
 从Smalltalk出发，归宿到BEAM，以后不会再变化了。"* 因此本工作流是所有新项目的默认流程，
 不再另起技术路线；BEAM-native（`target = "erlang"`），不引入 JS/webclient/手写 `.erl`/`.mjs`。
 
@@ -62,14 +62,26 @@ canonical 文件（gl-center README §2/§5 in-place 规则），不另造平行
 
 DCA 用 **GDLTDD skill `gleam-document-led-tdd`**（owner 口称 "gdltdd"）。
 
+**DCA 的 skill 按语言分**：Gleam 项目用 **GDLTDD**（`gleam-document-led-tdd`），
+Elixir 项目用 **EDLTDD**（`elixir-document-led-tdd`）。两者同源——EDLTDD 是从 GDLTDD
+改写出的 Elixir 版本，按 Elixir 的语言特性重述了 gap list、`@spec` 非编译器强制、
+`@behaviour` 骨架等差异，并补充了 BEAM 并发（进程边界、类型化消息、纯核/薄壳）
+与"参数传整值、不做数字游戏"两条 Elixir 专属规则。canonical 分别是
+`gl-center/knowledge/gleam-document-led-tdd.SKILL.md` 与
+`gl-center/knowledge/elixir-document-led-tdd.SKILL.md`，同样以**文件级硬链接**消费、
+**in place** 编辑（`stat -f '%i %l'` 核对同一 inode），不另造平行版本。
+
+owner 2026-12-18 逐字：*"以后，你可以试试用Elixir写全部用到的程序化工具。同样采用
+document led TDD做法，不过要在 gl-center gleam版本基础上做适合Elixir语言的改版。"*
+
+
 - **GDLTDD skill 文档 URL**：
   - WorkBuddy 资料库（跨机器可访问）：`https://www.workbuddy.cn/space/d/8q0gSx7OQ0bHXVxRlL4Iuw`
-  - 本机 canonical：`file:///Users/jk/gits/gl-center/knowledge/gleam-document-led-tdd.SKILL.md`
-    （等价路径 `/Users/jk/gits/gl-center/knowledge/gleam-document-led-tdd.SKILL.md`；
-    它与 `~/.workbuddy/skills/gleam-document-led-tdd/SKILL.md` 是同一 inode `341913160`，
+  - canonical：`gl-center/knowledge/gleam-document-led-tdd.SKILL.md`
+    （与 WorkBuddy skill `gleam-document-led-tdd` 的 `SKILL.md` 是同一 inode `341913160`，
     见 gl-center README §2 "The gdltdd skill, shared 2026-11-19"）。
 - 该 skill 是**单文件完整 skill**：合法 SKILL.md frontmatter + 正文，无需 `references/` 树。
-- Owner 逐字原话与 DCA 六步见 `tools_ib/glibe/.planning/GDLTDD.md:1-8,15-25`。
+- Owner 逐字原话与 DCA 六步见 `glibe/.planning/GDLTDD.md:1-8,15-25`。
 - **G/D 步**：GD = Gleam Documentation，即每个模块的 `////`（模块级，点名 `.planning` 计划项）
   与 `///`（每个类型/函数项）。先描述再写骨架、测试 RED、逐体 GREEN；详细的类型契约、
   算法与边界在这一步落地，而不是在 P 的计划里。
@@ -90,9 +102,9 @@ DCA 用 **GDLTDD skill `gleam-document-led-tdd`**（owner 口称 "gdltdd"）。
 与项目记忆均保存本文件 URL，便于跨会话加载：
 
 - 本工作流 WorkBuddy 资料库 URL（跨机器可访问）：`https://www.workbuddy.cn/space/d/4euNHm6siJkJIdsRpM2BWg`
-- 本工作流本机 canonical URL：`file:///Users/jk/gits/gl-center/AI-GLEAM-BEAM-WORKFLOW.md`
+- 本工作流 canonical：`gl-center/AI-GLEAM-BEAM-WORKFLOW.md`（GitHub repo `gl-center`）
 - GDLTDD skill 文档资料库 URL：`https://www.workbuddy.cn/space/d/8q0gSx7OQ0bHXVxRlL4Iuw`
-- GDLTDD skill 文档本机 URL：`file:///Users/jk/gits/gl-center/knowledge/gleam-document-led-tdd.SKILL.md`
+- GDLTDD skill 文档 canonical：`gl-center/knowledge/gleam-document-led-tdd.SKILL.md`
 
 注意：资料库是上传时的快照，本地 canonical 才是权威（一处改处处改）；
 新经验先改本地 canonical 文件，再视需要重新上传到资料库更新快照。
@@ -102,6 +114,6 @@ DCA 用 **GDLTDD skill `gleam-document-led-tdd`**（owner 口称 "gdltdd"）。
 Canonical 在 gl-center 根目录；以下为 `ln` 文件级硬链接（无 `-s`），编辑任一处即改同一 inode。
 每次新增后用 `stat -f '%N | inode=%i | links=%l'` 核对 inode 与链接数一致。
 
-- `/Users/jk/gits/gl-center/AI-GLEAM-BEAM-WORKFLOW.md`（canonical）
+- `gl-center/AI-GLEAM-BEAM-WORKFLOW.md`（canonical）
 - `~/.workbuddy/skills/gl-center/references/ai-gleam-beam-workflow.md`（AI 加载 gl-center skill 的入口）
-- `/Users/jk/gits/hub/tools_ib/glibe/docs/AI-GLEAM-BEAM-WORKFLOW.md`（当前项目 docs）
+- `glibe/docs/AI-GLEAM-BEAM-WORKFLOW.md`（glibe 项目 docs）
