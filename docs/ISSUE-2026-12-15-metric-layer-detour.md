@@ -762,3 +762,60 @@ pub fn band(
   `test/fixture.gleam`（新增 `indicator_numbers_with_centre`）· `test/kdj_step_test.gleam` ·
   `test/timeframe_steps_test.gleam`（改用 fixture，数值一个没动）。
 
+
+---
+
+## 12. 全系统"拆骨"审计（owner 2026-12-25：*"整个系统里可能充满这些把亲爹拆骨这类坑爹问题"*）
+
+### 12.1 审计怎么做的（**机械扫描，不是印象**）
+
+`scripts/check-split-types.sh` 扫全仓 `src/`，列出两类候选：
+
+1. **参数 ≥3 个**的函数（参数多 ⇒ 常常是把一个 record 的字段摊平了）；
+2. **返回 tuple** 的函数（`#(...)` ⇒ 无名槽位）。
+
+⇒ **37 个候选**（清单落纸在 `docs/SPLIT-TYPE-ALLOWED.txt`），逐个判定。
+**这个清单就是机制**：往后任何新增的多参数 / tuple 函数都会让门禁红（R107）。
+
+### 12.2 判定结果
+
+**A 类 —— 确诊的"拆骨"（把 record 的字段摊平）**：
+
+| # | 位置 | 摊平了什么 | 目标形状 |
+|---|---|---|---|
+| **A1** | `src/glibe/binance/history.gleam:346` `build_binance_kline(interval, open_time, open, high, low, close, volume, close_time, quote_asset_volume, number_of_trades, taker_buy_base_asset_volume, taker_buy_quote_asset_volume, ignore)` | **`BinanceKline` 的 12 个字段**（`src/glibe/binance/kline.gleam:119-133`；五个变体字段相同） | 收一个**共享字段 record**，按 interval 选变体 |
+| **A2** | `src/glibe/ib/sourcebar.gleam:505` `accumulate(.., compose_ib_sourcebar: fn(Timestamp, Float, Float, Float, Float, Int, Float, Int) -> IbSourceBar, ..)` | **`IbSourceBar` 的 8 个字段**被摊平成一个**函数类型**；调用点逐字段取出、逐字段传回 | `fn(IbSourceBar) -> IbSourceBar`（用 record update 重建） |
+| **A3** | 同上：九个 `five_second_to_*` | 同上（那九个就是那 8 个参数的 compose 实现） | 随 A2 一起 |
+| **A4** | `src/glibe/sma.gleam:109` `sma_value(arriving, previous_mean, held, leaving, window)` | **bar 的 5 个零件** | **batch 4**：照 glib `sma` —— 一个 `sma_stream(working, archived, dict, window, raw_of, mean_of, set_mean) -> DataBar` |
+| **A5** | `src/glibe/timeframe.gleam` 的五个 `calc_sma_*` → `calc_sma(timeframe, window, previous_of, write)` | 上游把 bar **拆成 3 个数字**再传给 `sma_value` | 随 A4 一起 |
+
+**B 类 —— 数字 tuple（R103 禁）**：
+
+| # | 位置 | 形态 | 目标形状 |
+|---|---|---|---|
+| **B1** | `src/glibe/kdj.gleam` 的 `rsv_extrema` / `batch_window` / `fold_window` / `fold_extrema` | `#(Float, Int, Float, Int)` = 窗口极值 + 两个 idx | 一个 `WindowExtrema` record（**名字与 D-1 同类，待 owner 一句话**） |
+| **B2** | `src/glibe/config.gleam:184` `per_interval(interval) -> #(SmaSeries, Int)` | 1 个 type + 1 个数字 | 与 `SmaSeries` → `MovingAverage` 改名一起决定 |
+
+**C 类 —— 合法（不是"拆骨"，已登记理由）**：
+
+`desk_ingest.feed(desk, broker_id, symbol, interval, sourcebar)` ·
+`broker/desk/instrument` 的 put/get · `config.at_interval/covers_all` ·
+`sourcebar_export.*` · `timeframe.sourcebar_to_databar/indicator/insert_if_*` ·
+`branch.next_*` · `leaf.next_*` · `leaf.leaf_cma` · `kdj.kdj_stream` ·
+`bollinger.band` · `timeframe.calc_sma`
+⇒ 参数是**不同的概念**，不是同一个 record 的零件 ⇒ **合法**。
+（`bollinger.band` 的四个参数：bar / 上一根 / 历史 / settings —— 四样不同的东西 ✓）
+
+### 12.3 接下来的批次
+
+| 批 | 内容 | 依据 |
+|---|---|---|
+| **batch 4** | **A4 + A5**（SMA） | owner 12-15 *"参数尽量用 custom type"*；glib `sma.gleam:60-67` |
+| **batch 5** | **A1 + A2 + A3**（IO 层：binance kline + IB compose） | 本节的审计；owner 说"整个系统里可能充满" |
+| **batch 6** | **B1**（KDJ 的 4 元数字 tuple） | R103 |
+| — | **B2** | 待 owner 一句话（与改名一起） |
+
+### 12.4 机制
+
+`scripts/check-split-types.sh` + `docs/SPLIT-TYPE-ALLOWED.txt`
+⇒ **新的多参数 / tuple 函数 ⇒ 门禁红**，必须先登记理由（R107）。

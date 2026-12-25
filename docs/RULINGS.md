@@ -9459,3 +9459,50 @@ owner 逐字：*"你查到问题一定要及时写进issue报告，不然积分�
 ⇒ **F1 / F4 / F6 各出现过三次以上** ⇒ 三个形状是最高频的坑。
 ⇒ 机制：F1 → R19（先 RED）· F4 → R102.1（引用前先确认编号说的是不是这件事；
 核不到写"未知来源"，**不许挂 owner 的名字**）· F6 → R102.5（行数必须相等）。
+
+## R107 — **type 是最小单元：设计了就不要拆**（owner 2026-12-25 的 law）
+
+owner 逐字：
+
+> *"type 是最小单元，既然你设计了 type 就不要去拆分它，既然你认识你爸爸，就不要把你爸爸
+> 拆成解剖台上的一堆肉，然后再去拼装。这是何等弱智的行为模式，为什么 AI 会把非常简单的
+> 设计弄成一堆狗屎。其他的指标计算可能仍存在这些问题，整个系统里可能充满这些把亲爹拆骨
+> 这类坑爹问题。"*
+
+> *"databar type 就是一个 records，databar_dict 是一组 records，直接用他们去计算，
+> 不要拆，看看还有没那些狗屎存在的必要？"*
+
+### 一条判据（**判定程序**）
+
+> **一个函数如果同时需要同一个 record 的两个以上字段，它就该收那个 record 本身。**
+
+三条推论：
+
+1. **参数**：参数表里出现同一 record 的两个以上字段 ⇒ 收 record（"用整个"）。
+2. **返回值**：返回 `#(a, b)` 而 a/b 是同一 record 的字段 ⇒ 那是一个 record，命名它。
+3. **函数类型**：`fn(Float, Float, …) -> Record` ⇒ 那些 Float 就是那个 record 的字段
+   ⇒ 改成 `fn(Record) -> Record`（**IB 的 `compose_ib_sourcebar` 就是这个病**）。
+
+**不适用**：两个参数是**不同的概念**（`desk` + `broker_id` + `symbol` + `interval`）⇒ 合法。
+**判据的判据**：问"这些值是不是**同一个东西的零件**？"—— 是 ⇒ 收整个；不是 ⇒ 各收各的。
+
+### 机制（**会大声响**，SOUL.md：原则必须有机制）
+
+`scripts/check-split-types.sh` —— 列出全仓 `src/` 里所有「参数 ≥3 个」或「返回 tuple」
+的函数，与允许清单 `docs/SPLIT-TYPE-ALLOWED.txt` 比对：**出现任何新的候选 ⇒ 退出码 1**
+⇒ 每个多参数 / tuple 的函数都必须**先登记理由**（理由见 issue §12），否则门禁红。
+
+### 与既有 R 的关系
+
+- **R103**（中间状态用 helper type、**严禁数字 tuple**）是这条 law 在"中间状态"上的特例。
+- **R102**（名字是法律）管"叫什么"；**这条管"传什么"**。
+- **R88**（禁字段包装访问器）是这条 law 的**反面症状**：写 `fn(bar) -> bar.sma_tiny`
+  就是把 record 拆成一个值再传出去。
+- **R104**：glib 冻结了可以犯错 ⇒ 按正确的做 —— **glib 的 `sma` / `kdj` 是这条 law 的样板**
+  （一个函数收 bar + 历史，返回写好的 bar）。
+
+### 本轮的清理（batch 3）
+
+`src/glibe/bollinger.gleam`：`sigma_value`(6 裸数字) · `band`(7 元 tuple) · `write_band` ·
+`sigma_stream`（撒谎的名字）**全删** ⇒ 现在是
+`band(working_databar, archived_databar, databar_dict, settings) -> DataBar`。

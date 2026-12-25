@@ -42,6 +42,11 @@ F7 自己发明形态 · F8 过程式/位置式命名 · F9 手写全字段 · F
 - **R104 Gleam 事实**：**只按 Gleam 规则推理**（别拿 Erlang 推）；**glib 冻结了可以犯错 ⇒ 按正确的做，不必等裁决**（但必须可证）。
 - **R104.1 浮点（官方文档）**：Erlang target = 64-bit IEEE 754，**无 NaN/Infinity**（溢出抛错），**除零 = 0.0**（Gleam 定义；Erlang 的 `/` 才 `badarith`）；浮点比较用官方 `loosely_equals`/`loosely_compare` ⇒ **测试不挑"能整除"的输入**。
 - **R105 两条判据分开**：①**这个概念/形态是 owner 说的吗**（归属）②**这个读者存在吗**（存在性）⇒ 混用会把"缺应用层"误判成"AI 垃圾"（glib 本来有 web/dashboard/wisp 层，glibe 重写时漏了）。
+- **R107 type 是最小单元（owner 2026-12-25 law）**：*"既然你设计了 type 就不要去拆分它，
+  既然你认识你爸爸，就不要把你爸爸拆成解剖台上的一堆肉，然后再去拼装"* ⇒ **判据：一个函数
+  同时需要同一 record 的两个以上字段 ⇒ 它该收那个 record 本身**（参数 / 返回值 / 函数类型
+  三条推论）。**机制（会大声响）**：`scripts/check-split-types.sh` + `docs/SPLIT-TYPE-ALLOWED.txt`
+  ⇒ 新的「参数≥3 或返回 tuple」的函数 ⇒ 门禁红，必须先登记理由。
 
 ## Rulings index（全文 docs/RULINGS.md）
 R12 地板 · R13 闭集=type · R14 src 只用 Gleam · R15 IB=股票/ETF · R19 流程 · R20 Desk▸Broker▸Instrument▸Timeframe · R21 全名构造子 · R22 Symbol=name · R23 interval 在 KEY · R24 Mist+Wisp · R25 TPlus1 · R26 Asset/Exchange/Market · R27 Timestamp · R28 provider shapes · R29 closed=UTC 网格 · R30 web clock=输出投影 · R31 BEAM facts≠system · R32 按所有权加字段 · R33 LIVE 纯 Desk→Desk（无 actor/clock/poll）· R34 seib=CoffeeScript · R35 SwiftUI in View · R36 Market/Broker 不从属 · R37 两个归属关系 · R38 禁 rewind · R39 SourceBar→working_databar→databar_dict · **R40/41 管道=形状（subject 在前+返回同一 subject；事实走字段不走 tuple；bar 是 `working_databar` 字段，不沿管道传）** · R42 glibe=抄 glib + owner 修正 · R43 推敲=核验空架子 · R44 doc-tdd · R45 禁 deprecated 词 · R46 TimeframeSettings 已删 · R47 声明 readers/writers · R48 WAE · R49 new/create/make=bug · R50 一个文件=一个归属关系 · R80 type/module 按归属 · R81 同一归属的函数不散落 · R82 单测绿≠窗口有形状 · R83 词法根因=AI 用词不当；**活动文档只正面陈述，被否概念禁用** · R84 Binance history(HTTP)/realtime(WS) · R85 Account 挂 Broker，各 provider 自己文件 · R86 Broker=provider 身份 · R87 idx 来自 `archived_databar.idx + 1`（`next_idx` 已删）· R88 **禁字段包装访问器**（返回字段的函数=垃圾）· R89 ETF export 逐 bar 项、零 codec、出口写一次、禁 list.map · R90 `x_to_y`/`y_to_x`，**禁 `from(..)`** · R91 databar_processing 的 settings 就是 interval · R92 过程状态每指标一个 dict（**实现从未落地**）· R93 owner 三项 timeframe 改进 · R94 owner kdj 批注分析 · **R95 owner 伪代码裁决决策 B**（转换是顶层管道一步；`sourcebar_gate` 只接 sourcebar；glib 的 `databar_processing(tf,databar,publish)` 不移植）· R96 rsv + 指标接 archived_databar 落地 · R97 next_idx 冗余分析 · R98 出处纠正/方法论/fixture/list/待决 E · R99 SmaSeries 层审视 · R99.1「不要试图减少移动平均线」· R100 dict.size 不需要/就地展开/禁缩略名 · R100.1 两个 idx 字段各场景用法 · R101 指标层"拆了又装"复查 · R101.1 管道三句/两个 bar/字段名是法律/伪造引用/PDCA · R102–R102.5 命名法与引用规范 · R103 中间状态形态 · R104 Gleam 规则与 glib 可犯错 · R105 两条判据分开。
@@ -85,7 +90,13 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - **病根（owner 2026-12-24 判词）**：*"主要问题是因为**参数设计错误**，导致 type 拆了装装了拆反复做无用功"* ⇒ **参数把完整 type 打散成裸数字**是所有混乱的根源。
   ⭐ **glib 从来没有数字游戏**（`glib/src/glib/bollinger.gleam:51/69` 有 `Band` + `SigmaState` 两个 record，`sigma_add` 收 record）⇒ **是 glibe 2026-12-09「纯函数只收值」那一步抄错的** ⇒ **目标形态抄 glib 即可，不发明**。
 - **Issue 报告**：`docs/ISSUE-2026-12-15-metric-layer-detour.md`（§8 垃圾清单 + §9 `IndicatorState` + **§10 病根与批次 3/4 规格**）· `docs/ISSUE-2026-12-16-logic-parity-glib-vs-glibe.md`（N1–N7 结论）· `docs/HANDOVER-2026-12-24-metric-layer.md`（**交接班**）。
-- **待做**：**batch 3 Bollinger**（施工单 `docs/BATCH3-BOLLINGER-2026-12-25.md`；删 `sigma_value` 6 裸数字 / `band` 7 元 tuple / `write_band` / `sigma_add`·`sigma_remove` 4 裸数字 → 照 glib 的 `SigmaState`+`Band` + 一个 `sigma_stream` 收 bar 返 bar；**先裁决 G1：`sigma_stream` 收不收 `bb_m`**）· **batch 4 SMA**（`sma_value` 5 裸数字；`sma.gleam` 不 import databar ⇒ 已失归属 R50 → 照 glib `sma` 的三个函数参数形状；**且要重建 G4 那个空掉的手算基准文件**）· batch 5 命名收尾 · 21-04 Signal 四态 · 21-07 fixture dict 版。
+- **待做**：**batch 4 SMA**（**A4+A5**，issue §12.2）—— `sma.sma_value` 5 裸数字 + 上游五个
+  `calc_sma_*`（把 bar 拆成 3 个数字）⇒ 照 glib `sma`（一个 `sma_stream(working, archived,
+  dict, window, raw_of, mean_of, set_mean) -> DataBar`）；**batch 5 IO 层**（**A1+A2+A3**：
+  `binance/history.gleam:build_binance_kline` 摊平 BinanceKline 12 字段 ·
+  `ib/sourcebar.gleam:accumulate` 摊平 IbSourceBar 8 字段成函数类型 + 九个 `five_second_to_*`）
+  · **batch 6**（**B1** KDJ 的 4 元数字 tuple）· batch 7 命名收尾 · 21-04 Signal 四态 · 21-07 fixture dict 版。
+  **G4 仍欠**：手算基准 10/15/25 丢了（`test/glibe/sma_step_test.gleam` 是空文件）⇒ batch 4 重建。
   **要删的旧测试（约 334 行）**：`test/glibe/pure_functions_take_values_test.gleam`（**前提就是把病当规格**）· `test/sma_stream_test.gleam` · `test/bollinger_stream_test.gleam`。
 - **待 owner 一句话**：**D-1** `SigmaState`/`Band` 命名 · **D-2** `sma_stream` 三参数命名 · **D-3** `SmaSeries`→`MovingAverage` · **D-4** `leaf_depth` 数值形态（份额 vs 差值）· 决策 **C** closed 判定 · **D** provider 侧小周期合成归属。
 - **欠账（应用层缺失，§8.7）**：`leaf_depth` · `branch.lower_case_type_name` · `branch.enter_exit_move` · `branch.start_end_move` · `DataBar.signal`。
