@@ -17,13 +17,14 @@
 //// `kdj.kdj_value` (the bare-number layer) are DELETED, not adjusted: they
 //// tested a mechanism that is going away.
 
+import fixture
 import gleam/dict
 import gleam/float
 import gleam/option.{None, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/api/sourcebar
-import glibe/config.{type IndicatorNumbers, IndicatorNumbers, SmaMedium}
+import glibe/config.{type IndicatorNumbers, SmaMedium}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/kdj
 
@@ -53,20 +54,11 @@ fn a_bar(
   sourcebar.to_databar(qualified, idx)
 }
 
+/// The indicator numbers — the eleven fields live in `test/fixture.gleam`, the
+/// one place that list lives (owner 2026-12-12: the duplication in the test
+/// tree is a real defect).
 fn indicator_numbers() -> IndicatorNumbers {
-  IndicatorNumbers(
-    sma_tiny_window_size: 7,
-    sma_small_window_size: 70,
-    sma_medium_window_size: 140,
-    sma_large_window_size: 252,
-    sma_huge_window_size: 504,
-    kdj_window_size: 7,
-    kdj_k_period: 3,
-    kdj_d_period: 2,
-    kdj_m_period: 10,
-    bb_multiplier: 2.0,
-    sma_for_bbm: SmaMedium,
-  )
+  fixture.indicator_numbers_with_centre(SmaMedium)
 }
 
 /// A flat window — the bar in hand is its own whole window (there is no

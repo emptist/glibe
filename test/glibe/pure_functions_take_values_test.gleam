@@ -20,7 +20,6 @@ import gleam/dict.{type Dict}
 import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp
 import gleeunit
-import glibe/bollinger
 import glibe/config
 import glibe/databar.{type DataBar, DataBar}
 import glibe/kdj
@@ -84,15 +83,6 @@ fn databar_at(
 pub fn sma_value_takes_only_raw_values_test() {
   let _pure: fn(Float, Option(Float), Int, Option(Float), Int) -> Float =
     sma.sma_value
-  Nil
-}
-
-/// Promise 1b (SHAPE): the Bollinger sigma step takes the previous bar's
-/// Welford state and the leaving bar's close AS VALUES — it must not be
-/// handed a `Dict` to dig in. The compiler enforces the binding.
-pub fn sigma_takes_values_not_a_dict_test() {
-  let _sigma: fn(Float, Int, Float, Float, Option(Float), Int) ->
-    #(Float, #(Int, Float, Float)) = bollinger.sigma_value
   Nil
 }
 
@@ -228,15 +218,5 @@ pub fn kdj_takes_the_previous_bar_test() {
     Dict(Int, databar.DataBar),
     config.IndicatorNumbers,
   ) -> databar.DataBar = kdj.kdj_stream
-  Nil
-}
-
-pub fn sigma_takes_the_previous_bar_test() {
-  let _sigma: fn(
-    databar.DataBar,
-    Option(databar.DataBar),
-    Dict(Int, databar.DataBar),
-    Int,
-  ) -> #(Float, #(Int, Float, Float)) = bollinger.sigma_stream
   Nil
 }

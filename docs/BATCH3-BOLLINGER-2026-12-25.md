@@ -1,5 +1,12 @@
 # Batch 3（Bollinger）施工单 —— 2026-12-25 凌晨
 
+> ⚠ **本施工单的 G1-G5 已被 owner 2026-12-25 下午的判词取代 ⇒ 以
+> `docs/ISSUE-2026-12-15-metric-layer-detour.md` **§11** 为准。**
+> owner 说：*"records 不整个拿来用，去拆分掉，才会导致这一堆狗屎"* ⇒
+> **`sigma_stream` 不改名加参数，而是整个重写成 `bollinger.band(working, archived, dict, settings)`；
+> `Band` 不建（建了就要立刻拆进 bar）；`settings` 整个传进来（不是拆成三个标量）。**
+> 本文件保留作"那天的核实记录"（F1-F12 的实测与 G4 仍然有用）。
+
 > **给下一个会话的 space-bunny**：这一份是 **batch 3 的开工单**，不是历史。
 > 上游：`docs/HANDOVER-2026-12-24-metric-layer.md` §4（照它执行）+
 > `docs/ISSUE-2026-12-15-metric-layer-detour.md` §10.10（RED 该钉什么）。

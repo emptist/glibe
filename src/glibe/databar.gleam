@@ -108,7 +108,7 @@ pub type DataBar {
     /// (`sma_of(working, settings.sma_for_bbm)`); the outer u3/l3 are the
     /// `bb_multiplier·σ` edges (l3 floored before interpolation, glib
     /// `bollinger.gleam:199-225`) and u2/u1/l1/l2 are the 0.618/0.382 blends.
-    /// WRITER: `timeframe.calc_bb(..)` (via `bollinger.write_band(..)`).
+    /// WRITER: `timeframe.calc_bb(..)` (via `bollinger.band(..)`).
     /// READER: `indicator.single_bar_test(..)` enforces the strict
     /// l3≤l2≤l1≤m≤u1≤u2≤u3 order. Born 0.0.
     bb_m: Float,
@@ -128,7 +128,7 @@ pub type DataBar {
     /// Welford moving-window state for σ, carried bar to bar so
     /// `timeframe.indicator` updates it in O(1) (glib `bollinger.gleam:69-71`;
     /// R26/R32 — the indicator step is its real consumer). WRITER:
-    /// `timeframe.calc_bb(..)` (via `bollinger.write_band(..)`) on this bar; READER:
+    /// `timeframe.calc_bb(..)` (via `bollinger.band(..)`) on this bar; READER:
     /// `timeframe.calc_bb(..)` on the next bar at key `working_databar.idx - 1`
     /// in `databar_dict` (never a full-window fold).
     /// Born neutral at `sourcebar.to_databar(..)`.

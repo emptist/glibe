@@ -34,6 +34,7 @@ import gleam/option.{type Option, None}
 import glibe/api/interval.{IntervalOneMinute}
 import glibe/api/symbol
 import glibe/broker
+import glibe/config
 import glibe/databar.{type DataBar}
 import glibe/desk.{type Desk, Desk}
 import glibe/id
@@ -79,6 +80,31 @@ pub fn timeframe_with(
     yang_branch_dict: dict.new(),
     yin_leaf_settled: None,
     yang_leaf_settled: None,
+  )
+}
+
+/// The indicator numbers, with the Bollinger centre on this series — the ONE
+/// place the eleven fields are spelled out (the same job `timeframe_with` does
+/// for the `Timeframe` record).
+///
+/// The windows are the production ones (7 / 70 / 140 / 252 / 504). A test that
+/// needs a different window changes ONE field with a record update — it never
+/// copies the list again.
+pub fn indicator_numbers_with_centre(
+  series: config.SmaSeries,
+) -> config.IndicatorNumbers {
+  config.IndicatorNumbers(
+    sma_tiny_window_size: 7,
+    sma_small_window_size: 70,
+    sma_medium_window_size: 140,
+    sma_large_window_size: 252,
+    sma_huge_window_size: 504,
+    kdj_window_size: 7,
+    kdj_k_period: 3,
+    kdj_d_period: 2,
+    kdj_m_period: 10,
+    bb_multiplier: 2.0,
+    sma_for_bbm: series,
   )
 }
 

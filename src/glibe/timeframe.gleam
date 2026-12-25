@@ -115,9 +115,7 @@ import gleam/option.{type Option, None, Some}
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/bollinger
 import glibe/branch.{type DataBranch}
-import glibe/config.{
-  type IndicatorNumbers, SmaHuge, SmaLarge, SmaMedium, SmaSmall, SmaTiny,
-}
+import glibe/config.{type IndicatorNumbers}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/indicator
 import glibe/kdj
@@ -434,48 +432,28 @@ pub fn indicator(
   |> calc_kdj(settings)
 }
 
-/// The Bollinger step: the centre is the moving average the CONFIG selects,
-/// read straight off the bar in hand, and σ uses that same line's window.
-///
-/// Owner 2026-12-12 (verbatim): *"其实不就是 config里面用enum设置了bbm用什么吗？
+/// The Bollinger step: the band and the σ state, written onto the bar in
+/// hand. Owner 2026-12-12 (verbatim): *"其实不就是 config里面用enum设置了bbm用什么吗？
 /// 这种复杂不是说你的代码多高深，是说多么冗余… 需要那么横跨多个module各种imports
 /// 然后得到一个就在鼻子底下的数值？"* and *"因为你计算布林线的过程就是用的
 /// working_databar.sma_xxxxxx 结果所以根本不可能那么的啰嗦和隐蔽"*.
-/// ⇒ The translation is spelled out HERE, in the one step that uses it —
-/// no `sma.sma_of` / `sma.size_of` round trip across modules (both are gone;
-/// R99 / R99.1).
+/// ⇒ the whole step is ONE call into the module that owns the band
+/// (`bollinger.band(..)`): it reads the centre off the bar, keeps the σ state
+/// in O(1), and hands back the finished bar. No `sma.sma_of` / `sma.size_of`
+/// round trip across modules (both are gone; R99 / R99.1).
 pub fn calc_bb(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
-    Some(working_databar) -> {
-      // The centre: the selected line's value, and that line's window.
-      let #(bb_m, bb_window) = case settings.sma_for_bbm {
-        SmaTiny -> #(working_databar.sma_tiny, settings.sma_tiny_window_size)
-        SmaSmall -> #(working_databar.sma_small, settings.sma_small_window_size)
-        SmaMedium -> #(
-          working_databar.sma_medium,
-          settings.sma_medium_window_size,
-        )
-        SmaLarge -> #(working_databar.sma_large, settings.sma_large_window_size)
-        SmaHuge -> #(working_databar.sma_huge, settings.sma_huge_window_size)
-      }
-      let #(sigma, sigma_state) =
-        bollinger.sigma_stream(
+    Some(working_databar) ->
+      Timeframe(
+        ..timeframe,
+        working_databar: Some(bollinger.band(
           working_databar,
           timeframe.archived_databar,
           timeframe.databar_dict,
-          bb_window,
-        )
-      let lines = bollinger.band(bb_m, sigma, settings.bb_multiplier)
-      Timeframe(
-        ..timeframe,
-        working_databar: Some(bollinger.write_band(
-          working_databar,
-          lines,
-          sigma_state,
+          settings,
         )),
       )
-    }
   }
 }
 

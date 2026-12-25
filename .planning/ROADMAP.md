@@ -239,12 +239,20 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     `test/kdj_step_test.gleam`（5 个端到端断言，**全走 `kdj_stream` 一个入口**）。
     ⚠ 我这次测试数据错了一次：archived bar 必须带它自己的 `kdj_h`/`kdj_l`
     （生产一定有，我漏了 ⇒ 窗口极值变 0 ⇒ K 算错）——**测试数据必须符合生产不变量**。
-  - [ ] **batch 3 — Bollinger**（issue §10.4）：**glib 的形状是答案** ——
+  - [x] **batch 3 — Bollinger**（issue §10.4 + **§11**）：**glib 的形状是答案** ——
     glib 有 `SigmaState` 与 `Band` 两个 record（`glib/src/glib/bollinger.gleam:51/69`），
     `sigma_add` / `sigma_remove` 收的是 record 而非四个裸数字 ⇒ **glib 从来没有数字游戏，
     是 glibe 2026-12-09「纯函数只收值」那一步拆坏的**。
     - **施工单（2026-12-25）**：`docs/BATCH3-BOLLINGER-2026-12-25.md`
       （目标形态 + RED 该钉什么 + **G1-G5 五个规格缺口**）。
+      ⚠ **该施工单的 G1-G5 已被 owner 2026-12-25 的判词取代** ⇒ 以 **issue §11** 为准。
+    - ✅ **最终形状（issue §11）**：**`bollinger.band(working, archived, dict, settings) -> DataBar`**
+      —— 一个入口、**无裸数字参数**、settings 整个传进来、`SigmaState` 一个 record、
+      **没有 `Band`**（建了就要立刻拆进 bar ⇒ 那正是"拆了装"）。
+      删 `sigma_value`(6 裸数字) / `band`(7 元 tuple) / `write_band` / `sigma_stream`(撒谎的名字)；
+      中轨的 case 从 timeframe 搬进 bollinger（布林线的算法归布林线模块，R80/R81）。
+      测试侧：三处 `IndicatorNumbers` 11 字段副本收进 `test/fixture.gleam` 一处。
+      **168 passed · 六门禁 0 · WAE 9。**
     - ⚠ **G1 待裁决**：目标签名缺中轨 `bb_m`，与 issue §10.10 的 RED 期望**自相矛盾**
       ⇒ RED 写不出来。倾向：加 `bb_m: Float` 参数（`calc_bb` 的就地 case 结果直接传进去）。
       ⚠ **G2**：`Band` **不写 `bb_sigma`**（glib 里也是死字段，R105 判据②）。

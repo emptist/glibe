@@ -56,6 +56,16 @@ owner 的话 + glib（冻结、只读）**，没有第三来源。
 
 ## 4. 下一步：**batch 3 — Bollinger**（照 issue §10.10 执行）
 
+> ✅ **batch 3 已 DONE（owner 2026-12-25 的判词改了规格）** ——
+> **读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §11**（最终形状 + glib 怎么做的 +
+> 全层审计）。最终形状：**`bollinger.band(working, archived, dict, settings) -> DataBar`**，
+> **一个**入口、**无裸数字参数**、`SigmaState` 一个 record、**没有 `Band`**；
+> 删 `sigma_value` / `band`(tuple) / `write_band` / `sigma_stream`。
+> **168 passed · 六门禁 0 · WAE 9。**
+> ⚠ **下一批 = batch 4（SMA）**：审计指出**还剩两处真狗屎** —— `sma.sma_value`（5 裸数字）
+> 与它上游的五个 `calc_sma_*`（把 bar 拆成 3 个数字），同源，一起改。
+> 另有 `kdj` 的 4 元数字 tuple（issue §11.4 #3）待处理。
+
 > ⚠ **2026-12-25 凌晨增补（下一会话先读 `docs/BATCH3-BOLLINGER-2026-12-25.md`）**：
 > 本节与 issue §10.4 的目标签名**缺中轨 `bb_m`**，而 §10.10 的 RED 期望要指定 centre
 > ⇒ **两者自相矛盾，RED 写不出来**。另实测出 4 件事：

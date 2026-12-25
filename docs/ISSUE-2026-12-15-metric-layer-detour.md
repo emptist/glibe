@@ -660,3 +660,105 @@ bar 用**生产构造器** `sourcebar.to_databar` 造，字段用 record update 
   与"把 type 拆成数字"不同类；**先不动**
 - `leaf` / `branch` / `ib.sourcebar` 的 2 元 tuple（#7 #8 #10）—— 内含**完整 type**，
   不是数字游戏 ⇒ **合法**
+
+---
+
+## 11. owner 2026-12-25 的判词 ⇒ batch 3 的最终形状（**§10 的规格被取代**）
+
+owner 逐字（2026-12-25，三条）：
+
+> *"这么简单的东西为什么整出一大套狗屁不通的东西？什么鬼 write_band,
+> settings_using sigma_stream 都是什么鬼东西。计算一个布林线哪有那么多复杂的玩意？
+> gleam type 不过是 records， records 不整个拿来用，去拆分掉，才会导致这一堆狗屎"*
+
+> *"databar type 就是一个 records，databar_dict 是一组 records，直接用他们去计算，
+> 不要拆，看看还有没那些狗屎存在的必要？"*
+
+> *"glib 是怎么做的？"*
+
+### 11.1 这三条把 §10 的规格改成了什么
+
+| §10 的规格 | §11 之后 | 为什么 |
+|---|---|---|
+| `sigma_stream(working, archived, dict, window_size, width)` + **G1：要不要加 `bb_m`** | **`band(working, archived, dict, settings)`** —— **不加任何裸数字参数** | G1 的答案是"**都别加**"：settings **整个**传进来，中轨与窗口就在地展开（owner 12-25 第二条："直接用他们去计算，不要拆"） |
+| `SigmaState` / `Band` 两个 record | **`SigmaState` 一个**；**`Band` 没有** | `Band` 建出来就要立刻拆进 bar 的七个字段 ⇒ 那正是"拆了装"（owner 12-25 第一条） |
+| 名字 `sigma_stream` | **`band`** | `sigma_stream` **撒谎**：它算的不是 σ 的流，是**布林线**（owner 点名） |
+| `write_band` | **删** | 它把 bar 拆成两个数字 tuple 再装回去（owner 点名） |
+| 测试里的 `settings_using` | **`fixture.indicator_numbers_with_centre(..)`** | owner 点名；且三处 11 字段副本（kdj / timeframe_steps / bollinger_step）收成**一处** |
+| ISSUE §10.3 的 `Band` 字段顺序笔误 | 已改正（G3） | 顺序真相对，但 `Band` 本身没了 ⇒ 这条记录作废 |
+| G4：手算基准 10/15/25 丢了 | **仍然欠着**（属 batch 4） | `test/glibe/sma_step_test.gleam` 还是空文件 |
+
+### 11.2 **glib 是怎么做的**（owner 12-25 第三问的答复；行号可核）
+
+glib `src/glib/bollinger.gleam`：
+
+```
+Band(bb_m, bb_u3, bb_u2, bb_u1, bb_l1, bb_l2, bb_l3, bb_sigma)   :51   ← 8 字段
+SigmaState(n: Int, mean: Float, m2: Float)                     :69
+fn sigma_add(s: SigmaState, x: Float) -> SigmaState           :123   ← 收 record
+fn sigma_remove(s: SigmaState, x: Float) -> SigmaState        :132
+pub fn sigma(working, databar_list, settings) -> #(Float, SigmaState)  :160  ← 三段之一
+pub fn band(bb_m: Float, sigma: Float, width: Float) -> Band  :199   ← 三个裸 Float
+pub fn set_bband(working, band, state) -> DataBar             :232
+```
+
+⇒ **glib 的布林线是三段**，而且**中间传的是 `#(Float, SigmaState)` 与三个裸 Float**
+（`band(bb_m, sigma, width)`）—— **glib 自己也在"拆"**。
+**但 glib 自己的 `sma`（`glib/src/glib/sma.gleam:60-67`）与 `kdj`
+（`glib/src/glib/kdj.gleam:15-72`）都是"一个函数收 bar + 历史，返回写好的 bar"**
+⇒ **"records 用整个"的样板在 `sma` / `kdj`，不在 `bollinger`。**
+
+⇒ **结论（§11 的形状）**：
+- **照 glib 的样板**（sma/kdj 那一支）：**一个** `band(working, archived, dict, settings) -> DataBar`；
+- **照 glib 的数据形状**：`SigmaState` record（Welford 三件整体流转，`sigma_add`/`sigma_remove` 收它）；
+- **不照 glib 的三段**：σ 的值在 glib 里必须外传（因为 glib 的 `DataBar` 没有 σ 字段），
+  glibe 把它就地用掉算七条线 ⇒ **比 glib 少一层拆分**；
+- **不照 glib 的 `sma_of` / `size_of`**（owner 12-12 骂过的烂名字）⇒ 中轨与窗口**就地展开**
+  （两次按 enum 取值，与 glib 的两次取值的口径一致，但**没有翻译层、没有 tuple**）。
+
+### 11.3 落地的形状（`src/glibe/bollinger.gleam`，commit 见 §11.5）
+
+```gleam
+pub type SigmaState { SigmaState(sigma_n: Int, sigma_mean: Float, sigma_m2: Float) }
+
+pub fn band(
+  working_databar: DataBar,
+  archived_databar: Option(DataBar),
+  databar_dict: Dict(Int, DataBar),
+  settings: IndicatorNumbers,
+) -> DataBar
+```
+
+- **两个 case 各自取一个值**（中轨、它那条线的窗口）—— **没有 `#(Float, Int)` 的无名槽位**（R103）。
+- σ 的状态：`SigmaState` 整体流转（glib 形状）；bar 上的三个 σ 字段是 glib 的字段集（不动 wire format）。
+- 七条线**直接写进 bar** ⇒ 没有 `Band`、没有 7 元 tuple、没有 `write_band`。
+- `timeframe.calc_bb` 只剩一次调用（`bollinger.band(..)`）；中轨的 case **从 timeframe 搬进了 bollinger**
+  —— 理由：**布林线的算法归布林线模块**（R80/R81），就地展开仍然就地（无跨模块翻译层），
+  且 settings 整个传进来（owner 12-15："参数尽量用 custom type，不要搞数字游戏"）。
+
+### 11.4 **全层审计**（owner 12-25："看看还有没那些狗屎存在的必要？"）
+
+| # | 位置 | 形态 | 判定 |
+|---|---|---|---|
+| **1** | `src/glibe/sma.gleam:109` `sma_value(arriving, previous_mean, held, leaving, window)` | **5 个裸数字** | ❌ **还在** ⇒ **batch 4**：照 glib `sma` 的形状（一个 `sma_stream(working, archived, dict, window, raw_of, mean_of, set_mean) -> DataBar`） |
+| **2** | `src/glibe/timeframe.gleam` 的五个 `calc_sma_*` | 每个把 bar **拆成 3 个数字**再传给 `sma_value` | ❌ **还在** ⇒ 与 #1 同源，**batch 4 一并**（owner 12-25 第二条的病根就在这里） |
+| **3** | `src/glibe/kdj.gleam:185/240/263/281` | `#(Float, Int, Float, Int)` —— **4 元数字 tuple**（窗口极值 + 两个 idx） | ❌ **R103 禁的数字 tuple** ⇒ §10.12 曾写"先不动"，owner 12-25 问了 ⇒ **建议改成 record**（batch 5 或 batch 4 顺带） |
+| **4** | `src/glibe/config.gleam:184` `per_interval(interval) -> #(SmaSeries, Int)` | 1 个 type + 1 个数字 | ⚠ **待议**（与 `SmaSeries` → `MovingAverage` 改名一起，决策 E1） |
+| **5** | `src/glibe/leaf.gleam:248/300`、`branch.gleam`、`ib/sourcebar.gleam` 的 2 元 tuple | 内含**完整 type** | ✅ **合法**（不是数字游戏 ⇒ 不是"狗屎"） |
+| **6** | `src/glibe/databar.gleam` 的 `sigma_n` / `sigma_mean` / `sigma_m2` 三个字段 | 分散的三格 | ⚠ **合成一个 `SigmaState` 字段会改 wire format**（codec + export）⇒ **不动**；`SigmaState` 只作算术载体 |
+| **7** | `Option(DataBar)`（上一根）+ `Dict(Int, DataBar)`（历史） | 两个载体 | ✅ **不冗余**：一个携带状态、一个供算法查询（R94 §1.1 的 hand-in 是 law） |
+| **8** | `band_floor_ratio` / `SigmaState` / `sigma_add` / `sigma_remove` | 四个留下来的东西 | ✅ **各有必要**：地板是 glib 的 law；`SigmaState` 是 Welford 三件的整体载体（R103）；两个算术步是 glib 的形状 |
+
+⇒ **结论：还剩两处真狗屎 —— #1/#2（batch 4 的 SMA）与 #3（KDJ 的 4 元 tuple）。**
+#4/#6/#7 是设计取舍，已记录。
+
+### 11.5 本轮的门禁与产出
+
+- **168 passed · 六门禁 0 · WAE 9（基线）**（batch 3 前是 166 passed）。
+- 删：`test/bollinger_stream_test.gleam`（整个）· `sigma_value`（6 裸数字）· `band`（7 元 tuple）·
+  `write_band` · `sigma_stream`（撒谎的名字）· 测试里的 `settings_using`（三处 11 字段副本收成一处）。
+- 改：`src/glibe/bollinger.gleam`（重写）· `src/glibe/timeframe.gleam` 的 `calc_bb`（一次调用）·
+  `src/glibe/databar.gleam` 的两处 WRITER 注释（`write_band` → `band`）·
+  `test/fixture.gleam`（新增 `indicator_numbers_with_centre`）· `test/kdj_step_test.gleam` ·
+  `test/timeframe_steps_test.gleam`（改用 fixture，数值一个没动）。
+

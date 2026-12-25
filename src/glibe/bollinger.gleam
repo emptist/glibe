@@ -1,218 +1,201 @@
 //// The Bollinger band — the centre, the σ over it, and the seven lines.
-//// Implements `.planning/phases/02-domain-stream/02-02-PLAN.md` Task 3.
 ////
-//// WHY THIS IS ITS OWN MODULE (owner 2026-11-23: *"他的补充完全是敷衍，所以
-//// 全部塞进不应该塞进去的模块，而不去新建应该用的模块"*): frozen glib has
+//// WHY IT LOOKS LIKE THIS (owner 2026-12-25, verbatim): *"计算一个布林线哪有那么多
+//// 复杂的玩意？gleam type 不过是 records，records 不整个拿来用，去拆分掉，才会导致
+//// 这一堆狗屎"*. So:
+////   * ONE entrance: `band(..)` takes the bar, the previous bar, the settled
+////     bars and the settings — records all the way — and hands back the
+////     FINISHED bar. No tuple of numbers crosses a boundary and no
+////     half-finished band is passed around.
+////   * the Welford state is a RECORD and travels whole (`SigmaState`, glib's
+////     shape at `glib/src/glib/bollinger.gleam:69-71`): `sigma_add(..)` and
+////     `sigma_remove(..)` take it and return it, instead of four bare numbers
+////     (glib `:123` / `:132`).
+////   * the SETTINGS travel whole too: the centre and its window are read off
+////     the bar right here, where the band is computed (owner 2026-12-12:
+////     *"其实不就是 config里面用enum设置了bbm用什么吗？… 就地展开"*).
+////
+//// WHAT CAME BEFORE (the disease this fixes): the step was spread over five
+//// functions and two number-tuples — `sigma_value(6 bare numbers)`,
+//// `band(...) -> #(Float × 7)`, `write_band(databar, lines, sigma_state)`,
+//// `sigma_add(4 bare numbers)`, `sigma_remove(4 bare numbers)`. The bar was
+//// taken apart into numbers and put back together, and the seven lines
+//// travelled as a tuple that was unpacked BY POSITION — the shape that made
+//// the step unreadable (owner 2026-12-24: *"主要问题是因为参数设计错误，导致
+//// type 拆了装装了拆反复做无用功"*).
+////
+//// WHY IT IS ITS OWN MODULE (owner 2026-11-23: *"他的补充完全是敷衍，所以全部塞进
+//// 不应该塞进去的模块，而不去新建应该用的模块"*): frozen glib has
 //// `bollinger.gleam` as a separate file (250 lines) and this content was
 //// sitting inside `timeframe.gleam`. NAMING.md 1.19 / 1.20 (one class, one
 //// module) and R50 (one module, one ownership relation) put the band with the
 //// lines it writes and the σ state it carries.
 ////
-//// It reads `DataBar`'s seven band fields plus the σ state, and writes them
-//// back; it depends on `databar.gleam` and `sma.gleam` only — neither of
-//// which imports an engine module — so there is no cycle.
-////
-//// The centre line is NOT computed here: it is the SELECTED SMA series, read
-//// by the caller through `sma.sma_of` (glib `indicator.gleam:45`). This module
-//// takes the centre as an argument, which is what lets the week and the month
-//// use their own centre (small / tiny) without a second answer.
-////
-//// R19 status: bodies moved verbatim from `timeframe.gleam` (2026-11-23) —
-//// the arithmetic is unchanged, only the module changed.
-////
-//// PHASE 10 / S1 (owner 2026-11-28, `DICT-REFACTOR-ANALYSIS:60-65`): the
-//// settled bars are `Dict(Int, DataBar)` keyed by `DataBar.idx`. Welford's
-//// state still comes from the previous bar at `working_databar.idx - 1`, and
-//// the observation removed from the window is the bar at
-//// `working_databar.idx - window_size`. No σ arithmetic changed.
+//// The arithmetic is glib's, unchanged: the outer edges are `bb_m ± width·σ`
+//// with the lower one floored BEFORE the four inner lines are blended (glib
+//// `bollinger.gleam:199-225`); σ is Welford's moving-window recurrence in
+//// O(1) — add the new close, subtract the one that left the window, never
+//// materialise the window (glib `:160-186`, UC-63).
 
 import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import glibe/config.{
+  type IndicatorNumbers, SmaHuge, SmaLarge, SmaMedium, SmaSmall, SmaTiny,
+}
 import glibe/databar.{type DataBar, DataBar}
 
-/// Welford moving-window σ over the closes. Returns σ and the carried state
-/// `(sigma_n, sigma_mean, sigma_m2)` to store on the databar for the next one
-/// (glib `bollinger.gleam:160-186`). `sigma_add(..)` then the inverse
-/// `sigma_remove(..)` keeps the window sliding in O(1) without materialising it
-/// (UC-63).
+/// The Welford moving-window state — glib's `SigmaState` shape
+/// (`glib/src/glib/bollinger.gleam:69-71`): `sigma_n` the number of closes in
+/// the window, `sigma_mean` their running mean, `sigma_m2` the running sum of
+/// squared deviations.
 ///
-/// Owner 2026-12-09 (R93 §3.3): this is the THIN ADAPTER — the arithmetic
-/// lives in the pure `sigma_value(..)`; the history (the previous bar's Welford
-/// state and the leaving bar's close) is read HERE, at the one layer that
-/// knows about the dict, and handed over as values.
-pub fn sigma_stream(
+/// It is carried on `DataBar` (like `kdj_h` / `kdj_l`) and read off the
+/// previous bar, so each bar is O(1) and the window is never materialised
+/// (UC-63). It travels WHOLE — the recurrence adds and removes one observation
+/// at a time, so the three numbers go together.
+pub type SigmaState {
+  SigmaState(sigma_n: Int, sigma_mean: Float, sigma_m2: Float)
+}
+
+/// The one artificial floor on the lower edge, as a FRACTION of the centre —
+/// glib `bollinger.gleam:121`. A fraction (not a fixed constant) cannot invert
+/// the band order at any price: the lower edge becomes `1e-6·bb_m`, below the
+/// centre whatever the centre is, and the inner lines are convex blends of that
+/// edge and the basis.
+pub const band_floor_ratio: Float = 0.000001
+
+/// THE BOLLLINGER STEP — one entrance, the bar in and the finished bar out.
+///
+///   `working_databar`  — the bar being worked;
+///   `archived_databar` — the PREVIOUS bar, the one carrying the σ state this
+///                       bar continues from (owner 2026-12-11, R94 §1.1);
+///   `databar_dict`    — the settled bars, keyed by idx. Needed for ONE thing:
+///                       the bar that LEAVES the σ window is further back than
+///                       the previous bar (R93 §3.1.1 class B);
+///   `settings`        — the indicator numbers, whole: which SMA is the
+///                       centre, that line's window, and the width.
+///
+/// The centre is the SMA the config selects, read off the bar in hand, and the
+/// σ window is that same line's window (glib `bollinger.gleam:165`). The seven
+/// lines and the σ state are written onto the bar, which is where the next bar
+/// reads them from.
+pub fn band(
   working_databar: DataBar,
-  previous_databar: Option(DataBar),
+  archived_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
-  window_size: Int,
-) -> #(Float, #(Int, Float, Float)) {
-  let #(sigma_n, sigma_mean, sigma_m2) = case previous_databar {
-    Some(databar) -> #(databar.sigma_n, databar.sigma_mean, databar.sigma_m2)
-    None -> #(0, 0.0, 0.0)
+  settings: IndicatorNumbers,
+) -> DataBar {
+  // The centre and its window — TWO look-ups by the selected series, the way
+  // glib does it (`sma_of(working, settings.sma_for_bbm)` +
+  // `size_of(settings, settings.sma_for_bbm)`, glib `indicator.gleam:45` and
+  // `bollinger.gleam:165`), but spelled out HERE instead of behind those two
+  // helpers (owner 2026-12-12: *"我不可能说 sma_of, set_sma_of 这种烂名字"*).
+  // No tuple: a pair of unnamed slots is the smell R103 bans.
+  let bb_m = case settings.sma_for_bbm {
+    SmaTiny -> working_databar.sma_tiny
+    SmaSmall -> working_databar.sma_small
+    SmaMedium -> working_databar.sma_medium
+    SmaLarge -> working_databar.sma_large
+    SmaHuge -> working_databar.sma_huge
   }
-  // The LEAVING bar (the one dropping out of a full window) is still read
-  // from the dict: it is further back than the previous bar, and the window's
-  // own definition needs it (R93 §3.1.1 class B).
+  let window_size = case settings.sma_for_bbm {
+    SmaTiny -> settings.sma_tiny_window_size
+    SmaSmall -> settings.sma_small_window_size
+    SmaMedium -> settings.sma_medium_window_size
+    SmaLarge -> settings.sma_large_window_size
+    SmaHuge -> settings.sma_huge_window_size
+  }
+  // The carried state is the PREVIOUS bar's (glib `bollinger.gleam:166-169`).
+  let previous_state = case archived_databar {
+    Some(databar) ->
+      SigmaState(databar.sigma_n, databar.sigma_mean, databar.sigma_m2)
+    None -> SigmaState(0, 0.0, 0.0)
+  }
+  // The bar LEAVING the window is still read from the dict: it is further back
+  // than the previous bar, and the window's own definition needs it.
   let leaving_close = case
     dict.get(databar_dict, working_databar.idx - window_size)
   {
     Ok(databar) -> Some(databar.close)
     Error(_) -> None
   }
-  sigma_value(
-    working_databar.close,
-    sigma_n,
-    sigma_mean,
-    sigma_m2,
-    leaving_close,
-    window_size,
-  )
-}
-
-/// THE PURE STEP of the Welford σ (owner 2026-12-09, R93 §3.3): this function
-/// takes the values it needs as ARGUMENTS and never looks in the dict. The
-/// caller (`timeframe`) prepares them, because it is the one layer that knows
-/// about history.
-///
-///   `close`        — this bar's close (the observation being added);
-///   `sigma_n`      — the previous bar's Welford count;
-///   `sigma_mean`   — the previous bar's Welford mean;
-///   `sigma_m2`     — the previous bar's Welford M2;
-///   `leaving_close`— the close of the bar dropping out of a full window,
-///                     `None` while the window is still filling;
-///   `window_size`  — the window in bars.
-///
-/// Returns σ and the carried state `(sigma_n, sigma_mean, sigma_m2)` to write
-/// onto this bar for the next one (glib `bollinger.gleam:160-186`). The window
-/// slides in O(1): `sigma_add(..)` then the inverse `sigma_remove(..)` — the window is
-/// never materialised (UC-63).
-pub fn sigma_value(
-  close: Float,
-  sigma_n: Int,
-  sigma_mean: Float,
-  sigma_m2: Float,
-  leaving_close: Option(Float),
-  window_size: Int,
-) -> #(Float, #(Int, Float, Float)) {
-  let #(added_sigma_n, added_sigma_mean, added_sigma_m2) =
-    sigma_add(sigma_n, sigma_mean, sigma_m2, close)
-  let sigma_state = case sigma_n >= window_size {
+  // Add the arriving close; when the window is full, subtract the one that left
+  // (glib `bollinger.gleam:170-180`).
+  let added_state = sigma_add(previous_state, working_databar.close)
+  let state = case previous_state.sigma_n >= window_size {
     True -> {
       // The leaving bar is absent only when the invariant is broken (a gap in
       // the idx sequence). The fallback mirrors the pre-refactor behaviour
       // exactly — this bar's close stands in for the missing one — so the
-      // numbers do not move (R93 §3.3: this change relocates where values
-      // are READ, it must not alter what is computed).
+      // numbers do not move (R93 §3.3: this change relocates where values are
+      // READ, it must not alter what is computed).
       let leaving = case leaving_close {
         Some(value) -> value
-        None -> close
+        None -> working_databar.close
       }
-      sigma_remove(added_sigma_n, added_sigma_mean, added_sigma_m2, leaving)
+      sigma_remove(added_state, leaving)
     }
-    False -> #(added_sigma_n, added_sigma_mean, added_sigma_m2)
+    False -> added_state
   }
-  let sigma = case sigma_state.0 {
+  // σ in price units over that window (glib `bollinger.gleam:181-184`). One
+  // observation has no spread: the state is empty and σ is 0, so the lines
+  // collapse onto the centre — the honest value, not a fallback (UC-50).
+  let sigma = case state.sigma_n {
     0 -> 0.0
     _ ->
       result.unwrap(
         float.square_root(float.max(
           0.0,
-          sigma_state.2 /. int.to_float(sigma_state.0),
+          state.sigma_m2 /. int.to_float(state.sigma_n),
         )),
         0.0,
       )
   }
-  #(sigma, sigma_state)
-}
-
-/// The one artificial floor on the lower edge, as a FRACTION of the centre —
-/// glib `bollinger.gleam:121`. A fraction (not a fixed constant) cannot invert
-/// the band order at any price: bb_l3 becomes `1e-6·bb_m`, below bb_m whatever
-/// bb_m is, and the inner lines are convex blends of that edge and the basis.
-pub const band_floor_ratio: Float = 0.000001
-
-/// The seven Bollinger lines from the centre and σ (glib
-/// `bollinger.gleam:199-225`). The lower edge is floored BEFORE interpolation,
-/// so one floor suffices and `l3 ≤ l2 ≤ l1 ≤ m ≤ u1 ≤ u2 ≤ u3` holds by
-/// construction. The inner lines blend edge and basis at 0.382 / 0.618.
-pub fn band(
-  bb_m: Float,
-  sigma: Float,
-  width: Float,
-) -> #(Float, Float, Float, Float, Float, Float, Float) {
-  let bb_u3 = bb_m +. width *. sigma
-  let raw_l3 = bb_m -. width *. sigma
+  // The seven lines (glib `bollinger.gleam:199-225`). The lower edge is floored
+  // BEFORE the interpolation, so one floor suffices and
+  // `l3 ≤ l2 ≤ l1 ≤ m ≤ u1 ≤ u2 ≤ u3` holds by construction. The inner lines
+  // blend edge and basis at 0.382 / 0.618.
+  let bb_u3 = bb_m +. settings.bb_multiplier *. sigma
+  let raw_l3 = bb_m -. settings.bb_multiplier *. sigma
   // The floor is ordinary traffic, not a guard: the raw edge is at or below
   // zero on ~3% of glib's own bars (bollinger.gleam:205-206).
   let bb_l3 = case raw_l3 <=. 0.0 {
     True -> bb_m *. band_floor_ratio
     False -> raw_l3
   }
-  #(
-    bb_m,
-    bb_u3,
-    bb_l3,
-    0.618 *. bb_u3 +. 0.382 *. bb_m,
-    // bb_u2
-    0.382 *. bb_u3 +. 0.618 *. bb_m,
-    // bb_u1
-    0.382 *. bb_l3 +. 0.618 *. bb_m,
-    // bb_l1
-    0.618 *. bb_l3 +. 0.382 *. bb_m,
-    // bb_l2
-  )
-}
-
-/// Write all seven lines plus the σ state onto the `working_databar` (glib
-/// `bollinger.set_bband:232-246`).
-pub fn write_band(
-  databar: DataBar,
-  lines: #(Float, Float, Float, Float, Float, Float, Float),
-  sigma_state: #(Int, Float, Float),
-) -> DataBar {
   DataBar(
-    ..databar,
-    bb_m: lines.0,
-    bb_u3: lines.1,
-    bb_l3: lines.2,
-    bb_u2: lines.3,
-    bb_u1: lines.4,
-    bb_l1: lines.5,
-    bb_l2: lines.6,
-    sigma_n: sigma_state.0,
-    sigma_mean: sigma_state.1,
-    sigma_m2: sigma_state.2,
+    ..working_databar,
+    bb_m: bb_m,
+    bb_u3: bb_u3,
+    bb_l3: bb_l3,
+    bb_u2: 0.618 *. bb_u3 +. 0.382 *. bb_m,
+    bb_u1: 0.382 *. bb_u3 +. 0.618 *. bb_m,
+    bb_l1: 0.382 *. bb_l3 +. 0.618 *. bb_m,
+    bb_l2: 0.618 *. bb_l3 +. 0.382 *. bb_m,
+    sigma_n: state.sigma_n,
+    sigma_mean: state.sigma_mean,
+    sigma_m2: state.sigma_m2,
   )
 }
 
 /// Welford's one step: add one observation (glib `bollinger.sigma_add:123-130`).
-pub fn sigma_add(
-  n: Int,
-  mean: Float,
-  m2: Float,
-  x: Float,
-) -> #(Int, Float, Float) {
-  let next = n + 1
-  let delta = x -. mean
-  let next_mean = mean +. delta /. int.to_float(next)
+fn sigma_add(state: SigmaState, x: Float) -> SigmaState {
+  let next_n = state.sigma_n + 1
+  let delta = x -. state.sigma_mean
+  let next_mean = state.sigma_mean +. delta /. int.to_float(next_n)
   let delta2 = x -. next_mean
-  #(next, next_mean, m2 +. delta *. delta2)
+  SigmaState(next_n, next_mean, state.sigma_m2 +. delta *. delta2)
 }
 
 /// The exact inverse of `sigma_add(..)`: remove the observation that left the
 /// window (glib `bollinger.sigma_remove:132-139`).
-pub fn sigma_remove(
-  n: Int,
-  mean: Float,
-  m2: Float,
-  x: Float,
-) -> #(Int, Float, Float) {
-  let next = n - 1
-  let delta = x -. mean
-  let next_mean = mean -. delta /. int.to_float(next)
+fn sigma_remove(state: SigmaState, x: Float) -> SigmaState {
+  let next_n = state.sigma_n - 1
+  let delta = x -. state.sigma_mean
+  let next_mean = state.sigma_mean -. delta /. int.to_float(next_n)
   let delta2 = x -. next_mean
-  #(next, next_mean, m2 -. delta *. delta2)
+  SigmaState(next_n, next_mean, state.sigma_m2 -. delta *. delta2)
 }

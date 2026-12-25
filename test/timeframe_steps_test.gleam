@@ -35,18 +35,14 @@ fn settings() -> config.IndicatorNumbers {
 }
 
 fn settings_for_bbm(series: config.SmaSeries) -> config.IndicatorNumbers {
+  // The eleven fields live in `test/fixture.gleam`; this test changes only the
+  // two windows it needs to be hand-computable, plus the width it was written
+  // with.
   config.IndicatorNumbers(
+    ..fixture.indicator_numbers_with_centre(series),
     sma_tiny_window_size: 2,
-    sma_small_window_size: 70,
     sma_medium_window_size: 2,
-    sma_large_window_size: 252,
-    sma_huge_window_size: 504,
-    kdj_window_size: 7,
-    kdj_k_period: 3,
-    kdj_d_period: 2,
-    kdj_m_period: 10,
     bb_multiplier: 1.99,
-    sma_for_bbm: series,
   )
 }
 
