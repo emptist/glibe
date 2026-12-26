@@ -293,16 +293,21 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   `scripts/check-dead-code.sh`（G2 无读者，42 个已登记，理由见 `docs/DEBT-REGISTER.md`）。
   - [x] **21-08-1 机制 + 欠账登记**：两个脚本 + `DEBT-REGISTER.md` + 允许清单；
     **探针自证**（塞一个死函数 ⇒ 脚本红 ⇒ 移除 ⇒ 绿）。
-  - [ ] **21-08-2 A2+A3+D1（IB）**：`accumulate` 的**八参数函数类型**
+  - [ ] **21-08-2 A2+A3（IB）**：`accumulate` 的**八参数函数类型**
     `fn(Timestamp, Float, Float, Float, Float, Int, Float, Int) -> IbSourceBar`
-    ⇒ `fn(IbSourceBar) -> IbSourceBar`；删九个**无读者**的 `five_second_to_*`
-    （它们是拆骨的化石）。
+    ⇒ **三参**（growing / arriving / target_interval），变体选择收进内部 case，
+    聚合一处 ⇒ 删九个**孤儿** `five_second_to_*`（**改形状，不改接线，不删整条链** —— 见 issue §9.3）。
   - [ ] **21-08-3 A1（binance）**：`build_binance_kline` 的 12 个参数 ⇒ 一个共享字段 record
     （**不改 JSON 字段**）。
-  - [ ] **21-08-4 B1（KDJ）**：`#(Float, Int, Float, Int)` ⇒ 一个 record。
-  - [ ] **21-08-5 B2（config）**：`per_interval -> #(SmaSeries, Int)` —— **待 owner 一句话**。
-  - [ ] **21-08-6 G3+G5 机制**：文档失效引用扫描 + 复制残渣扫描。
+  - [ ] **21-08-4 G3**：4 处失效引用/撒谎注释（`databar.gleam:161` · `kdj.gleam:49-52` ·
+    `timeframe.gleam:315` · `bollinger.gleam:19-20`〔待 owner 一句话〕）。
+  - [ ] **21-08-5 B1（KDJ）**：`#(Float, Int, Float, Int)` ⇒ 一个 record。
+  - [ ] **21-08-6 G5-1（timeframe 三个薄适配器）** ⇒ 只在能收 record 不加数字的前提下改。
+  - [ ] **21-08-7 B2（config）**：`per_interval -> #(SmaSeries, Int)` —— **待 owner 一句话**。
+  - [ ] **21-08-8 G5 机制**：`scripts/check-doc-refs.sh`（裸名/限定名/`(..)` 三形态）+ 重复块扫描。
+  ⚠ **批次表以 `docs/ISSUE-2026-12-27-global-cleanup.md` §9 为准**（§4 的旧表已被 §8 复查取代）。
   ⚠ **不许把欠账当垃圾删**（R105 判据②）：欠账清单在 `docs/DEBT-REGISTER.md`。
+  ⚠ **G5 判定规则**：极性对 / 镜像函数 / 同形变体**不算**复制残渣（glib 同款 ⇒ 设计）。
 - [ ] 21-04: **Signal 四态**（R94 §3）：`Buy/Hold/Sell/Watch` ——
   **glib 的六态是 ibOptions 历史包袱，不移植 Call/Put**（owner 2026-12-09 逐字）。
 - [ ] 20-03: **部门层** — Desk 之下建分析部门与交易部门（自动 + 手动两条路径），

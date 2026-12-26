@@ -70,8 +70,17 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - 改完必须**逐个复核**（批量改测试数据尤其要——语义在数据里）。
 
 ## 状态（分支 some-list-to-dict；**165 passed · 六门禁 0 · WAE 9**）
-> **⚠ 新会话第一件事：读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §11-13**
-> （owner 2026-12-25/26 的判词 + batch 3/4 的最终形状 + glib 怎么做的 + 全层审计）。
+> **⚠ 新会话第一件事：读 `docs/ISSUE-2026-12-27-global-cleanup.md` §8 + §9**
+> （**Plan 的复查结果**：4 处说错 / 3 处漏扫 / 1 处自相矛盾 —— 已在 §8 逐条改正；
+> §9 是**修正后的批次表**，编号统一为 **21-08**）。
+> **开工第一步 = batch 21-08-2（IB）**，顺序见 §9.2；
+> **§9.3 已答掉"开工前必答问题"**：`accumulate` 生产零读者 ⇒ 整条 IB 聚合链没接上
+> ⇒ **改形状、不改接线、也不删整条链**（R105 判据②：欠账 ≠ 垃圾；R42：IB 聚合该抄）。
+> **第二件事：读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §11-13**（owner 12-25/26 判词 + batch 3/4 形状）。
+> ⚠ **WAE 基线 9 条 = 4 todo + 5 unused argument**（ib/sourcebar.gleam:804/805/814/872/873），
+> **不是**"4+4+1"（Plan §2.4 的分解曾写错，已在 issue §8.2-P2 改正）。
+> ⚠ **zsh 坑**：参数展开**不分词**（`for f in $VAR` 不分，只有 `$(...)` 分）；
+> **`path` 是特殊变量**（绑 `PATH`）⇒ 循环里赋值会清空 PATH。
 > **第二件事：读 `docs/HANDOVER-2026-12-24-metric-layer.md` §4**（规格原始出处 +
 > §10 隐性知识）· **第三件事：`docs/BATCH3-BOLLINGER-2026-12-25.md`**（核实记录 + G4）。
 > ⚠ **owner 逐字**：*"records 不整个拿来用，去拆分掉，才会导致这一堆狗屎"* ·

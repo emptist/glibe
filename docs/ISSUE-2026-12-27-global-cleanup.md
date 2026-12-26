@@ -186,3 +186,117 @@
 - **GREEN**：`accumulate(growing, arriving, target_interval)`（三参）·
   删九个 `five_second_to_*` · 删那个八参数函数类型；
 - **门禁**：六门禁 0 · WAE 9 · 两个 R107/G2 脚本绿（候选清单随之更新）。
+
+---
+
+## 8. **复查**（2026-12-27 05:45，owner："先复查计划的完整性和准确性，完善后实施 GDLTDD"）
+
+**逐条对代码核了一遍**（不是重读自己的笔记）⇒ 计划 **4 处说错、3 处漏扫、1 处自相矛盾**。
+下面是**核出来的**（每条都有行号可核）。
+
+### 8.1 计划说对的部分（可核）
+
+| 声明 | 核实 |
+|---|---|
+| A1/A2/A3/B1/B2 五处拆骨 | **全部仍在原位**：`binance/history.gleam:346` · `ib/sourcebar.gleam:507` · `kdj.gleam:179/234/256/273/275` · `config.gleam:184` |
+| 两个机制 | `check-split-types.sh` exit 0（38 个已登记）· `check-dead-code.sh` exit 0（42 个已登记） |
+| WAE 基线 9 条 | ✓ 确实 9 条（但**分解写错了**，见 8.2-P2） |
+
+### 8.2 计划**说错**的四处
+
+| # | 计划写的 | 实测 | 改法 |
+|---|---|---|---|
+| **P1** | §2.2 标题：**"真死（3 组，24 个函数）"** | 表里 D1=9 + D2=5 + D3=1 = **15**，而 D2/D3 自己标着"欠账不删" ⇒ **真死 = 0** | 改成 **42 = 入口 3 + 骨架 6 + 应用层欠账 24 + 孤儿包装 9 + 真死 0** |
+| **P2** | §2.4：9 条 = **4 todo + 4 unused + 1 条别的** | 实测 = **4 todo + 5 unused argument**（`ib/sourcebar.gleam:804/805/814/872/873`）⇒ **没有"别的"那条** | 改正分解 |
+| **P3** | §4 批次表 `21-07-2` 行：`accumulate` → `fn(IbSourceBar) -> IbSourceBar` | §7.1 已更正为**三参**（growing / arriving / target_interval）⇒ **表与更正自相矛盾** | 表改成三参 |
+| **P4** | §2.3：**"G3 0 处失效引用 ✓"** | **错**。扫描只查了 src/test 里的 `` `name(..)` ``，漏了 ①**不带 `(..)` 的裸名** ②**模块限定名** ③**docs/** ⇒ 实测命中 4 处（见 8.4） | 补扫，结论改写 |
+
+### 8.3 计划**漏扫**的三项
+
+| # | 漏了什么 | 实测结果 |
+|---|---|---|
+| **M1** | **G2 没查 record 的字段**（只查了函数） | **DataBar 的 29 个字段全部有读者且有写者** ✓（中心类型无死字段）；其它 record 未逐个扫 |
+| **M2** | **G5（复制残渣）从没扫过**（§2.5 明说"本轮未扫"） | 扫了「同文件 5 行以上重复块」⇒ **4 个候选**（见 8.5） |
+| **M3** | 没有**整批完成**的验收口径（只有逐批） | §9 加"整批收尾"一栏 |
+
+### 8.4 G3 实测命中（**Plan 说"0 处"是错的**）
+
+| # | 位置 | 内容 | 性质 |
+|---|---|---|---|
+| **G3-1** | `src/glibe/databar.gleam:161` | 引用**已删**的 `sma_stream` | 失效引用 |
+| **G3-2** | `src/glibe/kdj.gleam:49-52` · `test/kdj_step_test.gleam:4-5` | 描述**已不存在的八层结构**（`kdj_stream_with` / `previous_kdj` / `kdj_value` / `sma_value` 全删了） | **注释在撒谎**（R83） |
+| **G3-3** | `src/glibe/timeframe.gleam:315` | 引用 `sourcebar_export.accumulate(..)` —— **该模块没有这个函数**（实际是 `append_each`） | 失效引用 |
+| **G3-4** | `src/glibe/bollinger.gleam:19-20` | 引用已删的 `sigma_value` / `write_band` | 按 R83「活动文档只正面陈述，被否概念禁用」⇒ **违规**，但它是"我们删了什么"的说明 ⇒ **待 owner 一句话**：改写还是留作历史 |
+
+### 8.5 G5 实测命中（4 个候选，**判定规则要写死**）
+
+| # | 位置 | 重复内容 | 判定 |
+|---|---|---|---|
+| **G5-1** | `timeframe.gleam:448/465/489/500` | `calc_bb` / `calc_kdj` / `calc_sma_series` **三个薄适配器同一形状**（`case working_databar → Timeframe(..timeframe, working_databar: Some(f(..)))`） | **真候选** —— 同一形状抄三遍；改法须走 R107（收 record，不加数字） |
+| **G5-2** | `branch.gleam:105/113` | `YinBranch` / `YangBranch` **两变体字段全同**（形状同、语义相反） | **不是垃圾** —— 极性对是设计（glib 同款） |
+| **G5-3** | `branch.gleam:258/309` | `next_yang_branch` / `next_yin_branch` **镜像函数** | **不是垃圾** —— glib `branch.gleam:396-423` 同款，是刻意镜像 |
+| **G5-4** | `api/sourcebar.gleam:125/130` | 待看 | **未判定** |
+
+⚠ **G5 的判定规则（新增，写进 Plan）**：
+- **同一段文字出现两次以上** ⇒ 候选；
+- **但"极性对 / 镜像函数 / 同形变体"不是复制残渣** —— 那是设计（glib 冻结源同款）⇒ 只登记、不动；
+- 只有**同一逻辑抄多处、改一处会漏一处**才算残渣。
+
+### 8.6 复查里发现的**工具坑**（记进 memory）
+
+- **zsh 不对参数展开分词**：`for f in $VAR` **不分词**（只有 `$(...)` 命令替换才分）⇒ 我用它扫 DataBar 字段时拿到**假结果**（全 0），改用管道 `| while read` 才对。
+- **`path` 是 zsh 特殊变量**（绑到 `PATH`）⇒ 在 zsh 循环里给 `path` 赋值会**清空 `$PATH`** ⇒ 后续命令 "command not found"（我踩了一次）。
+
+---
+
+## 9. **修正后的批次表**（取代 §4；编号统一为 **21-08**）
+
+| 批 | 内容 | 规模 | 风险 | 验收 | 状态 |
+|---|---|---|---|---|---|
+| **21-08-1** | **机制**：`check-dead-code.sh` + `DEBT-REGISTER.md` + 允许清单 | S | 低 | 脚本绿；**新写的死函数会红**（探针自证过） | ✅ **已完成** |
+| **21-08-2** | **A2 + A3**（IB）：`accumulate` 改**三参**（growing / arriving / target_interval），变体选择收进内部 case（九分支），聚合一处 ⇒ **删九个 `five_second_to_*`** + 删那个**八参数函数类型** | M | 中 | **RED：九个周期各一个测试**，钉手算的 high=max / low=min / close=最新 / volume=sum；六门禁 0 · WAE 9 | ⬜ **下一步** |
+| **21-08-3** | **A1**（binance）：`build_binance_kline` 的 12 个参数 → 一个**共享字段 record**（按 interval 选变体） | M | 中 | RED：kline 解码端到端（**wire 字段不动**，只在内存组装） | ⬜ |
+| **21-08-4** | **G3**：4 处失效引用/撒谎注释（G3-1/2/3/4） | S | 低 | 每处改完后**重新扫描为 0**；G3-4 待 owner 一句话 | ⬜ |
+| **21-08-5** | **B1**（KDJ）：`#(Float, Int, Float, Int)` → 一个 record（四处） | S | 低 | RED：KDJ 端到端；WAE 不涨 | ⬜ |
+| **21-08-6** | **G5-1**（timeframe 三个薄适配器）⇒ 只在能**收 record 不加数字**的前提下改 | M | 中 | RED：三条 pipeline 的结果不变 | ⬜ |
+| **21-08-7** | **B2**（config `per_interval -> #(SmaSeries, Int)`） | S | 低 | **待 owner 一句话**（与 `SmaSeries`→`MovingAverage` 改名一起） | ⬜ 待裁决 |
+| **21-08-8** | **G5 机制**：`scripts/check-doc-refs.sh`（含裸名 / 限定名 / `(..)` 三种形态）+ 重复块扫描 | S | 低 | 脚本绿；**塞一个假引用 ⇒ 红** | ⬜ |
+
+### 9.1 每批纪律（**不可跳**）
+
+1. **先 RED**（端到端、断言 bar 字段）⇒ **确认它红**；
+2. **再删旧**（被取代的测试**删掉，不改写**）；
+3. **再 GREEN**；
+4. **六门禁**：`format --check` / `check` / `docs build` / `export package-interface` / `test` /
+   `build --warnings-as-errors`（**基线 9 条 = 4 todo + 5 unused argument**，不是 0）；
+5. **两个机制脚本必须绿**（`check-split-types.sh` · `check-dead-code.sh`）⇒ 候选清单随之更新；
+6. **落纸**：本文件 + ROADMAP + 日志；7. **提交**：一个 commit 一件事，**只 add 自己碰的文件**。
+
+### 9.2 明天的**第一步**（照此开工即可）
+
+**batch 21-08-2（IB）**，按这个顺序：
+
+1. 读 `src/glibe/ib/sourcebar.gleam` 的 `accumulate(..)` 与九个 `five_second_to_*` 全文；
+2. 查清**谁在调 `accumulate`**（生产代码里有没有读者？若有 ⇒ 那九个 wrapper 是"备好但没接" ⇒ 要问 owner
+   还是照接上？**这一条是开工前必须先答的问题**）；
+3. 写 **RED**：九个周期各一个测试，断言聚合后的字段（手算的 high=max / low=min / close=最新 / volume=sum）；
+4. 确认红 ⇒ GREEN ⇒ 六门禁 ⇒ 落纸 ⇒ 提交。
+
+### 9.3 复查时答掉的"开工前必答问题"（§9.2 第 2 步）
+
+**问题**：`accumulate` 在生产代码里**有没有读者**？若有 ⇒ 九个 wrapper 是"备好没接"。
+
+**实测答案（2026-12-27 05:45）**：**没有读者，而且整条链都没有**。
+
+- `accumulate` 的调用点**只有九个 `five_second_to_*`**（`ib/sourcebar.gleam:566/580/594/608/622/…`）；
+- 那九个 wrapper **在生产代码里也没有读者**（`check-dead-code.sh` 判它们"孤儿包装"）；
+- 其它模块（`timeframe.gleam` / `api/sourcebar.gleam`）只**在注释里**提到 `accumulate`。
+
+⇒ **IB 的聚合链整体没接上** —— 根因是 **IB provider 未接线**（`fetch_historical_bars` /
+`subscribe_realtime_bars` 同样是骨架）⇒ 这是 **R105 判据② 的"欠账"，不是"垃圾"**。
+
+⇒ **batch 21-08-2 的定位因此改写**：
+- **改形状**（三参 + 内部 case + 删九个 wrapper + 删八参数函数类型）—— 这三件
+  **无论有没有读者都该做**（前者是 G5 复制残渣，后两者是 R107 拆骨）；
+- **不改接线** —— 接线是"补应用层"，是另一个使命（Q2 已定：本轮不补）；
+- ⇒ **不删整条链**：IB 聚合是 glib 有、glibe 按 R42 该抄的能力 ⇒ 删它是**删功能**，不是清垃圾。
