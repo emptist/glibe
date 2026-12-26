@@ -48,16 +48,21 @@
 | `recognised_start_idx` | `branch.gleam` | 识别起点 |
 | `for_interval_default` | `config.gleam:263` | 每个周期的默认配置 |
 
-## 4. 真死 —— **本轮删**（batch 21-07-2，随 A2/A3 一起）
+## 4. 孤儿包装 —— **batch 21-08-2 随 A2 一起删**（**更正**：原写"真死"，2026-12-27 实测推翻）
 
 `ib/sourcebar.gleam` 的九个 `five_second_to_*`（`one_minute` · `three_minute` ·
 `fifteen_minute` · `thirty_minute` · `one_hour` · `four_hour` · `one_day` ·
 `one_week` · `one_month`）
 
-**为什么它们是死的**：它们是为 `accumulate` 的**八参数函数类型**
-`fn(Timestamp, Float, Float, Float, Float, Int, Float, Int) -> IbSourceBar`
-造的 compose 实现 —— 改成函数参数之后**再没被接上** ⇒
-**A2 拆骨的化石**（R107：把 record 摊平成参数，代价就是这一堆没人用的实现）。
+⚠ **更正（2026-12-27）**：本文件初版写它们是"**真死**（A2 拆骨的化石）"——
+**错了**：它们**调用** `accumulate(.., interval.IntervalXxx, IbSourceBarXxx)`，
+是**活的**（`IbSourceBarXxx` 是**构造子**，而 Gleam 里构造子就是函数值 ⇒ 它们出现在
+调用点上）。**准确判定：孤儿包装** —— 生产没有任何代码调用它们。
 
-⇒ **batch 21-07-2** 把 `accumulate` 改成 `fn(IbSourceBar) -> IbSourceBar`，
-**这九个一起删**。
+**为什么仍要删**（与"欠账"不同）：
+- 它们是**同一份 `accumulate` 的九份复制**（每份只换一个 interval 与一个变体）⇒
+  **G5 复制残渣**（R107 附则：同一段逻辑抄多处，改一处就漏一处）；
+- 变体选择收进 `accumulate` 之后，它们**完全冗余** ⇒ 生产读者本来就该是 `accumulate`。
+
+⇒ **batch 21-08-2** 把 `accumulate` 改成三参（`growing`、`arriving`、`target_interval`），
+**这九个一起删**；⚠ 逐变体的聚合结果必须有 RED 钉住（见 issue §7.2）。

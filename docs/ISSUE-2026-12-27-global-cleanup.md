@@ -142,3 +142,47 @@
 |---|---|---|
 | **Q1** | `per_interval -> #(SmaSeries, Int)`（B2）怎么处理 | 与 `SmaSeries` → `MovingAverage` 改名一起决定；**先不动** |
 | **Q2** | 欠账清单要不要现在就补应用层 | **不补** —— 那是另一个使命（"补应用层"≠"扫垃圾"） |
+
+---
+
+## 7. **更正**（2026-12-27 执行 21-08-2 时实测）：§2.2 的 A3/D1 判定**错了**
+
+我在 §2.2 写"九个 `five_second_to_*` 是**真死**（A2 拆骨的化石）⇒ 随 A2 一起删"。
+**实测推翻**：那九个函数**调用** `accumulate(.., interval.IntervalXxx, IbSourceBarXxx)` ——
+它们**是活的**（有调用者），只是**没有任何生产代码调用它们** ⇒
+**准确判定是"孤儿包装"，不是"死代码"**。
+
+⇒ **为什么会看错**：我数的是"函数名在 src/ 里出现几次"，
+而 `IbSourceBarOneMinute` 是**构造子** —— **Gleam 里 record 构造子就是函数值**
+（`fn(Timestamp, Float, …) -> IbSourceBar`）⇒ `accumulate` 的第四个参数
+**就是构造子**，那九个函数把构造子传进去 ⇒ **它们出现在调用点上**。
+⇒ **教训**：数"名字出现次数"会被**构造子**骗 ⇒ 死代码判定要看**调用点**。
+
+### 7.1 更正后的 A2 目标形状
+
+**病**（不变）：`accumulate` 的第四参是
+`fn(Timestamp, Float, Float, Float, Float, Int, Float, Int) -> IbSourceBar`
+—— **八个字段的列表**（R107：这就是"把 record 摊平成零件"）。
+
+**但疗法不是"删掉那九个"**（它们不是化石，是九份**重复包装**）⇒ **治法两条**：
+
+1. **变体选择收进 `accumulate`**：第四参改成 `target_interval`，
+   `accumulate` 内部按 interval `case` 出目标变体 ⇒ **九份包装全删**（G5 复制残渣）
+   ⇒ 且不再有"八个字段的函数类型"（G1 治）。
+2. **聚合与变体转换分开**：
+   - 聚合（high=max、low=min、close=最新、volume=sum）**一处**，
+     产出一根**源变体**的 bar；
+   - 变体转换（源变体 bar → 目标变体 bar）**一处 case**（九个分支）。
+
+⚠ **逐字段构造是 Gleam 的语言事实，不是设计缺陷**：跨变体不能 record update
+（`IbSourceBarFiveSecond(..x)` 不存在）⇒ 九个分支各要列八个字段。
+⇒ **这不是"拆骨"**（R107 判的是"函数同时需要同一 record 的两个以上字段"，
+而这里是**构造器**要全字段）⇒ 但**必须钉住**：每个变体的聚合结果都要有 RED。
+
+### 7.2 21-08-2 的修正版验收标准
+
+- **RED**：九个周期**各一个**测试，断言聚合后的 bar 字段（open/high/low/close/volume/wap/count）
+  —— 手算的期望值（high=max、low=min、close=最新、volume=sum、wap/count=最新）；
+- **GREEN**：`accumulate(growing, arriving, target_interval)`（三参）·
+  删九个 `five_second_to_*` · 删那个八参数函数类型；
+- **门禁**：六门禁 0 · WAE 9 · 两个 R107/G2 脚本绿（候选清单随之更新）。
