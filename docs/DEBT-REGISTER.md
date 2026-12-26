@@ -1,0 +1,63 @@
+# 欠账登记（DEBT-REGISTER）—— "没人用"但**不是垃圾**的那些
+
+> owner 逐字（2026-12-16，R105 判据②）：*"暂时无应用，说明本来有，但是后来重写遗漏了应用"*
+> ⇒ **"没人用" ≠ "垃圾"**。本文件登记每一个"生产无读者"的函数**为什么留着**。
+>
+> **机器读的那份**：`docs/DEAD-CODE-ALLOWED.txt`（机制 `scripts/check-dead-code.sh`：
+> 新增候选 ⇒ 退出码 1 ⇒ 必须来这里登记理由）。
+> **人读的那份**（本文件）：三类理由。
+
+---
+
+## 1. 入口（3 个）—— 它们**就是**读者
+
+| 函数 | 位置 | 为什么留着 |
+|---|---|---|
+| `main` | `src/glibe.gleam:4` | 程序的入口 |
+| `read` | `sourcebar_export.gleam:128` | 导出文件的读入口 |
+| `export` | `sourcebar_export.gleam:97` | 导出文件的写入口 |
+
+## 2. 骨架 —— **owner 的待办**（IB / provider 未接线，不是垃圾）
+
+| 函数 | 位置 | 状态 |
+|---|---|---|
+| `fetch_historical_bars` | `ib/sourcebar.gleam:803` | `todo`（owner 2026-11-30 批注） |
+| `subscribe_realtime_bars` | `ib/sourcebar.gleam` | `todo` |
+| `request_bar_size_wire` | `ib/sourcebar.gleam:813` | IB 的线格式编码，随 IB 一起 |
+| `get_ib_account` · `put_ib_account` | `broker.gleam:131/142` | IB 账户，随 IB 一起 |
+| `ib_download_limits` | `ib/sourcebar.gleam` | IB 下载限额，随 IB 一起 |
+| `ib_realtime_what_to_show_wire` | `ib/sourcebar.gleam` | IB 线格式编码 |
+| `fetch_klines` | `binance/history.gleam` | provider 未接线 |
+| `realtime_kline_to_sourcebar` | `binance` | provider 未接线 |
+| `binance_stream_update_interval_ms` | `binance` | provider 未接线 |
+| `kline_limit` | `binance/history.gleam:152` | 窗口上限，随 kline 一起 |
+| `bar_error_text` | `indicator.gleam:79` | 运行时测试的错误文案 |
+| `describe_error` | `binance/history.gleam:588` | 错误文案 |
+
+## 3. 应用层欠账 —— **重写遗漏了应用**（owner 12-16；issue §8.7 的同一批）
+
+| 函数 | 位置 | 欠的是什么 |
+|---|---|---|
+| `get_broker` · `get_instrument` | `desk.gleam` / `instrument.gleam` | 视图层读 Desk |
+| `get_binance_account` · `put_binance_account` | `broker.gleam:106/118` | 账户的读写（应用层） |
+| `string_to_symbol` · `string_to_broker_id` · `string_to_account_id` · `from_string` | `api/symbol.gleam` 等 | 外部字符串进模型的入口 |
+| `account_id_to_string` · `broker_id_to_string` | 同上 | 反向 |
+| `leaf_depth` | `leaf.gleam:128` | **owner 12-16 亲自点名要过的**（*"how 'deep' they are? (corner to top)"*） |
+| `lower_case_type_name` | `branch.gleam` | 类型的展示名 |
+| `enter_exit_move` · `start_end_move` · `branch_size` | `branch.gleam` | 枝的进出与规模 |
+| `recognised_start_idx` | `branch.gleam` | 识别起点 |
+| `for_interval_default` | `config.gleam:263` | 每个周期的默认配置 |
+
+## 4. 真死 —— **本轮删**（batch 21-07-2，随 A2/A3 一起）
+
+`ib/sourcebar.gleam` 的九个 `five_second_to_*`（`one_minute` · `three_minute` ·
+`fifteen_minute` · `thirty_minute` · `one_hour` · `four_hour` · `one_day` ·
+`one_week` · `one_month`）
+
+**为什么它们是死的**：它们是为 `accumulate` 的**八参数函数类型**
+`fn(Timestamp, Float, Float, Float, Float, Int, Float, Int) -> IbSourceBar`
+造的 compose 实现 —— 改成函数参数之后**再没被接上** ⇒
+**A2 拆骨的化石**（R107：把 record 摊平成参数，代价就是这一堆没人用的实现）。
+
+⇒ **batch 21-07-2** 把 `accumulate` 改成 `fn(IbSourceBar) -> IbSourceBar`，
+**这九个一起删**。
