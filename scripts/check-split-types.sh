@@ -50,6 +50,11 @@ candidates=$(awk '
   }
 ' $(find src -name "*.gleam") | sort -u)
 
+if [ "${1:-}" = "--list" ]; then
+  printf '%s\n' "$candidates"
+  exit 0
+fi
+
 if [ ! -f "$allowed_list" ]; then
   printf '%s\n' "$candidates"
   echo "FAIL: 允许清单 $allowed_list 不存在" >&2

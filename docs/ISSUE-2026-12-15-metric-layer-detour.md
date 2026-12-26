@@ -819,3 +819,79 @@ pub fn band(
 
 `scripts/check-split-types.sh` + `docs/SPLIT-TYPE-ALLOWED.txt`
 ⇒ **新的多参数 / tuple 函数 ⇒ 门禁红**，必须先登记理由（R107）。
+
+---
+
+## 13. batch 4（SMA）—— 抽象留着，**数字游戏**删掉
+
+owner 逐字（2026-12-26）：
+
+> *"那个 sma.gleam 似乎是想做一个通用的函数，从而在各场景使用：
+> 1）有没有实际使用者
+> 2）参数设计应该使用完整 type records，不应该拆成数字，如果为了抽象出一种方法而搞数字游戏，
+> 那不如不要抽象"*
+
+### 13.1 答复一：**有两个使用者 ⇒ 抽象保留**
+
+| 使用者 | 在哪 | 算什么 |
+|---|---|---|
+| **五条 SMA series** | `timeframe.indicator` 的五个管道步 | close 的滑动均值，各写各的字段 |
+| **KDJ 的 M** | `kdj.gleam`（M = K 的滑动均值，写回 `m`） | **同一个递推**，只是 raw 是 `k` 不是 `close` |
+
+⇒ 抽象**不是为了单一使用者而设**，因此**保留**（glib 也是这么放的：
+`glib/src/glib/sma.gleam:60` 的 `sma(..)` 同时被 `sma_series(..)` 与 `glib/src/glib/kdj.gleam:56` 用）。
+
+### 13.2 答复二：**抽象的代价是"把 bar 拆成数字"⇒ 代价去掉**
+
+旧形态：`sma_value(arriving, previous_mean, held, leaving, window)` —— **5 个裸数字**
+⇒ 每个调用方都得先把 bar 拆开（`timeframe.calc_sma` 拆成 4 个零件、`kdj.gleam` 拆成 3 个）
+⇒ **"为了抽象出一种方法而搞数字游戏"** —— 正是 owner 说的那种。
+
+新形态（**全 record**，glib 的两层，载体 list→dict）：
+
+```gleam
+// src/glibe/sma.gleam
+pub fn sma_series(
+  working_databar: DataBar,
+  archived_databar: Option(DataBar),
+  databar_dict: Dict(Int, DataBar),
+  settings: IndicatorNumbers,
+  series: SmaSeries,
+) -> DataBar
+
+pub fn sma(
+  working_databar: DataBar,
+  archived_databar: Option(DataBar),
+  databar_dict: Dict(Int, DataBar),
+  window: Int,
+  raw_of: fn(DataBar) -> Float,
+  mean_of: fn(DataBar) -> Float,
+  set_mean: fn(DataBar, Float) -> DataBar,
+) -> DataBar
+```
+
+- **glib 的 `sma_of` / `set_sma_of` / `size_of` 不抄**（owner 2026-12-12：*"我不可能说
+  sma_of, set_sma_of 这种烂名字"*）⇒ 那条线的字段与窗口**就地展开**在 `sma_series(..)` 里。
+- **删**：`sma_value`（5 裸数字）· `timeframe.calc_sma`（拆 bar 的那层）·
+  **五个 `calc_sma_*`**（一个 `calc_sma_series(timeframe, settings, series)` 顶掉）
+  ⇒ `timeframe.indicator` 的管道照 glib `indicator.gleam:40-44` 变成五次调用。
+- **KDJ 的 M** 改调 `sma.sma(..)`（glib `kdj.gleam:56` 同形）⇒ KDJ 不再自己算 M。
+
+### 13.3 R107 检查：三个新候选已登记理由
+
+| 候选 | 为什么合法 |
+|---|---|
+| `sma.gleam:sma`（7 参数） | **glib `sma.gleam:60` 的逐字形状**（bar + 历史 + 窗口 + 三个 fn 参数）；三个 fn 参数**不是数字**，是"读哪个 raw / 读哪个 carried mean / 写回哪个字段"的泛型钩子 |
+| `sma.gleam:sma_series`（5 参数） | bar / 上一根 / 历史 / settings / 哪条线 —— **五样不同的东西**，不是一个 record 的零件 |
+| `timeframe.gleam:calc_sma_series`（3 参数） | timeframe / settings / 哪条线 —— 三样不同的东西 |
+
+### 13.4 G4 结清：手算基准重建
+
+`test/glibe/sma_step_test.gleam`（被 `387ffd8` 清空的那个文件）**重建**：
+window=2、closes 10 → 20 → 30 ⇒ **10 / 15 / 25**（手算：`(1·10+20)/2`、
+`(2·15+30−10)/2`）⇒ 递推与"朴素算法"的双层对照回来了。
+
+### 13.5 门禁
+
+**165 passed · 六门禁 0 · WAE 9（基线）**（batch 4 前 168：删 7 个追认数字游戏的旧测试
++ 4 个新断言）。

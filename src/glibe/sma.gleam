@@ -1,138 +1,162 @@
-//// The ONE pure moving-average computation, shared by the five SMA series and
-//// by KDJ's M.
+//// The moving averages — the five SMA series and the O(1) recurrence they run.
 ////
-//// **WHAT THIS MODULE IS NOW (owner 2026-12-12)**: a single pure function,
-//// `sma_value(..)`, over plain numbers — no `DataBar`, no `Dict`, no `Timeframe`.
-//// It does not import `gleam/dict` and does not import `glibe/databar`.
+//// WHY IT IS ONE MODULE (glib `sma.gleam` owns exactly the same thing: the
+//// series' FIELDS and the recurrence): frozen glib has `sma.gleam` as a
+//// separate file, and NAMING.md 1.19 / 1.20 (one class, one module) plus R50
+//// (one module, one ownership relation) put the five series' fields here,
+//// with the recurrence they share.
 ////
-//// **WHAT IT WAS, AND WHY IT IS GONE**:
+//// WHAT IT LOOKS LIKE NOW (owner 2026-12-25, verbatim): *"参数设计应该使用完整
+//// type records，不应该拆成数字，如果为了抽象出一种方法而搞数字游戏，那不如不要
+//// 抽象"*. The abstraction has TWO users — the five SMA series and KDJ's M — so
+//// it stays; what goes is the number game. The recurrence used to be
+//// `sma_value(arriving, previous_mean, held, leaving, window)` — FIVE bare
+//// numbers — so every caller had to take the bar apart to feed it, and the
+//// bar was put back together by the caller too. Now the recurrence takes the
+//// records themselves and hands back the FINISHED bar.
 ////
-//// This module used to own the NAME→field translation through three accessors
-//// — `sma_of` / `set_sma_of` / `size_of` — copied from frozen glib
-//// `sma.gleam:6-7` (*"`sma_of` / `set_sma_of` / `size_of` are the only three
-//// places a name becomes a field"*). **That is glib's comment, not owner's
-//// words** (owner 2026-12-12: *"应该不是我说的，我不可能说 sma_of, set_sma_of
-//// 这种烂名字"*), and it does not survive here:
-////   - `sma_of` and `size_of` each had ONE production caller, and both served
-////     the same single need — the Bollinger centre line. Owner 2026-12-12:
-////     *"其实不就是 config里面用enum设置了bbm用什么吗？… 需要那么横跨多个module
-////     各种imports然后得到一个就在鼻子底下的数值？"* The translation is now
-////     spelled out **in the step that uses it** (`timeframe.calc_bb(..)`), reading
-////     `working_databar.sma_xxx` and `settings.sma_xxx_window_size` directly.
-////   - `set_sma_of` had ZERO production callers: the five `calc_sma_*` steps
-////     write the NAMED fields directly (`DataBar(..bar, sma_tiny: value)`),
-////     which is what R88 asks for.
-////
-//// **WHY THE MODULE SURVIVES**: the recurrence is shared — the five SMA
-//// series and KDJ's M run the same add-arriving / subtract-leaving mean.
-//// One pure function, several callers, no duplication.
-////
-//// R50 (one module, one ownership relation): it owns the RECURRENCE, nothing
-//// else. It reads no record and writes no record — the caller does both.
-////
-//// R19 status (2026-11-23, updated 2026-12-12): one body — `sma_value(..)`.
-//// The three accessors and the two stream wrappers are gone; the black-box
-//// chain (`sma_stream` / `sma_series`) was retired on 2026-12-11 because
-//// production had no caller for it (R96).
-////
-//// THE TESTS WERE PROVEN TO BITE (owner 2026-11-23: *"GDLTDD 是非常有效的，
-//// 能限制 AI 的缺陷"*). `test/sma_test.gleam` was written AFTER the bodies —
-//// a GDLTDD slip — so it was proven by MUTATION instead: four deliberate
-//// defects were injected one at a time and each was caught.
-////   1. `sma_of` reading `SmaSmall` as `sma_medium`   → 5 failures
-////   2. `set_sma_of` writing `SmaLarge` onto `sma_tiny` → 5 failures
-////   3. `size_of` reading `SmaMedium`'s window as Small → 3 failures
-////   4. `sma_of` degraded to "always reads sma_tiny"    → 5 failures
-//// Baseline with no defect: 102 passed / 1 failure (the pre-existing Phase 03
-//// `app_shape_test.from_event` todo). Every mutation run cleared `build/dev`
-//// first — an incremental build served a stale binary once and nearly made a
-//// mutation look like a false pass.
-////
-//// OWNER 2026-12-13 — **NO `dict.size(..)` CALL IS NEEDED**: the number of settled
-//// bars is `working_databar.idx` (the ordinal is continuous from 0), and
-//// the previous bar's ordinal is `archived_databar.idx`. `dict.size(..)` would
-//// be O(n) where the idx is O(1), and it would make the caller compute a
-//// number the module can derive itself. So `sma_value(..)` takes the count it
-//// needs AS A NUMBER — the caller reads it off the bar it already has.
-//// **WHY THE MODULE SURVIVES**: the recurrence is shared — the five SMA
-//// series and KDJ's M run the same add-arriving / subtract-leaving mean.
-//// One pure function, several callers, no duplication.
-////
-//// R50 (one module, one ownership relation): it owns the RECURRENCE, nothing
-//// else. It reads no record and writes no record — the caller does both.
-////
-//// R19 status (2026-11-23, updated 2026-12-12): one body — `sma_value(..)`.
-//// The three accessors and the two stream wrappers are gone; the black-box
-//// chain (`sma_stream` / `sma_series`) was retired on 2026-12-11 because
-//// production had no caller for it (R96).
-////
-//// THE TESTS WERE PROVEN TO BITE (owner 2026-11-23: *"GDLTDD 是非常有效的，
-//// 能限制 AI 的缺陷"*). `test/sma_test.gleam` was written AFTER the bodies —
-//// a GDLTDD slip — so it was proven by MUTATION instead: four deliberate
-//// defects were injected one at a time and each was caught.
-////   1. `sma_of` reading `SmaSmall` as `sma_medium`   → 5 failures
-////   2. `set_sma_of` writing `SmaLarge` onto `sma_tiny` → 5 failures
-////   3. `size_of` reading `SmaMedium`'s window as Small → 3 failures
-////   4. `sma_of` degraded to "always reads sma_tiny"    → 5 failures
-//// Baseline with no defect: 102 passed / 1 failure (the pre-existing Phase 03
-//// `app_shape_test.from_event` todo). Every mutation run cleared `build/dev`
-//// first — an incremental build served a stale binary once and nearly made a
-//// mutation look like a false pass.
-////
-//// OWNER 2026-12-13 — **NO `dict.size(..)` CALL IS NEEDED**: the number of settled
-//// bars is `working_databar.idx` (the ordinal is continuous from 0), and the
-//// previous bar's ordinal is `archived_databar.idx`. `dict.size(..)` would be
-//// O(n) where the idx is O(1), and it would make the caller compute a number
-//// the module can derive itself. So `sma_value(..)` takes the count it needs AS
-//// A NUMBER — the caller reads it off the bar it already has.
+//// glib's shape, with the carrier changed (list → dict, the previous bar
+//// handed in — owner 2026-12-11, R94 §1.1):
+////   glib `sma.gleam:60`  `sma(working, databar_list, size, raw_of, mean_of,
+////                          set_mean) -> DataBar`   ← the recurrence
+////   glib `sma.gleam:94`  `sma_series(working, databar_list, settings, name)`
+////                                                     ← one series, wired up
+//// glib's name→field TRANSLATION (`sma_of` / `set_sma_of` / `size_of`) is NOT
+//// copied: owner 2026-12-12, verbatim: *"我不可能说 sma_of, set_sma_of 这种烂名字"*
+//// ⇒ the series' field and window are spelled out HERE, in the one place that
+//// uses them.
 
+import gleam/dict.{type Dict}
 import gleam/int
 import gleam/option.{type Option, None, Some}
+import glibe/config.{
+  type IndicatorNumbers, type SmaSeries, SmaHuge, SmaLarge, SmaMedium, SmaSmall,
+  SmaTiny,
+}
+import glibe/databar.{type DataBar, DataBar}
 
-/// THE PURE MOVING-AVERAGE STEP — the one recurrence every moving average in
-/// the engine runs (the five SMA series, and KDJ's M).
+/// ONE series — the moving average of the closes, written onto THAT series'
+/// field (glib `sma.gleam:94`, the translation spelled out instead of hidden
+/// behind `sma_of` / `set_sma_of` / `size_of`).
 ///
-///   `arriving`       — the value entering the window (a close, or K);
-///   `previous_mean`  — the previous bar's carried mean, `None` when there is
-///                       no previous bar;
-///   `held`           — how many bars are ALREADY held. The caller reads it
-///                       off `working_databar.idx` (the ordinal is continuous
-///                       from 0), so no `dict.size(..)` is needed anywhere;
-///   `leaving`        — the value dropping out of a full window, `None` during
-///                       warm-up (and when the leaving bar is missing);
-///   `window`         — the window size in bars.
+///   `working_databar`  — the bar being worked;
+///   `archived_databar` — the PREVIOUS bar, carrying that series' mean;
+///   `databar_dict`     — the settled bars, keyed by idx: the bar that LEAVES
+///                        the window is further back than the previous bar;
+///   `settings`         — the indicator numbers, whole: this series' window;
+///   `series`           — WHICH series this is (`config.sma_for_bbm` names it).
+pub fn sma_series(
+  working_databar: DataBar,
+  archived_databar: Option(DataBar),
+  databar_dict: Dict(Int, DataBar),
+  settings: IndicatorNumbers,
+  series: SmaSeries,
+) -> DataBar {
+  let mean_of = fn(databar: DataBar) -> Float {
+    case series {
+      SmaTiny -> databar.sma_tiny
+      SmaSmall -> databar.sma_small
+      SmaMedium -> databar.sma_medium
+      SmaLarge -> databar.sma_large
+      SmaHuge -> databar.sma_huge
+    }
+  }
+  let set_mean = fn(databar: DataBar, value: Float) -> DataBar {
+    case series {
+      SmaTiny -> DataBar(..databar, sma_tiny: value)
+      SmaSmall -> DataBar(..databar, sma_small: value)
+      SmaMedium -> DataBar(..databar, sma_medium: value)
+      SmaLarge -> DataBar(..databar, sma_large: value)
+      SmaHuge -> DataBar(..databar, sma_huge: value)
+    }
+  }
+  let window = case series {
+    SmaTiny -> settings.sma_tiny_window_size
+    SmaSmall -> settings.sma_small_window_size
+    SmaMedium -> settings.sma_medium_window_size
+    SmaLarge -> settings.sma_large_window_size
+    SmaHuge -> settings.sma_huge_window_size
+  }
+  sma(
+    working_databar,
+    archived_databar,
+    databar_dict,
+    window,
+    fn(databar) { databar.close },
+    mean_of,
+    set_mean,
+  )
+}
+
+/// THE RECURRENCE — glib `sma.gleam:60-67`, with the carrier changed: the
+/// settled bars are a `Dict` keyed by idx (not a list), and the previous bar is
+/// HANDED IN (owner 2026-12-11, R94 §1.1).
 ///
-/// Three branches, and the numbers do not move when the carriers change:
+/// The mean is the O(1) sliding one: add the arriving value, subtract the one
+/// that left the window — never the mean of an array (UC-64). Three branches,
+/// and the numbers do not move when the carriers change:
 ///   no previous bar  → the arriving value IS the mean;
 ///   warm-up          → (held * previous_mean + arriving) / (held + 1);
 ///   full window      → (window * previous_mean + arriving - leaving) / window.
-pub fn sma_value(
-  arriving: Float,
-  previous_mean: Option(Float),
-  held: Int,
-  leaving: Option(Float),
+///
+///   `raw_of`    — reads the value to average off a bar (the close for the
+///                 five series, K for KDJ's M);
+///   `mean_of`   — reads the carried mean off a settled bar;
+///   `set_mean`  — writes the new mean onto the bar in hand.
+pub fn sma(
+  working_databar: DataBar,
+  archived_databar: Option(DataBar),
+  databar_dict: Dict(Int, DataBar),
   window: Int,
-) -> Float {
-  case previous_mean {
-    // Nothing settled: the mean is this bar's own close.
+  raw_of: fn(DataBar) -> Float,
+  mean_of: fn(DataBar) -> Float,
+  set_mean: fn(DataBar, Float) -> DataBar,
+) -> DataBar {
+  let arriving = raw_of(working_databar)
+  // The previous bar comes in as an ARGUMENT (owner 2026-12-09, R94 §1.1): it
+  // is the bar the archive step HELD, and it carries the mean this bar
+  // continues from. The dict lookup stays as the fallback, so a broken
+  // invariant shows up as a wrong mean, not a crash (core §7).
+  let previous_mean = case archived_databar {
+    Some(previous) -> Some(mean_of(previous))
+    None ->
+      case dict.get(databar_dict, working_databar.idx - 1) {
+        Ok(previous) -> Some(mean_of(previous))
+        Error(_) -> None
+      }
+  }
+  // Owner 2026-12-13: the number of settled bars is the working bar's own
+  // ordinal (`working_databar.idx`) — the ordinal is continuous from 0, so it
+  // IS the count. A `dict.size(..)` CALL would be O(n) where this is O(1), and
+  // it would make the caller compute a number the module can derive itself.
+  let held = working_databar.idx
+  // The bar LEAVING the window is read from the dict: it is further back than
+  // the previous bar, and the window's own definition needs it (R93 §3.1.1
+  // class B — R94 §2: "not a defect").
+  let leaving = case dict.get(databar_dict, working_databar.idx - window) {
+    Ok(old) -> Some(raw_of(old))
+    Error(_) -> None
+  }
+  let value = case previous_mean {
+    // Nothing settled: the mean is this bar's own value.
     None -> arriving
-    Some(prev) ->
+    Some(previous) ->
       case held >= window {
-        // Fewer settled than the span: divide by databars held, no leaving.
+        // Fewer settled than the span: divide by the bars held, no leaving.
         False -> {
           let divisor = int.to_float(held)
-          { divisor *. prev +. arriving } /. { divisor +. 1.0 }
+          { divisor *. previous +. arriving } /. { divisor +. 1.0 }
         }
-        // Full window: add arriving, subtract the bar that left. `sma_stream`
-        // falls back to the previous mean when the leaving bar is missing.
+        // Full window: add arriving, subtract the bar that left.
         True -> {
           let divisor = int.to_float(window)
           let leaving_value = case leaving {
             Some(value) -> value
-            None -> prev
+            None -> previous
           }
-          { divisor *. prev +. arriving -. leaving_value } /. divisor
+          { divisor *. previous +. arriving -. leaving_value } /. divisor
         }
       }
   }
+  set_mean(working_databar, value)
 }

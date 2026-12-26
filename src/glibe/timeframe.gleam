@@ -115,8 +115,11 @@ import gleam/option.{type Option, None, Some}
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/bollinger
 import glibe/branch.{type DataBranch}
-import glibe/config.{type IndicatorNumbers}
-import glibe/databar.{type DataBar, DataBar}
+import glibe/config.{
+  type IndicatorNumbers, type SmaSeries, SmaHuge, SmaLarge, SmaMedium, SmaSmall,
+  SmaTiny,
+}
+import glibe/databar.{type DataBar}
 import glibe/indicator
 import glibe/kdj
 import glibe/leaf.{type DataLeaf}
@@ -173,7 +176,7 @@ pub type Timeframe {
     ///
     /// WRITER: `working_databar_archived(..)` — it assigns the bar it archives, in
     /// the same update that clears `working_databar`.
-    /// READERS: `calc_sma(..)` (the previous bar's carried mean — see below).
+    /// READERS: `sma.sma_series(..)` (the previous bar's carried mean).
     ///
     /// **It is a convenience reference, NOT a second carrier of history**:
     /// `databar_dict` remains the one holder of every settled bar (R93 §1).
@@ -423,11 +426,11 @@ pub fn indicator(
   settings: IndicatorNumbers,
 ) -> Timeframe {
   timeframe
-  |> calc_sma_tiny(settings.sma_tiny_window_size)
-  |> calc_sma_small(settings.sma_small_window_size)
-  |> calc_sma_medium(settings.sma_medium_window_size)
-  |> calc_sma_large(settings.sma_large_window_size)
-  |> calc_sma_huge(settings.sma_huge_window_size)
+  |> calc_sma_series(settings, SmaTiny)
+  |> calc_sma_series(settings, SmaSmall)
+  |> calc_sma_series(settings, SmaMedium)
+  |> calc_sma_series(settings, SmaLarge)
+  |> calc_sma_series(settings, SmaHuge)
   |> calc_bb(settings)
   |> calc_kdj(settings)
 }
@@ -474,87 +477,29 @@ pub fn calc_kdj(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
   }
 }
 
-/// The five SMA calc steps (owner 2026-12-08 layering). Each is a THIN ADAPTER
-/// in the `indicator` inner pipe: it has the `Timeframe`, reads from it only
-/// the raw values the O(1) recurrence needs, calls the ONE pure `sma.sma_value(..)`
-/// with those values, and performs the write-back HERE on the timeframe side.
-/// The pure function knows neither `Timeframe` nor `DataBar` nor `Dict`, and is
-/// shared by all five — only the window and the write-back field differ.
-///
-/// These steps are arithmetically identical to the five `sma.sma_series` calls
-/// they replace (pinned by `test/glibe/sma_step_test.gleam`, all three branches).
-fn calc_sma(
+/// ONE step per series — the thin adapter in the `indicator` inner pipe: it
+/// has the `Timeframe`, and hands the bar, the previous bar, the settled bars
+/// and the settings to `sma.sma_series(..)` — the module that owns the series'
+/// field and the O(1) recurrence (glib `sma.gleam:94`).
+fn calc_sma_series(
   timeframe: Timeframe,
-  window: Int,
-  previous_of: fn(DataBar) -> Float,
-  write: fn(DataBar, Float) -> DataBar,
+  settings: IndicatorNumbers,
+  series: SmaSeries,
 ) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
-    Some(working_databar) -> {
-      let arriving = working_databar.close
-      // Owner 2026-12-09 (R93 §3): the previous bar is read from
-      // `archived_databar` — the bar the archive step HELD — not by looking
-      // `idx - 1` up in the dict. `archived_databar` is `None` only before the
-      // very first bar is archived, and the dict lookup stays as the fallback
-      // so a broken invariant shows up as a wrong mean, not a crash (core §7).
-      let previous_mean = case timeframe.archived_databar {
-        Some(previous) -> Some(previous_of(previous))
-        None ->
-          case dict.get(timeframe.databar_dict, working_databar.idx - 1) {
-            Ok(previous) -> Some(previous_of(previous))
-            Error(_) -> None
-          }
-      }
-      // Owner 2026-12-13: the number of settled bars is the working bar's own
-      // ordinal (`working_databar.idx`) — the ordinal is continuous from 0, so
-      // it IS the count. A `dict.size(..)` CALL would be O(n) where this is
-      // O(1), and it would make the caller compute a number the module can
-      // derive itself.
-      let held = working_databar.idx
-      let leaving = case
-        dict.get(timeframe.databar_dict, working_databar.idx - window)
-      {
-        Ok(old) -> Some(old.close)
-        Error(_) -> None
-      }
-      let value = sma.sma_value(arriving, previous_mean, held, leaving, window)
+    Some(working_databar) ->
       Timeframe(
         ..timeframe,
-        working_databar: Some(write(working_databar, value)),
+        working_databar: Some(sma.sma_series(
+          working_databar,
+          timeframe.archived_databar,
+          timeframe.databar_dict,
+          settings,
+          series,
+        )),
       )
-    }
   }
-}
-
-pub fn calc_sma_tiny(timeframe: Timeframe, window: Int) -> Timeframe {
-  calc_sma(timeframe, window, fn(bar) { bar.sma_tiny }, fn(bar, value) {
-    DataBar(..bar, sma_tiny: value)
-  })
-}
-
-pub fn calc_sma_small(timeframe: Timeframe, window: Int) -> Timeframe {
-  calc_sma(timeframe, window, fn(bar) { bar.sma_small }, fn(bar, value) {
-    DataBar(..bar, sma_small: value)
-  })
-}
-
-pub fn calc_sma_medium(timeframe: Timeframe, window: Int) -> Timeframe {
-  calc_sma(timeframe, window, fn(bar) { bar.sma_medium }, fn(bar, value) {
-    DataBar(..bar, sma_medium: value)
-  })
-}
-
-pub fn calc_sma_large(timeframe: Timeframe, window: Int) -> Timeframe {
-  calc_sma(timeframe, window, fn(bar) { bar.sma_large }, fn(bar, value) {
-    DataBar(..bar, sma_large: value)
-  })
-}
-
-pub fn calc_sma_huge(timeframe: Timeframe, window: Int) -> Timeframe {
-  calc_sma(timeframe, window, fn(bar) { bar.sma_huge }, fn(bar, value) {
-    DataBar(..bar, sma_huge: value)
-  })
 }
 
 /// Step: `YinLeaf` / `YangLeaf` recognition; a settled leaf is written into

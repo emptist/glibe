@@ -133,37 +133,31 @@ pub fn kdj_stream(
   // carried mean; the window is the bar in hand plus the `kdj_m_period - 1`
   // before it, exactly as the SMA series.
   //
-  // The LEAVING bar (the K that drops out of a full M window) is the one
-  // thing this still reads from the dict (R93 §3.1.1 class B — it is further
-  // back than the previous bar, and the window's own definition needs it).
-  let leaving_k = case
-    dict.get(databar_dict, working_databar.idx - settings.kdj_m_period)
-  {
-    Ok(leaving_databar) -> Some(leaving_databar.k)
-    Error(_) -> None
-  }
-  let m =
-    sma.sma_value(
-      k,
-      case archived_databar {
-        Some(bar) -> Some(bar.m)
-        None -> None
-      },
-      working_databar.idx,
-      leaving_k,
-      settings.kdj_m_period,
+  // The recurrence is `sma.sma(..)` — the SAME one the five series run, over
+  // `k` this time (glib `kdj.gleam:56` calls `sma.sma(..)` the same way).
+  // The bar LEAVING the window is read from the dict inside it (R93 §3.1.1
+  // class B — further back than the previous bar, and the window's own
+  // definition needs it).
+  let computed_databar =
+    DataBar(
+      ..working_databar,
+      k: k,
+      d: d,
+      j: j,
+      rsv: rsv,
+      kdj_h: kdj_h,
+      kdj_h_idx: kdj_h_idx,
+      kdj_l: kdj_l,
+      kdj_l_idx: kdj_l_idx,
     )
-  DataBar(
-    ..working_databar,
-    k: k,
-    d: d,
-    j: j,
-    rsv: rsv,
-    m: m,
-    kdj_h: kdj_h,
-    kdj_h_idx: kdj_h_idx,
-    kdj_l: kdj_l,
-    kdj_l_idx: kdj_l_idx,
+  sma.sma(
+    computed_databar,
+    archived_databar,
+    databar_dict,
+    settings.kdj_m_period,
+    fn(databar) { databar.k },
+    fn(databar) { databar.m },
+    fn(databar, value) { DataBar(..databar, m: value) },
   )
 }
 

@@ -69,23 +69,25 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - 工具链：`export PATH="/opt/homebrew/bin:$PATH"`。**sed 不可信**（toybox）⇒ 用编辑工具精确替换 / `ed` / `awk`，**不按行号盲改**；**禁 Python**。
 - 改完必须**逐个复核**（批量改测试数据尤其要——语义在数据里）。
 
-## 状态（分支 some-list-to-dict；**168 passed · 六门禁 0 · WAE 9**）
-> **⚠ 新会话第一件事：读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §11**
-> （**owner 2026-12-25 的判词 + batch 3 的最终形状 + glib 怎么做的 + 全层审计**）。
-> **第二件事：读 `docs/HANDOVER-2026-12-24-metric-layer.md` §4**（批次 3/4 的原始规格 +
-> §10 隐性知识）· **第三件事：`docs/BATCH3-BOLLINGER-2026-12-25.md`**（那天的核实记录 + G4）。
-> ⚠ **owner 2026-12-25 逐字**：*"records 不整个拿来用，去拆分掉，才会导致这一堆狗屎"*
-> · *"databar type 就是一个 records，databar_dict 是一组 records，直接用他们去计算，不要拆，
-> 看看还有没那些狗屎存在的必要？"* · *"glib 是怎么做的？"*
-> ⇒ **batch 3 DONE**：`bollinger.band(working, archived, dict, settings) -> DataBar`
-> （一个入口 · **无裸数字参数** · `SigmaState` 一个 record · **没有 `Band`**）；
-> 删 `sigma_value`/`band`(tuple)/`write_band`/`sigma_stream`(撒谎的名字)；测试里三处
-> `IndicatorNumbers` 11 字段副本收进 `test/fixture.gleam` 一处。
-> ⇒ **还剩两处真狗屎（issue §11.4）**：① `sma.sma_value` 5 裸数字 + 上游五个 `calc_sma_*`
-> （**batch 4**）② `kdj` 的 4 元数字 tuple（待处理）。
-> ⇒ **G4 仍欠**：手算基准 10/15/25 丢了（`test/glibe/sma_step_test.gleam` 是空文件）⇒ batch 4 重建。
+## 状态（分支 some-list-to-dict；**165 passed · 六门禁 0 · WAE 9**）
+> **⚠ 新会话第一件事：读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §11-13**
+> （owner 2026-12-25/26 的判词 + batch 3/4 的最终形状 + glib 怎么做的 + 全层审计）。
+> **第二件事：读 `docs/HANDOVER-2026-12-24-metric-layer.md` §4**（规格原始出处 +
+> §10 隐性知识）· **第三件事：`docs/BATCH3-BOLLINGER-2026-12-25.md`**（核实记录 + G4）。
+> ⚠ **owner 逐字**：*"records 不整个拿来用，去拆分掉，才会导致这一堆狗屎"* ·
+> *"type 是最小单元……不要把你爸爸拆成解剖台上的一堆肉，然后再去拼装"* ·
+> *"参数设计应该使用完整 type records，不应该拆成数字，如果为了抽象出一种方法而搞数字游戏，
+> 那不如不要抽象"* · *"glib 是怎么做的？"*
+> ⇒ **batch 3 DONE**：`bollinger.band(working, archived, dict, settings) -> DataBar`。
+> ⇒ **batch 4 DONE**：`sma.sma_series(working, archived, dict, settings, series)` +
+> `sma.sma(working, archived, dict, window, raw_of, mean_of, set_mean)`（**抽象留着，
+> 数字游戏删掉**；两个使用者 = 五条 series + KDJ 的 M）。
+> ⇒ **还剩**：**batch 5 IO 层**（`build_binance_kline` 摊平 BinanceKline 12 字段 ·
+> `ib/sourcebar.accumulate` 摊平 IbSourceBar 8 字段成函数类型 + 九个 `five_second_to_*`）
+> · **batch 6**（`kdj` 的 4 元数字 tuple）· batch 7 命名收尾 · 21-04 Signal 四态 · 21-07 fixture dict 版。
 > **glib 的样板在 `sma`/`kdj`（一个函数收 bar 返 bar），不在 `bollinger`（它是三段）** ⇒
-> **"照 glib"指的是数据形状（两个 record），不是函数个数。**
+> **"照 glib"指的是数据形状，不是函数个数。**
+> **机制（R107）**：`scripts/check-split-types.sh` + `docs/SPLIT-TYPE-ALLOWED.txt`（38 个已登记）。
 - **已落地**：Phase 10 list→dict · 20-01 交接（R95）· 21-01 `DataBar.rsv` · 21-02 指标接 `archived_databar`（`dict.size` 清零）· 21-03 退役 sma 旧链 · 21-05 删 `next_idx` · **21-06 batch 1 Leaf**（删 `cma_value`）· **21-06 batch 2 KDJ**（**8 层→5 个函数**；删 `kdj_value`/`kdj_stream_with`/`previous_kdj`）· **R103 删 `indicator_state`**（13 槽无名 tuple）· **D1 RSV 守卫改 `float.divide` 的 `Result`** · 命名整改 · 管道只有一根 bar · 注释函数引用 232+91 处补 `(..)`（**缩进的 `///` 是第二次才补上的**）· **N1–N7 与 glib 逻辑全核完（六项一致）**。
 - **病根（owner 2026-12-24 判词）**：*"主要问题是因为**参数设计错误**，导致 type 拆了装装了拆反复做无用功"* ⇒ **参数把完整 type 打散成裸数字**是所有混乱的根源。
   ⭐ **glib 从来没有数字游戏**（`glib/src/glib/bollinger.gleam:51/69` 有 `Band` + `SigmaState` 两个 record，`sigma_add` 收 record）⇒ **是 glibe 2026-12-09「纯函数只收值」那一步抄错的** ⇒ **目标形态抄 glib 即可，不发明**。

@@ -269,16 +269,16 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     - ⚠ **D-1 待 owner 一句话**：record 叫 `SigmaState` / `Band`（glib 的名字）
       还是 `XxxHelper`（R103 的规则是为"挂在真实 type 上的 helper"定的，
       这两个是独立值 ⇒ 规则可能不适用）。
-  - [ ] **batch 4 — SMA**（issue §10.4）：`sma.gleam` 现在只有 `sma_value`（**5 个裸数字**）
-    且**不 import databar** ⇒ 已失去归属（R50）。
-    - 目标：**glib `sma` 的形状** —— `sma_stream(working_databar, archived_databar,
-      databar_dict, window, raw_of, mean_of, set_mean) -> DataBar`（收 bar 与历史、
-      返回写好的 bar；三个**函数参数**是 custom type，不是拆开的数字，
-      也不是 R88 禁的字段包装访问器）。
-    - RED：端到端走 `sma_stream`，断言 bar 上的 `sma_tiny` / `sma_small` / … 五个字段。
-    - **先删** `test/sma_stream_test.gleam` 与 `pure_functions_take_values_test` 里
-      `sma_value` 的两个测试。
-    - ⚠ **D-2 待 owner 一句话**：三个函数参数叫什么名（glib 的 `raw_of`/`mean_of`/`set_mean`）。
+  - [x] **batch 4 — SMA**（issue **§13**）：owner 2026-12-26 追问后落地 ——
+    *"参数设计应该使用完整 type records，不应该拆成数字，如果为了抽象出一种方法而搞数字游戏，
+    那不如不要抽象"* ⇒ **抽象留着（两个使用者：五条 series + KDJ 的 M）**，**数字游戏删掉**。
+    - 形状（glib 两层，载体 list→dict）：`sma.sma_series(working, archived, dict, settings,
+      series)` + `sma.sma(working, archived, dict, window, raw_of, mean_of, set_mean)`。
+      glib 的 `sma_of`/`set_sma_of`/`size_of` 不抄（owner 12-12 骂过的名字）⇒ 字段与窗口就地展开。
+    - **删**：`sma_value`（5 裸数字）· `timeframe.calc_sma`（拆 bar 那层）· 五个 `calc_sma_*`
+      ⇒ 一个 `calc_sma_series(timeframe, settings, series)`；KDJ 的 M 改调 `sma.sma(..)`。
+    - **G4 结清**：手算基准 10/15/25 重建在 `test/glibe/sma_step_test.gleam`。
+    - **165 passed · 六门禁 0 · WAE 9**。
   - [ ] **batch 5 — 命名收尾**：按 issue §4 扫全仓（含 `docs/`、`.planning/` 历史文档）。
   - [ ] **待 owner 一句话**：指标层返回数值（glib 形态）还是更新后的 bar？
     KDJ/Bollinger 写多个字段，若返回 bar 会像 leaf 那样被迫嵌套。

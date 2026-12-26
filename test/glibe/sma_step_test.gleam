@@ -1,1 +1,142 @@
+//// RED — the moving averages: the bar in, the finished bar out.
+////
+//// Owner 2026-12-25 (verbatim): *"参数设计应该使用完整 type records，不应该拆成数字，
+//// 如果为了抽象出一种方法而搞数字游戏，那不如不要抽象"*.
+//// The abstraction DOES have two users — the five SMA series and KDJ's M — so it
+//// stays; what goes is the NUMBER GAME: the recurrence used to take five bare
+//// numbers (`sma_value(arriving, previous_mean, held, leaving, window)`) and
+//// every caller had to take the bar apart to feed it.
+////
+//// What this file pins:
+////   * the entrance takes RECORDS (the bar, the previous bar, the settled bars,
+////     the settings) and hands back the FINISHED bar;
+////   * the series is chosen by the config's enum, and each series writes ITS OWN
+////     field — no name→field translation layer (owner 2026-12-12: *"我不可能说
+////     sma_of, set_sma_of 这种烂名字"*);
+////   * the previous bar is really READ (owner 2026-12-11, R94 §1.1);
+////   * the hand-computed means, which are an INDEPENDENT check on the
+////     recurrence.
+////
+//// **THIS FILE REBUILDS A LOST BASELINE.** The hand-computed means (10 / 15 / 25)
+//// used to live here; commit `387ffd8` emptied the file while the comment in
+//// `test/sma_stream_test.gleam` kept pointing at the empty one (issue §11.1 G4).
+//// The three numbers are the same, computed by hand again:
+////   window = 2, closes 10 → 20 → 30
+////     bar 1: nothing settled → the mean is the bar itself            ⇒ 10
+////     bar 2: one held, none left → (1·10 + 20) / 2                   ⇒ 15
+////     bar 3: full window → (2·15 + 30 − 10) / 2                      ⇒ 25
 
+import fixture
+import gleam/dict
+import gleam/option.{type Option, None, Some}
+import gleam/time/timestamp
+import gleeunit
+import glibe/api/sourcebar.{SourceBarOneMinute}
+import glibe/config.{
+  type IndicatorNumbers, type SmaSeries, IndicatorNumbers, SmaMedium, SmaTiny,
+}
+import glibe/databar.{type DataBar, DataBar}
+import glibe/sma
+
+pub fn main() {
+  gleeunit.main()
+}
+
+/// A bar built by the PRODUCTION constructor (`sourcebar.to_databar`).
+fn a_bar(idx: Int, close: Float) -> DataBar {
+  let qualified =
+    SourceBarOneMinute(
+      timestamp: timestamp.from_unix_seconds(1_499_040_000 + idx),
+      open: close,
+      high: close,
+      low: close,
+      close: close,
+      volume: 0,
+      closed: None,
+    )
+  sourcebar.to_databar(qualified, idx)
+}
+
+/// The indicator numbers with the TINY window at 2 (so the means are
+/// hand-computable) — ONE field changed, not eleven copied.
+fn tiny_window_of_two() -> IndicatorNumbers {
+  IndicatorNumbers(
+    ..fixture.indicator_numbers_with_centre(SmaMedium),
+    sma_tiny_window_size: 2,
+  )
+}
+
+/// The three means, hand-computed: 10, then 15, then 25.
+pub fn the_hand_computed_means_land_on_the_bar_test() {
+  let settings = tiny_window_of_two()
+
+  let first =
+    sma.sma_series(a_bar(0, 10.0), None, dict.new(), settings, SmaTiny)
+  assert first.sma_tiny == 10.0 as "nothing settled: the mean is the bar itself"
+
+  let second =
+    sma.sma_series(
+      a_bar(1, 20.0),
+      Some(first),
+      dict.from_list([#(0, first)]),
+      settings,
+      SmaTiny,
+    )
+  assert second.sma_tiny == 15.0 as "one bar held, none left: (1·10 + 20) / 2"
+
+  let third =
+    sma.sma_series(
+      a_bar(2, 30.0),
+      Some(second),
+      dict.from_list([#(0, first), #(1, second)]),
+      settings,
+      SmaTiny,
+    )
+  assert third.sma_tiny == 25.0
+    as "full window: the bar that left is subtracted, (2·15 + 30 − 10) / 2"
+}
+
+/// Each series writes ITS OWN field and leaves the others alone.
+pub fn each_series_writes_its_own_field_test() {
+  let settings = tiny_window_of_two()
+  let bar = a_bar(0, 10.0)
+
+  let tiny = sma.sma_series(bar, None, dict.new(), settings, SmaTiny)
+  assert tiny.sma_tiny == 10.0
+  assert tiny.sma_small == 0.0
+  assert tiny.sma_medium == 0.0
+  assert tiny.sma_large == 0.0
+  assert tiny.sma_huge == 0.0
+}
+
+/// The PREVIOUS bar is really read: handing in a different one changes the
+/// mean (owner 2026-12-11, R94 §1.1 — the previous bar is an ARGUMENT, not a
+/// lookup).
+pub fn the_previous_bar_is_handed_in_test() {
+  let settings = tiny_window_of_two()
+  let previous = DataBar(..a_bar(0, 10.0), sma_tiny: 100.0)
+
+  let computed =
+    sma.sma_series(
+      a_bar(1, 20.0),
+      Some(previous),
+      dict.from_list([#(0, previous)]),
+      settings,
+      SmaTiny,
+    )
+  assert computed.sma_tiny == 60.0
+    as "(1·100 + 20) / 2 — the previous bar's carried mean is what continues"
+}
+
+/// The SHAPE, at the type level: the entrance takes records and hands back a
+/// bar — not a Float.
+pub fn the_series_is_computed_by_one_entrance_test() {
+  let _series: fn(
+    DataBar,
+    Option(DataBar),
+    dict.Dict(Int, DataBar),
+    IndicatorNumbers,
+    SmaSeries,
+  ) -> DataBar = sma.sma_series
+  Nil
+}
