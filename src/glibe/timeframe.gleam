@@ -39,7 +39,7 @@
 //// its own bar in ITS OWN module by `to_sourcebar(..)` (R28). Binance serves all
 //// nine intervals and maps one-to-one with `kline.to_sourcebar(..)`; IB's
 //// realtime stream serves only five seconds, so `ib/sourcebar` composes
-//// five-second IB bars into IB's OWN larger variants (`five_second_to_*`)
+//// five-second IB bars into IB's OWN larger variants (`ib/sourcebar.accumulate(..)`)
 //// and transforms the result with its own `to_sourcebar(..)`. Both composition
 //// and transformation stay inside the data-source module (R50); no provider
 //// type reaches `instrument` or this module. `sourcebar.validate(..)` refuses
@@ -278,7 +278,7 @@ pub fn sourcebar_gate(
   // one that has the Timeframe as its subject.
   //
   // Composition of smaller→larger spans already happened in the source's own
-  // module (ib/sourcebar.gleam five_second_to_*). The ONE interval is carried
+  // module (ib/sourcebar.gleam accumulate(..)). The ONE interval is carried
   // by the bar's closed variant (2026-11-21 二选一): no separate `interval`
   // argument — that was a dead param (WAE Unused) and a second encoding of the
   // same fact.

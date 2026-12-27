@@ -75,7 +75,7 @@
 ////   one-to-one. It lives HERE, in the data-source module: "什么模块从外部
 ////   数据源获得数据，谁就做这件事…只有glibe里面对接数据源的模块做标准化
 ////   转换转化".
-//// - "合成" (compose) = `five_second_to_*` below: accumulate arriving
+//// - "合成" (compose) = `accumulate(..)` below: accumulate arriving
 ////   five-second IB bars into ONE LARGER IB VARIANT (`IbSourceBarOneHour`
 ////   etc.), then hand it to `to_sourcebar(..)`. Owner: "ib自己的数据类型合成
 ////   自己的数据类型，是因为其他自定义各变体向标准变体的转换必须存在".
@@ -99,7 +99,7 @@
 //// `BinanceKlineOneHour`. The `Ib` prefix says whose bar it is.
 ////
 //// R19 status (2026-11-30): 21 variants declared; `to_sourcebar(..)` fills all
-//// 21 cases; nine `five_second_to_*` bodies compose IB variants. Pinned by
+//// 21 cases; `accumulate(..)` composes IB variants for the nine periods. Pinned by
 //// `test/ib_sourcebar_test.gleam`. No `todo` remains here.
 ////
 //// IMPLEMENTATION STATUS (owner 2026-11-30: *"功能不全，并非一下子都要做全，
@@ -108,7 +108,7 @@
 //// Binance alone; NOTHING outside `test/` imports this module. What is and is
 //// not implemented here, stated exactly:
 //// - IMPLEMENTED: the 21 official `IbSourceBar` variants; `to_sourcebar(..)`
-////   (transform) for all 21; the nine five-second→IB-grade `compose` bodies;
+////   (transform) for all 21; the `accumulate(..)` composition for the nine periods;
 ////   the official DOWNLOAD LIMITS as code values (`ib_download_limits(..)` below),
 ////   so the limits are DEFINED in this module, not merely described in prose;
 ////   and the official REALTIME SUBSCRIPTION parameters (`IbRealtimeWhatToShow`
@@ -493,194 +493,275 @@ pub fn to_sourcebar(ib_sourcebar: IbSourceBar) -> Result(SourceBar, Nil) {
   }
 }
 
-// Accumulate ONE arriving five-second IB bar into ONE growing IB bar of the
-// target grade — the three states of `working_databar` (R39), but the value
-// is IB's OWN type, not a standard `SourceBar`. READS the growing IB bar,
-// this arriving bar and the UTC grid for `target_interval`; WRITES
-// #(closed, growing). `compose_ib_sourcebar` is the target grade's IB
-// constructor: passed by the caller, so the interval is fixed by the PUBLIC
-// FUNCTION'S NAME, never from a parameter a caller could claim (R23 / R37).
-// First bar starts the period; a bar still inside the grid keeps the FIRST
-// open, takes MAX high / MIN low / LATEST close, adds volume and carries the
-// arriving wap/count; a bar reaching the boundary emits the whole grown IB
-// bar and clears growing.
-fn accumulate(
-  growing_target_sourcebar: Option(IbSourceBar),
+// The synthesis: ONE arriving IB bar into ONE growing IB bar of the target
+// period. The target period is a VALUE (`interval.Interval`), not nine
+// hand-copied function names (R102: one name per concept — the nine old
+// names were the nine `Interval` variants copied by hand).
+//
+// The growing bar is IB's OWN bar of the TARGET period — its variant says
+// the period (R13 / R21) — so the door `to_sourcebar(..)` can take it (R108:
+// the IB bar is IB's shape; the standard bar is the system's view; the door
+// is where the two meet). The first arrival OPENS the period: its values are
+// re-typed into the target variant. A later arrival inside the period
+// MERGES into it: the first open is kept, the high is the largest, the low
+// is the smallest, the close is the latest, the volume is the sum, and
+// wap / count are the latest. An arrival ON the boundary CLOSES the period:
+// the whole grown bar is emitted and the growing value goes back to None.
+//
+// Gleam cannot build a variant generically — a constructor takes its fields
+// one by one — so each of the nine system periods has its own branch below.
+// That price is paid ONCE, in these two functions, and it is not spread over
+// nine names.
+pub fn accumulate(
+  growing_ib_sourcebar: Option(IbSourceBar),
   arriving_ib_sourcebar: IbSourceBar,
   target_interval: interval.Interval,
-  compose_ib_sourcebar: fn(
-    Timestamp,
-    Float,
-    Float,
-    Float,
-    Float,
-    Int,
-    Float,
-    Int,
-  ) -> IbSourceBar,
 ) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  case growing_target_sourcebar {
+  case growing_ib_sourcebar {
     None -> #(
       None,
-      Some(compose_ib_sourcebar(
-        arriving_ib_sourcebar.time,
-        arriving_ib_sourcebar.open,
-        arriving_ib_sourcebar.high,
-        arriving_ib_sourcebar.low,
-        arriving_ib_sourcebar.close,
-        arriving_ib_sourcebar.volume,
-        arriving_ib_sourcebar.wap,
-        arriving_ib_sourcebar.count,
-      )),
+      Some(first_ib_sourcebar(arriving_ib_sourcebar, target_interval)),
     )
-    Some(growing_target_sourcebar) ->
+    Some(growing_ib_sourcebar) ->
       case
         interval.sourcebar_closed(target_interval, arriving_ib_sourcebar.time)
       {
-        True -> #(Some(growing_target_sourcebar), None)
+        True -> #(Some(growing_ib_sourcebar), None)
         False -> #(
           None,
-          Some(compose_ib_sourcebar(
-            growing_target_sourcebar.time,
-            growing_target_sourcebar.open,
-            float.max(growing_target_sourcebar.high, arriving_ib_sourcebar.high),
-            float.min(growing_target_sourcebar.low, arriving_ib_sourcebar.low),
-            arriving_ib_sourcebar.close,
-            growing_target_sourcebar.volume + arriving_ib_sourcebar.volume,
-            arriving_ib_sourcebar.wap,
-            arriving_ib_sourcebar.count,
+          Some(merged_ib_sourcebar(
+            growing_ib_sourcebar,
+            arriving_ib_sourcebar,
+            target_interval,
           )),
         )
       }
   }
 }
 
-/// ONE arriving five-second IB bar accumulated toward ONE UTC one-minute
-/// period. Reads `growing_target_sourcebar` (an IB bar) and this arriving bar;
-/// writes `#(closed, growing)` of IB bars. On the boundary the closed
-/// `IbSourceBarOneMinute` is handed to `to_sourcebar(..)` for the standard door.
-pub fn five_second_to_one_minute(
-  growing_target_sourcebar: Option(IbSourceBar),
+// The period's FIRST bar: the arriving bar's own values, re-typed into the
+// target period's variant. Nothing is merged — there is no earlier bar.
+fn first_ib_sourcebar(
   arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalOneMinute,
-    IbSourceBarOneMinute,
-  )
+  target_interval: interval.Interval,
+) -> IbSourceBar {
+  case target_interval {
+    interval.IntervalOneMinute ->
+      IbSourceBarOneMinute(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalThreeMinute ->
+      IbSourceBarThreeMinute(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalFifteenMinute ->
+      IbSourceBarFifteenMinute(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalThirtyMinute ->
+      IbSourceBarThirtyMinute(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalOneHour ->
+      IbSourceBarOneHour(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalFourHour ->
+      IbSourceBarFourHour(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalOneDay ->
+      IbSourceBarOneDay(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalOneWeek ->
+      IbSourceBarOneWeek(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalOneMonth ->
+      IbSourceBarOneMonth(
+        time: arriving_ib_sourcebar.time,
+        open: arriving_ib_sourcebar.open,
+        high: arriving_ib_sourcebar.high,
+        low: arriving_ib_sourcebar.low,
+        close: arriving_ib_sourcebar.close,
+        volume: arriving_ib_sourcebar.volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+  }
 }
 
-/// ONE arriving five-second IB bar accumulated toward ONE UTC three-minute
-/// period; on the boundary emits ONE whole `IbSourceBarThreeMinute`.
-pub fn five_second_to_three_minute(
-  growing_target_sourcebar: Option(IbSourceBar),
+// The period's MERGED bar: the growing bar and the arriving bar, combined
+// and re-typed into the target period's variant. The first open is kept, the
+// high is the largest of the two, the low is the smallest, the close is the
+// arriving one, the volume is the sum, and wap / count are the arriving ones
+// (the arriving bar is the later fact about all three).
+fn merged_ib_sourcebar(
+  growing_ib_sourcebar: IbSourceBar,
   arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalThreeMinute,
-    IbSourceBarThreeMinute,
-  )
-}
-
-/// ONE arriving five-second IB bar accumulated toward ONE UTC fifteen-minute
-/// period; on the boundary emits ONE whole `IbSourceBarFifteenMinute`.
-pub fn five_second_to_fifteen_minute(
-  growing_target_sourcebar: Option(IbSourceBar),
-  arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalFifteenMinute,
-    IbSourceBarFifteenMinute,
-  )
-}
-
-/// ONE arriving five-second IB bar accumulated toward ONE UTC thirty-minute
-/// period; on the boundary emits ONE whole `IbSourceBarThirtyMinute`.
-pub fn five_second_to_thirty_minute(
-  growing_target_sourcebar: Option(IbSourceBar),
-  arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalThirtyMinute,
-    IbSourceBarThirtyMinute,
-  )
-}
-
-/// ONE arriving five-second IB bar accumulated toward ONE UTC one-hour
-/// period; on the boundary emits ONE whole `IbSourceBarOneHour`.
-pub fn five_second_to_one_hour(
-  growing_target_sourcebar: Option(IbSourceBar),
-  arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalOneHour,
-    IbSourceBarOneHour,
-  )
-}
-
-/// ONE arriving five-second IB bar accumulated toward ONE UTC four-hour
-/// period; on the boundary emits ONE whole `IbSourceBarFourHour`.
-pub fn five_second_to_four_hour(
-  growing_target_sourcebar: Option(IbSourceBar),
-  arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalFourHour,
-    IbSourceBarFourHour,
-  )
-}
-
-/// ONE arriving five-second IB bar accumulated toward ONE UTC one-day
-/// period; on the boundary emits ONE whole `IbSourceBarOneDay`.
-pub fn five_second_to_one_day(
-  growing_target_sourcebar: Option(IbSourceBar),
-  arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalOneDay,
-    IbSourceBarOneDay,
-  )
-}
-
-/// ONE arriving five-second IB bar accumulated toward ONE UTC one-week
-/// period; on the boundary emits ONE whole `IbSourceBarOneWeek`.
-pub fn five_second_to_one_week(
-  growing_target_sourcebar: Option(IbSourceBar),
-  arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalOneWeek,
-    IbSourceBarOneWeek,
-  )
-}
-
-/// ONE arriving five-second IB bar accumulated toward ONE UTC one-month
-/// period; on the boundary emits ONE whole `IbSourceBarOneMonth`.
-pub fn five_second_to_one_month(
-  growing_target_sourcebar: Option(IbSourceBar),
-  arriving_ib_sourcebar: IbSourceBar,
-) -> #(Option(IbSourceBar), Option(IbSourceBar)) {
-  accumulate(
-    growing_target_sourcebar,
-    arriving_ib_sourcebar,
-    interval.IntervalOneMonth,
-    IbSourceBarOneMonth,
-  )
+  target_interval: interval.Interval,
+) -> IbSourceBar {
+  let high = float.max(growing_ib_sourcebar.high, arriving_ib_sourcebar.high)
+  let low = float.min(growing_ib_sourcebar.low, arriving_ib_sourcebar.low)
+  let volume = growing_ib_sourcebar.volume + arriving_ib_sourcebar.volume
+  case target_interval {
+    interval.IntervalOneMinute ->
+      IbSourceBarOneMinute(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalThreeMinute ->
+      IbSourceBarThreeMinute(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalFifteenMinute ->
+      IbSourceBarFifteenMinute(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalThirtyMinute ->
+      IbSourceBarThirtyMinute(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalOneHour ->
+      IbSourceBarOneHour(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalFourHour ->
+      IbSourceBarFourHour(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalOneDay ->
+      IbSourceBarOneDay(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalOneWeek ->
+      IbSourceBarOneWeek(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+    interval.IntervalOneMonth ->
+      IbSourceBarOneMonth(
+        time: growing_ib_sourcebar.time,
+        open: growing_ib_sourcebar.open,
+        high: high,
+        low: low,
+        close: arriving_ib_sourcebar.close,
+        volume: volume,
+        wap: arriving_ib_sourcebar.wap,
+        count: arriving_ib_sourcebar.count,
+      )
+  }
 }
 
 /// Why an IB data-source operation is not available yet. One constructor per

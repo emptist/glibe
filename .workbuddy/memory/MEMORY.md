@@ -29,6 +29,7 @@ Gleam 知识：~/gits/gl-center skill + references/gleam-core.md（判 Gleam 前
 F1 代码先测试后 · F2 删旧函数后把旧测试改成测新函数 · F3 把提问当裁决 · F4 **伪造引用**
 （把 glib 的话标成 owner 的话，累计三次）· F5 批量改文件不看语义 · F6 批量改不校验行数 ·
 F7 自己发明形态 · F8 过程式/位置式命名 · F9 手写全字段 · F10 **测 Erlang 推 Gleam**
+ · F11 **批量替换的结束标记没先验**（awk splice 的 `skip` 没关 ⇒ 文件尾部 111 行被删 ⇒ 靠 `git checkout` 救回）
 （Gleam `/.` 除零 = 0.0，Erlang 的 `/` 才崩 ⇒ 两个语言分别实测）。
 ⚠ **F1/F4/F6 出现过三次以上** ⇒ 这三个形状是最高频的坑，改代码前逐条对照。
 
@@ -43,6 +44,7 @@ F7 自己发明形态 · F8 过程式/位置式命名 · F9 手写全字段 · F
 - **R104.1 浮点（官方文档）**：Erlang target = 64-bit IEEE 754，**无 NaN/Infinity**（溢出抛错），**除零 = 0.0**（Gleam 定义；Erlang 的 `/` 才 `badarith`）；浮点比较用官方 `loosely_equals`/`loosely_compare` ⇒ **测试不挑"能整除"的输入**。
 - **R105 两条判据分开**：①**这个概念/形态是 owner 说的吗**（归属）②**这个读者存在吗**（存在性）⇒ 混用会把"缺应用层"误判成"AI 垃圾"（glib 本来有 web/dashboard/wisp 层，glibe 重写时漏了）。
 - **R107 type 是最小单元（owner 2026-12-25 law）**：*"既然你设计了 type 就不要去拆分它，
+- **R108 数据源各自的 type 反映各自的实际**（owner 2026-12-27）：provider 的 type = 那个源的真形状（IB 21 个 barSize + `wap`/`count`）⇒ **不许为对齐标准 type 而改名/删字段**；标准 `SourceBar` 正是「对齐」的产物 ⇒ 两个 type 的同义字段名**可以不同**（IB 的 `time` ↔ 系统的 `timestamp`）⇒ **门**是它们相遇的地方。
   既然你认识你爸爸，就不要把你爸爸拆成解剖台上的一堆肉，然后再去拼装"* ⇒ **判据：一个函数
   同时需要同一 record 的两个以上字段 ⇒ 它该收那个 record 本身**（参数 / 返回值 / 函数类型
   三条推论）。**机制（会大声响）**：`scripts/check-split-types.sh` + `docs/SPLIT-TYPE-ALLOWED.txt`
@@ -69,13 +71,21 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - 工具链：`export PATH="/opt/homebrew/bin:$PATH"`。**sed 不可信**（toybox）⇒ 用编辑工具精确替换 / `ed` / `awk`，**不按行号盲改**；**禁 Python**。
 - 改完必须**逐个复核**（批量改测试数据尤其要——语义在数据里）。
 
-## 状态（分支 some-list-to-dict；**165 passed · 六门禁 0 · WAE 9**）
-> **⚠ 新会话第一件事：读 `docs/ISSUE-2026-12-27-global-cleanup.md` §8 + §9**
-> （**Plan 的复查结果**：4 处说错 / 3 处漏扫 / 1 处自相矛盾 —— 已在 §8 逐条改正；
-> §9 是**修正后的批次表**，编号统一为 **21-08**）。
-> **开工第一步 = batch 21-08-2（IB）**，顺序见 §9.2；
-> **§9.3 已答掉"开工前必答问题"**：`accumulate` 生产零读者 ⇒ 整条 IB 聚合链没接上
-> ⇒ **改形状、不改接线、也不删整条链**（R105 判据②：欠账 ≠ 垃圾；R42：IB 聚合该抄）。
+## 状态（分支 some-list-to-dict；**172 passed · 六门禁 0 · WAE 9**）
+> **⚠ 新会话第一件事：读 `docs/ISSUE-2026-12-27-global-cleanup.md` §10 + §11**
+> （**自上而下**的概念体系与命名 + **batch 21-08-2 的执行记录**）。
+> **第二件事：读 `docs/RULINGS.md` 的 R108**（owner 12-27 的 law：数据源各自的 type
+> 反映各自的实际 ⇒ **不强行对齐**；两个 type 的同义字段名可以不同，**门**是它们相遇的地方）。
+> ⇒ **batch 21-08-2 DONE**（IB 合成）：**一个** `accumulate(growing_ib_sourcebar,
+> arriving_ib_sourcebar, target_interval)`（九个 `five_second_to_*` 全删 · 八参数函数类型删 ·
+> 变体选择收进 `first_ib_sourcebar` / `merged_ib_sourcebar`）+ **修一个真缺陷**
+> （`sourcebar_closed(IntervalOneMinute, _)`：`True` ⇒ `seconds % 60 == 0`）。
+> ⇒ **下一批 = 21-08-3（binance `build_binance_kline` 摊平 12 字段）**。
+> ⚠ **WAE 基线 9 条 = 4 todo + 5 unused argument**（ib/sourcebar.gleam:804/805/814/872/873），
+> **不是**"4+4+1"（Plan §2.4 的分解曾写错，已在 issue §8.2-P2 改正）。
+> ⚠ **zsh 坑**：参数展开**不分词**（`for f in $VAR` 不分，只有 `$(...)` 分）；
+> **`path` 是特殊变量**（绑 `PATH`）⇒ 循环里赋值会清空 PATH。
+> ⚠ **F11**：批量替换的**结束标记必须先验**（awk splice 的 `skip` 没关 ⇒ 尾部 111 行被删）。
 > **第二件事：读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §11-13**（owner 12-25/26 判词 + batch 3/4 形状）。
 > ⚠ **WAE 基线 9 条 = 4 todo + 5 unused argument**（ib/sourcebar.gleam:804/805/814/872/873），
 > **不是**"4+4+1"（Plan §2.4 的分解曾写错，已在 issue §8.2-P2 改正）。

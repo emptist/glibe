@@ -96,7 +96,7 @@
 //// NO `idx` FIELD (owner 2026-12-05, final): SourceBar carries NO ordinal.
 //// The two conditions owner gave for that field being unnecessary are both
 //// met — (1) fine→coarse composition happens in the provider's own type
-//// (`ib/sourcebar.five_second_to_*`), so the standard variant hides every
+//// (`ib/sourcebar.accumulate(..)`), so the standard variant hides every
 //// source-specific detail; (2) `sourcebar_gate(..)` stays in `timeframe` because
 //// the closed variant already names its interval (no instrument dispatch).
 //// The per-(broker,symbol,interval) continuous ordinal lives on

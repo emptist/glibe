@@ -2,6 +2,7 @@
 # 理由三类：欠账（应用层缺失，owner 12-16）/ 骨架（owner 的待办）/ 入口。
 # 新增候选 ⇒ scripts/check-dead-code.sh 退出码 1。
 account_id_to_string
+accumulate
 bar_error_text
 binance_stream_update_interval_ms
 branch_size
@@ -11,15 +12,6 @@ enter_exit_move
 export
 fetch_historical_bars
 fetch_klines
-five_second_to_fifteen_minute
-five_second_to_four_hour
-five_second_to_one_day
-five_second_to_one_hour
-five_second_to_one_minute
-five_second_to_one_month
-five_second_to_one_week
-five_second_to_thirty_minute
-five_second_to_three_minute
 for_interval_default
 from_string
 get_binance_account

@@ -1,5 +1,6 @@
 # R107 的允许清单：全仓「参数≥3 或返回 tuple」的函数（每个都登记了理由）。
-# 理由见 docs/ISSUE-2026-12-15-metric-layer-detour.md §12 与 §13。
+# 理由见 docs/ISSUE-2026-12-15-metric-layer-detour.md §12 与 §13，
+# 以及 docs/ISSUE-2026-12-27-global-cleanup.md §11。
 src/glibe/binance/history.gleam:build_binance_kline
 src/glibe/binance/history.gleam:decode_klines
 src/glibe/binance/history.gleam:fetch_klines
@@ -15,15 +16,7 @@ src/glibe/config.gleam:per_interval
 src/glibe/desk.gleam:put_broker
 src/glibe/desk_ingest.gleam:feed
 src/glibe/ib/sourcebar.gleam:accumulate
-src/glibe/ib/sourcebar.gleam:five_second_to_fifteen_minute
-src/glibe/ib/sourcebar.gleam:five_second_to_four_hour
-src/glibe/ib/sourcebar.gleam:five_second_to_one_day
-src/glibe/ib/sourcebar.gleam:five_second_to_one_hour
-src/glibe/ib/sourcebar.gleam:five_second_to_one_minute
-src/glibe/ib/sourcebar.gleam:five_second_to_one_month
-src/glibe/ib/sourcebar.gleam:five_second_to_one_week
-src/glibe/ib/sourcebar.gleam:five_second_to_thirty_minute
-src/glibe/ib/sourcebar.gleam:five_second_to_three_minute
+src/glibe/ib/sourcebar.gleam:merged_ib_sourcebar
 src/glibe/instrument.gleam:put_timeframe
 src/glibe/kdj.gleam:batch_window
 src/glibe/kdj.gleam:fold_extrema

@@ -9506,3 +9506,33 @@ owner 逐字：
 `src/glibe/bollinger.gleam`：`sigma_value`(6 裸数字) · `band`(7 元 tuple) · `write_band` ·
 `sigma_stream`（撒谎的名字）**全删** ⇒ 现在是
 `band(working_databar, archived_databar, databar_dict, settings) -> DataBar`。
+
+## R108 — **数据源各自的 type 反映各自的实际**（owner 2026-12-27 的 law）
+
+owner 逐字：
+
+> *"数据源各自定义和标准 sourcebar 定义，要清楚，数据源反映数据源自己的实际情况，
+> 不要强行脱离实际直接对齐，那样还需要标准 sourcebar 干什么？"*
+
+### 判据
+
+1. **provider 的 type = 那个数据源的真形状**
+   （IB：21 个官方 barSize + `wap` + `count`；Binance：12 个 kline 字段）
+   ⇒ **不许为了"与标准 type 对齐"而改 provider 的 type**（改名、删字段、合并变体都不许）。
+2. **标准的 `SourceBar` = 系统自己的简化视图** ⇒ **它存在的理由正是"各 provider 的形状不一样"**。
+3. ⇒ **门（`to_sourcebar`）是形状转换发生的地方** ⇒ **两个 type 的同义字段名可以不同**
+   （IB 的 `time` ↔ 系统的 `timestamp`）—— 那正是门要做的事，不是矛盾。
+4. ⇒ **provider 的字段即使系统眼下用不到（IB 的 `wap` / `count`）也不删** ——
+   它反映实际，是接线时要用的事实。
+
+### 与既有 R 的关系
+
+- **R107**（type 是最小单元）管"**别把一个 record 拆成零件传**"；
+- **R108** 管"**别把 provider 的形状改成系统的形状**" ⇒ 两条不冲突，方向相反地各自守着一头。
+- **R13 / R21**（闭集=type · 全名构造子）仍是变体与命名的地基。
+
+### 代价（必须一起记）
+
+- **同义字段名在系统里会有两套**（`IbSourceBar.time` / `SourceBar.timestamp`）⇒
+  **这不是"乱名字"，是门两侧各自的真名** ⇒ 谁在写代码要认得出自己站在门的哪一侧。
+- ⇒ **禁止的推理**："这个字段在标准 type 里叫 `timestamp`，所以 IB 那边也该叫 `timestamp`" ❌

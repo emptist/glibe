@@ -293,10 +293,13 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   `scripts/check-dead-code.sh`（G2 无读者，42 个已登记，理由见 `docs/DEBT-REGISTER.md`）。
   - [x] **21-08-1 机制 + 欠账登记**：两个脚本 + `DEBT-REGISTER.md` + 允许清单；
     **探针自证**（塞一个死函数 ⇒ 脚本红 ⇒ 移除 ⇒ 绿）。
-  - [ ] **21-08-2 A2+A3（IB）**：`accumulate` 的**八参数函数类型**
-    `fn(Timestamp, Float, Float, Float, Float, Int, Float, Int) -> IbSourceBar`
-    ⇒ **三参**（growing / arriving / target_interval），变体选择收进内部 case，
-    聚合一处 ⇒ 删九个**孤儿** `five_second_to_*`（**改形状，不改接线，不删整条链** —— 见 issue §9.3）。
+  - [x] **21-08-2 A2+A3（IB）**：**一个** `accumulate(growing_ib_sourcebar,
+    arriving_ib_sourcebar, target_interval)` —— 九个 `five_second_to_*` 全删（那九个名字
+    = `Interval` 的九个变体手工抄成的 ⇒ R102 一个概念一个名字）· **八参数函数类型删**
+    （R107 拆骨）· 变体选择收进 `first_ib_sourcebar` / `merged_ib_sourcebar`（Gleam 不能
+    泛型构造变体 ⇒ 代价只付一次）· **修真缺陷**：`sourcebar_closed(IntervalOneMinute, _)`
+    从 `True` 改成 `seconds % 60 == 0`（唯一读者是五秒合成 ⇒ `True` 会让一分钟产出 12 根）。
+    **172 passed · 六门禁 0 · WAE 9**；见 issue §11。
   - [ ] **21-08-3 A1（binance）**：`build_binance_kline` 的 12 个参数 ⇒ 一个共享字段 record
     （**不改 JSON 字段**）。
   - [ ] **21-08-4 G3**：4 处失效引用/撒谎注释（`databar.gleam:161` · `kdj.gleam:49-52` ·

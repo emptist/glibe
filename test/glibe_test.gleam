@@ -15,7 +15,7 @@
 //// `binance_kline_to_sourcebar_test` (2026-11-14),
 //// `to_databar_takes_idx_argument_test` (owner 2026-12-05), `symbol_codec_shape_test`
 //// round-trip (2026-11-17), three `ib_composition_*` tests (start / accumulate /
-//// close, pinning the nine `five_second_to_*` bodies), two `instrument_*` tests
+//// close, pinning `ib/sourcebar.accumulate(..)`), two `instrument_*` tests
 //// (Dict round-trip; compose dispatch writing growing back), three `leaf_*`
 //// tests (birth + readers, leaf_size idx arithmetic, cma_recurrence), three
 //// `branch_*` tests (readers + polarity, recognition, exited-head), two

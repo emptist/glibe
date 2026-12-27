@@ -38,7 +38,7 @@
 ////
 //// WHY THIS MODULE HOLDS NO COMPOSITION (corrected 2026-11-30). The
 //// former design dispatched ONE arriving IB five-second bar by the
-//// `Interval` key to one of nine `five_second_to_*` functions here. Owner
+//// `Interval` key to `ib/sourcebar.accumulate(..)` here. Owner
 //// ruled that wrong on two counts: (1) those functions compose IB's OWN
 //// type into IB's OWN larger type and belong in `ib/sourcebar.gleam` (R50,
 //// *"even if it is called, it should be defined in its belonging to

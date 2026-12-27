@@ -58,7 +58,7 @@
 //// `to_sourcebar(..)` is a one-to-one mapping and every `SourceBar` interval has
 //// a way in. A source that does NOT serve them — IB's realtime stream
 //// gives only five seconds — composes them inside its OWN module:
-//// `ib/sourcebar.five_second_to_*` builds IB's larger variants and
+//// `ib/sourcebar.accumulate(..)` builds IB's larger variants and
 //// `ib/sourcebar.to_sourcebar` transforms the result. R50 (owner, verbatim):
 //// *"even if it is called, it should be defined in its belonging to
 //// module"*: composition and transformation both live in the provider's

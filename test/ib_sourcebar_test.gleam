@@ -45,7 +45,7 @@ pub fn ib_to_sourcebar_shape_test() {
 /// five-second IB bar has no standard counterpart: refusing it here is the
 /// typed, honest answer, and composition is the route from five seconds to a
 /// standard bar.
-pub fn ib_five_second_to_sourcebar_test() {
+pub fn ib_five_second_bar_has_no_standard_counterpart_test() {
   assert ib_sourcebar.to_sourcebar(sample_ib_bar()) == Error(Nil)
 }
 
@@ -76,68 +76,11 @@ pub fn ib_one_minute_to_sourcebar_test() {
     ))
 }
 
-/// ③ Composition builds IB's OWN one-hour variant, not a standard one. The
-/// growing value is IB's type; the arriving bar is IB's type; the emitted
-/// closed bar is IB's type. Conversion to standard is a separate step.
-pub fn ib_composition_builds_ib_variant_test() {
-  let #(closed, growing) =
-    ib_sourcebar.five_second_to_one_hour(None, sample_ib_bar())
-  assert closed == None
-  assert growing
-    == Some(ib_sourcebar.IbSourceBarOneHour(
-      time: timestamp.from_unix_seconds(100),
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-      wap: 10.5,
-      count: 3,
-    ))
-}
-
-/// ③ When the UTC boundary is reached, the whole grown IB bar is emitted and
-/// growing returns to None. Converting THAT bar yields the standard variant,
-/// carrying closed: None because IB has no closed field of its own.
-pub fn ib_composition_converts_to_standard_test() {
-  let grown =
-    ib_sourcebar.IbSourceBarOneHour(
-      time: timestamp.from_unix_seconds(100),
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-      wap: 10.5,
-      count: 3,
-    )
-  let boundary_bar =
-    ib_sourcebar.IbSourceBarFiveSecond(
-      time: timestamp.from_unix_seconds(3600),
-      open: 11.0,
-      high: 11.5,
-      low: 10.5,
-      close: 11.2,
-      volume: 7,
-      wap: 0.0,
-      count: 1,
-    )
-  let #(closed, growing) =
-    ib_sourcebar.five_second_to_one_hour(Some(grown), boundary_bar)
-  assert growing == None
-  assert closed == Some(grown)
-  assert ib_sourcebar.to_sourcebar(grown)
-    == Ok(sourcebar.SourceBarOneHour(
-      timestamp: timestamp.from_unix_seconds(100),
-      open: 10.0,
-      high: 12.0,
-      low: 9.0,
-      close: 11.0,
-      volume: 5,
-      closed: None,
-    ))
-}
-
+/// ③ Composition builds IB's OWN variant, not a standard one. The growing
+/// value is IB's type; the arriving bar is IB's type; the emitted closed bar
+/// is IB's type. Conversion to standard is a separate step.
+/// (The composition tests moved to `test/glibe/ib_synthesis_test.gleam` when
+/// the nine `five_second_to_*` functions became ONE `accumulate(..)`.)
 /// The official per-barSize limits are a TOTAL table over the closed 21-size
 /// set — one entry per barSize, no duplicates (R13). This is the "defined
 /// sufficiently" owner asked for: the limits are code values in ib's module,

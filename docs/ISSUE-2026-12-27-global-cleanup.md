@@ -300,3 +300,86 @@
   **无论有没有读者都该做**（前者是 G5 复制残渣，后两者是 R107 拆骨）；
 - **不改接线** —— 接线是"补应用层"，是另一个使命（Q2 已定：本轮不补）；
 - ⇒ **不删整条链**：IB 聚合是 glib 有、glibe 按 R42 该抄的能力 ⇒ 删它是**删功能**，不是清垃圾。
+
+---
+
+## 10. **自上而下**（owner 2026-12-27 15:35：*"避免自下而上整理，逆 GDLTDD 流程顺序而走会混乱不堪。自上而下整理，从宏观到微观，设计命名，概念体系，清清楚楚"*）
+
+⚠ **这一节推翻本文件 §8/§9 的部分结论** —— 上一轮我在**自下而上**地改函数（先看见 `time` 就改 `time`），
+方向错了 ⇒ 先把**概念体系与命名**定下来，函数与测试才是它的结果。
+
+### 10.1 这一层的三级概念（宏观 → 微观）
+
+| 级 | 概念 | type | 变体 = 周期？ |
+|---|---|---|---|
+| **0** | 系统的周期词汇 | `Interval`（**9** 个闭集） | —— |
+| **1** | **系统的 bar**（管道唯一入口） | `SourceBar`（**9** 变体） | ✅ 与 `Interval` **一一对应** |
+| **2** | **provider 自己的 bar** | `IbSourceBar`（**21** 变体 = IB 官方 21 个 barSize） | ✅（owner 12-01 要求补齐） |
+| **3** | provider → 系统 | ① `to_sourcebar(..)`（IB 的 bar 本来就是系统周期）② **合成**（IB 五秒 bar ⇒ 目标周期） | —— |
+
+⇒ **两条路径的终点都是系统的 bar** ⇒ **provider 的产物永远是系统的 bar** ✓ 概念自洽。
+⇒ **合成的归属确定在 IB 模块**：系统的 9 个周期里**没有五秒** ⇒ 五秒 bar 过不了 `to_sourcebar`
+⇒ 合成必须发生在门**之前** ⇒ 归 IB 模块（这也回答了待决 **D（provider 侧小周期合成归属）** 的这一半）。
+
+### 10.2 命名（**一个概念一个名字，名字全部来自 type 定义**）
+
+| 概念 | 名字 | 依据 |
+|---|---|---|
+| 系统的周期 | `Interval` | type 名 |
+| 系统的 bar | `SourceBar` | type 名 |
+| IB 自己的 bar | `IbSourceBar` | type 名 |
+| IB 的五秒 bar | `IbSourceBarFiveSecond` | **变体名**（合成链的源周期） |
+| bar 的时刻 | **各 type 各用各的**：`IbSourceBar.time`（**IB 的真名**）· `SourceBar.timestamp` / `DataBar.timestamp`（系统侧） | **R108**（owner 12-27）：provider 的 type 反映 provider 的实际 ⇒ 不强行对齐；两个名字在**门**那里相遇 |
+| 合成 | `accumulate` | 模块既有词汇（模块头第 78 行："合成 = …accumulate arriving"） |
+| 合成后的 bar | `merged_ib_sourcebar` | type 名 + 动作 |
+
+⚠ **删掉的九个名字**：`five_second_to_one_minute` … `five_second_to_one_month`
+—— 它们是 `Interval` 的 9 个变体**手工抄成的九个函数名** ⇒ **同一套事实三份名字**
+（`Interval` 变体 / `IbSourceBar` 变体 / 九个函数名）⇒ **正是 owner 说的"好几套"** ⇒ 删，
+一个 `accumulate(.., target_interval)` 顶掉。
+
+### 10.3 本批（21-08-2）要改的四件事
+
+1. **type**：`IbSourceBar.time` ⇒ `IbSourceBar.timestamp`（21 变体，同一概念一个名字）。
+2. **函数**：九个 `five_second_to_*` ⇒ **一个** `accumulate(growing_ib_sourcebar, arriving_ib_sourcebar, target_interval)`；
+   内部按 `target_interval` 取变体 ⇒ **删掉那个八参数函数类型**（R107 拆骨）。
+3. **网格**：`sourcebar_closed(IntervalOneMinute, _)` 现在是 `True` ⇒ IB 五秒流**每根就闭合**
+   （一分钟的合成会产出 12 根一分钟 bar）⇒ 该改成 `seconds % 60 == 0`。
+   ⚠ **日/周/月仍是已登记的欠账**（R29 / plan 04-02，`True`）⇒ 本批**不动**。
+4. **文档**：`api/interval.gleam` 的注释写着读者是"九个 `five_second_to_*`" ⇒ 随 2 一起改。
+
+### 10.4 **不做**的事（避免绕进去）
+
+- **不删整条 IB 链**（§9.3 已定：改形状、不改接线、不删能力）；
+- **不动 `Interval` 的 9 个变体**、**不动 21 个 IB 变体**（owner 定的）；
+- **不碰 `SourceBar` 的 9 变体**（管道入口）；
+- **不把日/周/月的网格欠账混进本批**（R29 的账在 R29 里还）；
+- **不改 `closed` 字段的语义**。
+
+---
+
+## 11. **batch 21-08-2（IB 合成）—— 执行记录**
+
+### 11.1 改了什么（六件）
+
+| # | 改 | 为什么 |
+|---|---|---|
+| 1 | 九个 `five_second_to_*` ⇒ **一个** `accumulate(growing_ib_sourcebar, arriving_ib_sourcebar, target_interval)` | 那九个名字 = `Interval` 的九个变体**手工抄成的九个函数名** ⇒ 同一套事实三份名字 ⇒ **R102「一个概念一个名字」** |
+| 2 | 删掉 `accumulate` 的第四参 `fn(Timestamp, Float×4, Int, Float, Int) -> IbSourceBar` | **R107 拆骨**：把 `IbSourceBar` 的 8 个字段摊平成一个函数类型 |
+| 3 | 变体选择收进两个私有助手 `first_ib_sourcebar` / `merged_ib_sourcebar` | **Gleam 不能泛型构造变体**（构造子逐字段收）⇒ 这是语言的事实 ⇒ 代价只付一次，不摊到九个函数里 |
+| 4 | **`sourcebar_closed(IntervalOneMinute, _)`：`True` ⇒ `seconds % 60 == 0`** | **缺陷**：唯一读者是 IB 五秒合成 ⇒ `True` 让**每根五秒 bar 都闭合一根一分钟 bar**（一分钟产出 12 根）。原注释那句"one-minute bar's every arrival closes it at the source"说的是**标准门**，不是这个函数的读者 |
+| 5 | 8 处文档引用已删的 `five_second_to_*` ⇒ 改 | **G3**（活动文档不能撒谎）；⚠ **owner 逐字引用区不动**（`api/sourcebar.gleam:16` 的引文） |
+| 6 | `IbSourceBar.time` **不改** | **R108**：IB 的字段就叫 `time`；系统的 `SourceBar.timestamp` 是另一侧的名字 ⇒ 两个名字**在门那里相遇**（我今天一度要统一命名，**已撤回**） |
+
+### 11.2 门禁
+
+**172 passed · 六门禁 0 · WAE 9（基线 = 4 todo + 5 unused argument）**。
+两个机制脚本**都响了**（各有一个新候选）⇒ 理由已登记：
+- `merged_ib_sourcebar`（3 参）⇒ R107 清单；三个参数是**三样不同的东西**（长着的 bar / 到达的 bar / 目标周期），不是同一 record 的零件；
+- `accumulate`（无生产读者）⇒ G2 清单，判为**欠账**（IB provider 未接线）。
+
+### 11.3 留着的欠账（**本批不做**）
+
+- **日/周/月的网格仍是 `True`**（R29 / plan 04-02 已登记的账）⇒ **日/周/月的合成目前攒不起来**（每根五秒 bar 就闭合）⇒ 本批**不动已登记的账**；
+  ⇒ **后果**：§9 批次表里"九个周期各一个测试"**被修正为六个**（1m / 3m / 15m / 30m / 1h / 4h —— 日内可算的）**+ 一分钟网格 + 边界 + 形状**；
+- **`accumulate` 没有生产读者** ⇒ IB provider 未接线 ⇒ 欠账（登记不删）。

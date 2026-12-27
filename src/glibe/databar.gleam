@@ -50,7 +50,7 @@
 //// changes a `DataBar`'s period. A source that lacks an interval composes
 //// finer bars into its OWN larger variant and transforms it with
 //// `to_sourcebar(..)` — IB does this inside `ib/sourcebar` with
-//// `five_second_to_*` building `IbSourceBarOneHour` etc. — so only a
+//// `ib/sourcebar.accumulate(..)` building `IbSourceBarOneHour` etc. — so only a
 //// standard `SourceBar` reaches the system. That work ends before
 //// `sourcebar.to_databar(..)` gives this bar its one whole birth.
 //// So this type is ONE record, not a family, and holds no `interval`

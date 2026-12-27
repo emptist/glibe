@@ -17,7 +17,7 @@
 //// provider must be able to write. A provider that serves them all
 //// (Binance) maps one-to-one; a provider that serves only a finer native
 //// granularity (IB's five seconds) writes one composition function per
-//// constructor in ITS OWN module (`ib/sourcebar.five_second_to_*`). That
+//// constructor in ITS OWN module (`ib/sourcebar.accumulate(..)`). That
 //// finer native span is a variant of THAT source's bar, never a tenth
 //// `Interval` and never a tenth standard `SourceBar` variant. Owner
 //// 2026-11-13: *"转换周期的工作是在SourceBar层面完成的"*, so the change
@@ -127,12 +127,14 @@ pub fn from_string(name: String) -> Result(Interval, Nil) {
 /// interval has closed at that `Timestamp` on the UTC unix-second grid
 /// (R27 / R29).
 ///
-/// The readers are `ib/sourcebar.five_second_to_one_minute` and its eight
-/// siblings: each takes ONE arriving five-second bar and uses this grid to
-/// know whether a whole bar of the target interval has closed. They live in
-/// the data-source module and build IB's OWN larger variant; the boundary is
-/// a PERIOD, not a count of bars. No `Interval` value is handed into them —
-/// each function's name fixes its target grade (R23 / R37).
+/// The reader is `ib/sourcebar.accumulate(..)`: it takes ONE arriving IB bar
+/// and uses this grid to know whether a whole bar of the target period has
+/// closed. It lives in the data-source module and builds IB's OWN larger
+/// variant; the boundary is a PERIOD, not a count of bars. The target period
+/// is the `Interval` VALUE it is handed — one name for one concept (R102),
+/// where before there were nine functions whose names each carried their own
+/// copy of the period (R108: the IB bar is IB's shape; the standard bar is
+/// the system's view; the door is where the two meet).
 ///
 /// `sourcebar` names the one Type in this question and `closed` is the
 /// verb IN the name. A candle's `open` means open and its `close` means
@@ -145,11 +147,12 @@ pub fn sourcebar_closed(interval: Interval, timestamp: Timestamp) -> Bool {
   let #(seconds, _nanoseconds) =
     timestamp.to_unix_seconds_and_nanoseconds(timestamp)
   case interval {
-    // A one-minute bar's every arrival closes it at the source; the finer
-    // sub-daily grids are the unix-second modulo R27 names. Daily, weekly and
-    // monthly keep their historical `True` — the UTC/market-calendar grid for
-    // them is explicit deferred debt (R29 / plan 04-02), not invented here.
-    IntervalOneMinute -> True
+    // The synthesis feeds IB's five-second bars, so a one-minute period
+    // closes on the MINUTE boundary — the same unix-second modulo the finer
+    // grids use (R27 / R29). Daily, weekly and monthly keep their historical
+    // `True` — the UTC/market-calendar grid for them is explicit deferred
+    // debt (R29 / plan 04-02), not invented here.
+    IntervalOneMinute -> seconds % 60 == 0
     IntervalThreeMinute -> seconds % 180 == 0
     IntervalFifteenMinute -> seconds % 900 == 0
     IntervalThirtyMinute -> seconds % 1800 == 0
