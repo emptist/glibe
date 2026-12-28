@@ -79,8 +79,7 @@ pub fn ib_one_minute_to_sourcebar_test() {
 /// ③ Composition builds IB's OWN variant, not a standard one. The growing
 /// value is IB's type; the arriving bar is IB's type; the emitted closed bar
 /// is IB's type. Conversion to standard is a separate step.
-/// (The composition tests moved to `test/glibe/ib_synthesis_test.gleam` when
-/// the nine `five_second_to_*` functions became ONE `accumulate(..)`.)
+/// The composition tests live in `test/glibe/ib_synthesis_test.gleam`.
 /// The official per-barSize limits are a TOTAL table over the closed 21-size
 /// set — one entry per barSize, no duplicates (R13). This is the "defined
 /// sufficiently" owner asked for: the limits are code values in ib's module,

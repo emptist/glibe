@@ -3,9 +3,8 @@
 //// Owner 2026-12-25 (verbatim): *"参数设计应该使用完整 type records，不应该拆成数字，
 //// 如果为了抽象出一种方法而搞数字游戏，那不如不要抽象"*.
 //// The abstraction DOES have two users — the five SMA series and KDJ's M — so it
-//// stays; what goes is the NUMBER GAME: the recurrence used to take five bare
-//// numbers (`sma_value(arriving, previous_mean, held, leaving, window)`) and
-//// every caller had to take the bar apart to feed it.
+//// stays; what goes is the NUMBER GAME: the recurrence takes the RECORDS
+//// themselves, so no caller has to take the bar apart to feed it.
 ////
 //// What this file pins:
 ////   * the entrance takes RECORDS (the bar, the previous bar, the settled bars,
@@ -17,10 +16,8 @@
 ////   * the hand-computed means, which are an INDEPENDENT check on the
 ////     recurrence.
 ////
-//// **THIS FILE REBUILDS A LOST BASELINE.** The hand-computed means (10 / 15 / 25)
-//// used to live here; commit `387ffd8` emptied the file while the comment in
-//// `test/sma_stream_test.gleam` kept pointing at the empty one (issue §11.1 G4).
-//// The three numbers are the same, computed by hand again:
+//// The hand-computed means (10 / 15 / 25) are computed by hand here — an
+//// INDEPENDENT check on the recurrence:
 ////   window = 2, closes 10 → 20 → 30
 ////     bar 1: nothing settled → the mean is the bar itself            ⇒ 10
 ////     bar 2: one held, none left → (1·10 + 20) / 2                   ⇒ 15

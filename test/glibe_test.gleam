@@ -17,7 +17,7 @@
 //// round-trip (2026-11-17), three `ib_composition_*` tests (start / accumulate /
 //// close, pinning `ib/sourcebar.accumulate(..)`), two `instrument_*` tests
 //// (Dict round-trip; compose dispatch writing growing back), three `leaf_*`
-//// tests (birth + readers, leaf_size idx arithmetic, cma_recurrence), three
+//// tests (birth + readers, leaf_size idx arithmetic, leaf_cma), three
 //// `branch_*` tests (readers + polarity, recognition, exited-head), two
 //// `timeframe_*` tests (sourcebar_gate door; archived prepends to head), and
 //// `whole_chain_by_identity_keys_test` (Desk ▸ Broker ▸ Instrument ▸
@@ -303,7 +303,8 @@ pub fn sourcebar_to_databar_birth_test() {
       volume: 100,
       closed: None,
     )
-  // Owner 2026-12-05: the ordinal is the second argument (from Timeframe.next_idx).
+  // Owner 2026-12-05: the ordinal is the second argument (the archived bar's
+  // idx plus one).
   assert sourcebar.to_databar(sourcebar_value, 7)
     == databar.DataBar(
       idx: 7,
@@ -917,7 +918,7 @@ pub fn branch_exited_by_bar_test() {
 /// Owner 2026-12-11 (R95): it holds NO state and takes no Timeframe — it is a
 /// DOOR, not a container operation. The RECORDING and the birth of
 /// `working_databar` are the next step, `sourcebar_to_databar(..)` (which has the
-/// Timeframe as its subject), with idx from `Timeframe.next_idx` (owner
+/// Timeframe as its subject), with idx the archived bar's idx plus one (owner
 /// 2026-12-05). An unqualified bar is refused with a typed reason (reject,
 /// never repair).
 pub fn timeframe_sourcebar_gate_test() {

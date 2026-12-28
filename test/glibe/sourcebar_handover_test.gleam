@@ -21,8 +21,8 @@
 ////   3. `databar_processing(..)` takes ONLY the Timeframe (no `databar` argument —
 ////      glib's `databar_processing(tf, databar, publish)` is not ported);
 ////   4. the TOP-LEVEL pipe is the three steps in the order the owner gave,
-////      and `working_databar_archived(..)` is the LAST of them (it used to be
-////      inside `databar_processing(..)`).
+////      and `working_databar_archived(..)` is the LAST of them — a step of its
+////      own, not a part of `databar_processing(..)`.
 
 import gleam/dict
 import gleam/option.{None, Some}
@@ -82,7 +82,7 @@ pub fn top_level_pipe_shape_test() {
 }
 
 /// Promise 2 (BEHAVIOUR): after the conversion, `working_databar` IS the
-/// converted bar — same close, same idx (the Timeframe's `next_idx`).
+/// converted bar — same close, same idx (the archived bar's idx plus one).
 pub fn conversion_fills_working_databar_test() {
   let timeframe = fixture_timeframe()
   let converted =

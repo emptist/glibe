@@ -1,0 +1,37 @@
+# 已删符号的残留清单 —— 活动文档里再提到它们就是撒谎（R83 第 4 条：
+# "每句话落盘前先问「这句话说的是系统里真实发生的事吗」。答不出就删掉重写成正面陈述"）。
+#
+# 判读：src/ 与 test/ 是活动代码与测试；docs/ 下除 RULINGS.md / ISSUE-*.md /
+# HANDOVER-*.md / PENDING_DECISIONS.md（历史档案，允许记录被删的东西）之外的文件也是活动文档。
+#
+# 格式：
+#   <符号>  —— <何时 / 为何删的>
+#   allow <文件路径> :: <该行必须含的片段>   —— 合法命中（owner 逐字，或明说"已删"）
+#
+# ⚠ 只登记 glibe 自己删掉的符号。glib（冻结的设计源）里的函数名不算 ——
+#   `glib/src/glib/sourcebar_export.gleam:41` 的 `accumulate(..)` 真实存在，
+#   引用它是合法的（issue §13.2 的误判就是把这两种混为一谈）。
+
+cma_value —— 21-06 batch 1（Leaf）：算术搬进 leaf_cma(..)
+cma_recurrence —— R93 §3.3：成了 cma_value 的一行包装（R88）
+next_idx —— R87：Timeframe 的 idx 字段，改由 archived_databar.idx + 1 承载
+sma_value —— batch 4（SMA）：五个裸数字改成 record
+sma_stream —— batch 4（SMA）：改成 sma_series(..) + sma(..)
+kdj_value —— 21-06 batch 2（KDJ）：裸数字层
+kdj_stream_with —— 21-06 batch 2（KDJ）
+sigma_value —— batch 3（Bollinger）
+write_band —— batch 3（Bollinger）
+build_binance_kline —— 21-08-3：12 个裸参数（R107）
+compose_ib_sourcebar —— 21-08-2：八参数函数类型（R107）
+indicator_state —— R103：13 槽无名 tuple
+bars_listed —— R95：Timeframe 不再自己数（idx 由 archived bar 承载）
+five_second_to_one_minute —— 21-08-2：九个合成函数（合成 = accumulate(..)）
+
+# ---- 合法命中 ----
+# owner 逐字引用：那是 owner 否决的原文，它的使命就是把被否的概念留在记录里（R83 第 2 条）。
+allow src/glibe/api/sourcebar.gleam :: five_second_to_one_minute
+allow src/glibe/timeframe.gleam :: next_idx 本身已经多余
+allow src/glibe/databar.gleam :: next_idx 本身已经多余
+# 明说"字段已删"的行：说的是删除这件事本身，是真的。
+allow src/glibe/api/sourcebar.gleam :: field is gone
+allow test/glibe/sourcebar_handover_test.gleam :: does NOT come from

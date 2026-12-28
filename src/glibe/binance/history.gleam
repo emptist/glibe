@@ -260,11 +260,8 @@ pub fn decode_binance_klines(
 /// interval and the twelve decoded values are filled into it. A Gleam
 /// constructor is a first-class value, so the variant's constructor is
 /// picked, not its fields spelled once per variant: the twelve field names
-/// appear ONCE in this module. This is the opposite of the deleted
-/// `build_binance_kline(..)`, which took the same twelve values as twelve
-/// loose parameters and spelled them out nine times (R107 — a record's parts
-/// passed around instead of the record; A1 in
-/// `docs/ISSUE-2026-12-27-global-cleanup.md`).
+/// appear ONCE in this module (R107 — a record's parts passed around instead
+/// of the record; A1 in `docs/ISSUE-2026-12-27-global-cleanup.md`).
 fn row_to_binance_kline(
   row: List(dynamic.Dynamic),
   interval: Interval,

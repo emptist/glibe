@@ -9,11 +9,9 @@
 //// WHAT IT LOOKS LIKE NOW (owner 2026-12-25, verbatim): *"参数设计应该使用完整
 //// type records，不应该拆成数字，如果为了抽象出一种方法而搞数字游戏，那不如不要
 //// 抽象"*. The abstraction has TWO users — the five SMA series and KDJ's M — so
-//// it stays; what goes is the number game. The recurrence used to be
-//// `sma_value(arriving, previous_mean, held, leaving, window)` — FIVE bare
-//// numbers — so every caller had to take the bar apart to feed it, and the
-//// bar was put back together by the caller too. Now the recurrence takes the
-//// records themselves and hands back the FINISHED bar.
+//// it stays; what goes is the number game. The recurrence takes the RECORDS
+//// themselves — the bar in hand, the previous bar, the settled bars — and hands
+//// back the FINISHED bar.
 ////
 //// glib's shape, with the carrier changed (list → dict, the previous bar
 //// handed in — owner 2026-12-11, R94 §1.1):

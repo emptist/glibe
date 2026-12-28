@@ -108,7 +108,7 @@ fn one_minute_kline(
 
 /// ALL 17 official WS `k` fields survive on the type — 16 named fields plus
 /// `i` (interval) carried by the variant. Owner: "不要丢失有用信息…要保留".
-/// Pins the nine fields that were previously absent (T/s/f/L/n/q/V/Q/B).
+/// Pins all sixteen named fields — T/s/f/L/n/q/V/Q/B among them — one by one.
 pub fn binance_realtime_kline_preserves_all_official_fields_test() {
   let at = timestamp.from_unix_seconds(1_700_000_000)
   let k = one_minute_kline(at, True)

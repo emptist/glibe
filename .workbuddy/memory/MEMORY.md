@@ -88,7 +88,19 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 > （WHAT CAME BEFORE⇒保留 owner 逐字+正面陈述）· `kline.gleam:251/377/552` + `ib/sourcebar.gleam:370`
 > （混引 `R23/R37`⇒`R13`）。⚠ **G3-3 是误判**（引的是 **glib 的** `sourcebar_export.accumulate`，
 > 真实存在）⇒ 扫描失效引用**必须先分清"引的是谁"**。
-> ⇒ **下一批 = 21-08-5**：`Timeframe.next_idx`（12 处）· `cma_value`（6 处）等已删符号的残留引用。
+> ⇒ **batch 21-08-5 DONE**（已删符号的残留 + 新机制）：**改 20 处**
+> （`Timeframe.next_idx` 群 12 · `cma_value` 群 6 · 其余历史叙述）；
+> **idx 的真身 = `archived_databar.idx + 1`**（`timeframe.gleam:325-328`），
+> `desk_ingest.feed(..)` **不碰 idx** ⇒ `api/sourcebar.gleam:292-296` 原是**双重撒谎**。
+> ⇒ **新机制**：`scripts/check-dead-symbols.sh` + `docs/DELETED-SYMBOLS.txt`
+> （只扫 src/ test/；docs/ 是历史档案，允许记被删符号）⇒ 变异测试验过**会红到 file:line**。
+> ⇒ **新判词 R109：机制必须先证明它会红**（变异测试是入场券）。
+> ⇒ **下一批 = 21-08-6**（docs/ 活动文档的覆盖 · 21-08-8 check-doc-refs.sh · KDJ 4 元 tuple）。
+> ⚠ **沙箱坑**：**每个进程启动约 0.2 秒** ⇒ 检查脚本必须**一次扫完**（合并正则 + `--exclude`），
+> 不能"每符号 × 每文件各跑一次 grep"（600 次 = 2 分半 ⇒ 1 次 = 0.6 秒）。
+> ⚠ **bash 3.2 坑**：`${!arr[@]+…}` **不合法**（`!arr[@]` 不是变量名 ⇒ 展开恒为空 ⇒ allow 规则从未执行）；
+> `while read < <(…)` 在**子 shell** 里跑 ⇒ **计数会丢** ⇒ 命中了也报"干净"；空数组 + `set -u`
+> ⇒ 用 `${arr[@]+"${arr[@]}"}`。
 > ⚠ **R23/R37 的正确判据**：这两条讲**身份**（"身份在持有者 Dict key"）；**"周期由变体承载"是 R13**
 > ⇒ 凡说"身份/key"的用法保留，凡说"周期是变体"的改正。
 > ⚠ **WAE 基线 9 条 = 4 todo + 5 unused argument**（ib/sourcebar.gleam:804/805/814/872/873），

@@ -5,10 +5,8 @@
 //// 如果你要先抽象出取数值的函数，那不是没事找事吗？"*
 ////
 //// Owner 2026-12-15 (R101): the same sweep, one layer deeper — the leaf's CMA
-//// used to be split in two: `leaf_cma(..)` took the bar apart into
-//// (raw, previous_mean, held) and handed them to `cma_value`, which did the
-//// mean and gave a number back. The bar went in, three numbers came out, a
-//// number came back, and the caller put it into a bar.
+//// is ONE function: the bar goes in, the mean comes out, and the caller puts
+//// it into a bar. No layer takes the bar apart into numbers on the way.
 ////
 //// What is pinned here:
 ////   1. `leaf_cma(..)` takes the WORKING bar and the ARCHIVED bar — the previous

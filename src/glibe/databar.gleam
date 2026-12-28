@@ -25,8 +25,8 @@
 //// `branch.recognised_this_bar(..)` (R1 / R4) and the archive/indicator lookups;
 //// owner 2026-12-15: the next bar's idx is the ARCHIVED bar's idx plus one
 //// (the `Timeframe.next_idx` field is gone — "next_idx 本身已经多余，因为已经用
-//// 更好的 archived_databar 取代了他的功能"), so the former
-//// `timeframe.bars_listed` no longer reads it;
+//// 更好的 archived_databar 取代了他的功能"), so the idx is read off the
+//// archived bar, not off a counter;
 //// `timestamp` is read by `interval.sourcebar_closed(..)` (R27 / R29); `signal`
 //// is read by the view projection of the archived bar (R33 / R30) — **that
 //// application layer is MISSING** (owner 2026-12-16: *"暂时无应用，说明本来有，

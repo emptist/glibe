@@ -173,8 +173,8 @@ pub fn kline_limit_rejects_zero_and_over_maximum_test() {
 /// `BinanceKline` type — none discarded, none filled with a fake default,
 /// NO SECOND wire type. Owner: "12的值应该都是有用的…要保留" and
 /// "正确的类型设计了不用，用的是垃圾狗屎BinanceKlineWire".
-/// The five fields after close_time (7–11) were previously stuffed with ""
-/// and 0; this test pins their REAL captured values so the loss cannot recur.
+/// The five fields after close_time (7–11) carry their REAL captured values
+/// here, so a fake "" or 0 can never take their place.
 pub fn decode_binance_klines_preserves_all_twelve_official_fields_test() {
   let assert Ok(klines) =
     history.decode_binance_klines(real_payload, IntervalOneMinute)

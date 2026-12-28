@@ -94,8 +94,8 @@
 //// The next bar's idx is the ARCHIVED bar's idx plus one (owner 2026-12-15:
 //// "next_idx 本身已经多余，因为已经用更好的 archived_databar 取代了他的功能")
 //// — the field is gone; `desk_ingest.feed(..)` passes it
-//// into `to_databar(..)` outside the gate (owner 2026-12-06), so the old
-//// `bars_listed` is deleted, and no `dict.size(..)` call is needed. A settled predecessor is read at
+//// into `to_databar(..)` outside the gate (owner 2026-12-06), and no
+//// `dict.size(..)` call is needed. A settled predecessor is read at
 //// `working_databar.idx - 1`; the databar leaving
 //// a window of `size` is at `working_databar.idx - size`. Those idx expressions
 //// are unchanged from the list form: only the carrier changed (analysis §2.1).
@@ -850,6 +850,6 @@ pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
       )
   }
 }
-/// (owner 2026-12-05: the former `bars_listed` is gone. The next bar's idx
+/// (owner 2026-12-05: the next bar's idx
 /// is the archived bar's idx plus one, read by the step that births the
 /// next bar; no function reads the archived count for an index.)

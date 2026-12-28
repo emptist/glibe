@@ -312,8 +312,15 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     ⚠ **G3-3 是误判**：`timeframe.gleam:315` 引的是 **glib 的** `sourcebar_export.accumulate(..)`
     —— 真实存在（`glib/src/glib/sourcebar_export.gleam:41`）⇒ 代码不动。
     **173 passed · 六门禁 0 · WAE 9**；见 issue §13。
-  - [ ] **21-08-5**：`Timeframe.next_idx`（12 处）· `cma_value`（6 处）等**已删符号的残留引用**，
-    逐处判定"owner 逐字（保留）还是撒谎（改正）" + 写 `scripts/check-doc-refs.sh` 机制。
+  - [x] **21-08-5**：`Timeframe.next_idx`（12 处）· `cma_value`（6 处）等**已删符号的残留引用** ——
+    逐处判定"owner 逐字（保留）还是撒谎（改正）" ⇒ **改 20 处**；
+    **新机制**：`scripts/check-dead-symbols.sh` + `docs/DELETED-SYMBOLS.txt`
+    （R83 第 4 条：活动文档只写真实发生的事）⇒ 变异测试验过**会红到 file:line**；
+    新判词 **R109：机制必须先证明它会红**。
+    **173 passed · 六门禁 0 · WAE 9 · 三机制绿**；见 issue §14。
+  - [ ] **21-08-6**：`docs/` 下的活动文档还没被机制覆盖（要人工分"活动 vs 存档"）+
+    **21-08-8** `check-doc-refs.sh`（查"引用了从不存在的东西"）·
+    **21-08-5 B1**（KDJ 的 4 元数字 tuple ⇒ 一个 record）。
   - [ ] **21-08-5 B1（KDJ）**：`#(Float, Int, Float, Int)` ⇒ 一个 record。
   - [ ] **21-08-6 G5-1（timeframe 三个薄适配器）** ⇒ 只在能收 record 不加数字的前提下改。
   - [ ] **21-08-7 B2（config）**：`per_interval -> #(SmaSeries, Int)` —— **待 owner 一句话**。

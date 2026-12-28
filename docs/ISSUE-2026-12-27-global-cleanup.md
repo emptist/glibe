@@ -496,3 +496,51 @@ Dict key）讲的都是**身份**；"**周期由变体承载**"是 **R13（闭�
 ⇒ **下一批 = 21-08-5**：逐处判定"是 owner 逐字（保留）还是撒谎（改正）"，
 并顺手把 `scripts/check-doc-refs.sh`（21-07-6 / 21-08-8 的既定机制）写出来，
 让这类残留**下次自己叫出来**。
+
+## 14. **batch 21-08-5（已删符号的残留 + 新机制）—— 执行记录**
+
+### 14.1 逐处判定：20 处改正
+
+按 §13.4 的清单逐处判"是 owner 逐字（保留）还是撒谎（改正）"：
+
+| 已删符号 | 保留（合法命中） | 改正 |
+|---|---|---|
+| `Timeframe.next_idx` | `timeframe.gleam:95/319`（owner 逐字）· `databar.gleam:27`（明说字段已删）· `api/sourcebar.gleam:103` · `handover_test:165`（明说不是它） | `api/sourcebar.gleam:103/145/292/296` · `ib/sourcebar.gleam:374` · `binance/kline.gleam:260/560` · `glibe_test.gleam:306/920` · `desk_ingest_test.gleam:62` · `handover_test.gleam:85` |
+| `cma_value` | — | `leaf.gleam:25/34/45/153/154/175`（6 处：3 处说它**还存在** ⇒ 撒谎；3 处是历史叙述 ⇒ 改正面） |
+| `sma_value` / `sma_stream` / `kdj_value` / `kdj_stream_with` / `sigma_value` / `write_band` / `bars_listed` / `cma_recurrence` / `five_second_to_*` / `build_binance_kline` / `indicator_state` | `api/sourcebar.gleam:16`（owner 逐字） | `sma.gleam:12-16` · `sma_step_test.gleam:7/20-23` · `timeframe.gleam:98/853` · `databar.gleam:29` · `kdj_step_test.gleam:15` · `glibe_test.gleam:20` · `binance/history.gleam:264` · `ib_sourcebar_test.gleam:83` · `leaf_cma_write_test.gleam:7-11` · `handover_test.gleam:24-25` |
+
+**idx 的真身**（改正的依据）：`archived_databar.idx + 1`（`timeframe.gleam:325-328`），第一根为 0。
+⇒ `api/sourcebar.gleam:292-296` 原来说"caller 是 `desk_ingest.feed(..)`、它读 `Timeframe.next_idx`"
+是**双重撒谎**：`desk_ingest.feed(..)` **不碰 idx**（它自己写明"the conversion step numbers the bar"），
+真正的 caller 是 `timeframe.sourcebar_to_databar(..)`。
+
+### 14.2 新机制：`scripts/check-dead-symbols.sh` + `docs/DELETED-SYMBOLS.txt`
+
+- **判据**：R83 第 4 条 —— 活动文档只写系统里真实发生的事；
+- **清单**：15 个已删符号 + allow 规则（owner 逐字 / 明说"已删"的行）；
+- **范围**：`src/` 与 `test/` —— `docs/` 下的文件全是**历史档案**（设计记录、对话摘录、
+  批次报告、STATE 快照），它们的工作就是记住历史，**包括**被删的符号；
+- **会大声响**：注释里再写一个已删符号 ⇒ 报 `file:line` ⇒ exit 1。
+
+### 14.3 这个机制差点是假的（三次修 + 一次变异测试）
+
+1. **计数丢失**：`while read < <(grep …)` 在**子 shell** 里跑 ⇒ `hits` 加不上去
+   ⇒ **命中了也报"干净"** ⇒ 改成数组；
+2. **正则恒空**：清单按 `——` 分隔而脚本按"两个空格"切 ⇒ 符号里装的是整行文本
+   ⇒ 合并正则匹配不到任何东西 ⇒ **恒绿**；
+3. **`${!arr[@]+…}` 在 bash 3.2 不合法**（`!arr[@]` 不是变量名，展开恒为空）
+   ⇒ **allow 规则从未执行** ⇒ owner 逐字区被误报 ⇒ 改下标计数 while；
+4. **性能即机制**：这台机器上**每个进程启动约 0.2 秒** ⇒ "每符号 × 每文件各跑一次 grep"
+   = 600 个进程 = **2 分半** ⇒ 改成**一次 grep + 合并正则** = **0.6 秒**。
+
+⇒ **变异测试**（把 `sma_value` 故意写回注释）⇒ **报红到 file:line、exit 1**；
+还原 ⇒ 绿。⇒ 这条已写进 **R109**。
+
+### 14.4 留着的欠账 / 下一步
+
+- `docs/` 下的活动文档**还没被机制覆盖**（只扫了 src/ test/）⇒ 那批历史档案要人工分
+  "活动 vs 存档"（`docs/STATE.md` / `docs/DESIGN-*.md` / `docs/COMPARE-*.md` /
+  `docs/conversation_wechat.md` / `docs/TEST-AUDIT-*.md` …）⇒ **下一批**；
+- 机制只查**已删符号**；"引用了**不存在**的符号"（从没存在过的笔误）还查不到
+  ⇒ issue §9 的 **21-08-8**（`check-doc-refs.sh`：裸名 / 限定名 / `(..)` 三形态）仍是原计划；
+- `BinanceKline` 九个变体各抄一遍 12 个字段（type 的形状）⇒ 仍等 owner 一句话。

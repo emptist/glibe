@@ -99,10 +99,10 @@
 //// (`ib/sourcebar.accumulate(..)`), so the standard variant hides every
 //// source-specific detail; (2) `sourcebar_gate(..)` stays in `timeframe` because
 //// the closed variant already names its interval (no instrument dispatch).
-//// The per-(broker,symbol,interval) continuous ordinal lives on
-//// `Timeframe.next_idx` (initial 0, written by `working_databar_archived(..)`);
-//// `sourcebar_gate(..)` passes it into `to_databar(sourcebar, idx)` at the ONE
-//// conversion door (R39). A provider's wire bar has no system ordinal, so
+//// The per-(broker,symbol,interval) continuous ordinal is the ARCHIVED bar's
+//// idx plus one (owner 2026-12-15 — the `Timeframe.next_idx` field is gone);
+//// `timeframe.sourcebar_to_databar(..)` passes it into `to_databar(sourcebar,
+//// idx)` at the ONE conversion door (R39). A provider's wire bar has no system ordinal, so
 //// this type has none either. Owner's附带说明: a function OUTSIDE timeframe
 //// that needs idx and has no working_databar takes it as an `index` argument —
 //// `to_databar(..)` is that function. No 篡位 reading `databar_dict` anywhere.
@@ -141,9 +141,10 @@ import glibe/trading/signal
 /// "this provider does not tell us", not "unclosed" — the two are distinct
 /// because the type is `Option(Bool)`, not `Bool`.
 ///
-/// No `idx` field: the per-(broker,symbol,interval) continuous ordinal belongs
-/// to `Timeframe.next_idx`, not to a source bar (owner 2026-12-05). The
-/// `to_databar(sourcebar, idx)` conversion takes it as an argument at the gate.
+/// No `idx` field: the per-(broker,symbol,interval) continuous ordinal is the
+/// archived bar's idx plus one, not a source bar's (owner 2026-12-05, and
+/// owner 2026-12-15 for the carrier). The `to_databar(sourcebar, idx)`
+/// conversion takes it as an argument at the gate.
 pub type SourceBar {
   SourceBarOneMinute(
     timestamp: Timestamp,
@@ -289,11 +290,12 @@ pub fn validate(sourcebar: SourceBar) -> Result(SourceBar, SourceBarRejection) {
 
 /// Birth of the working databar: ONE qualified `SourceBar` becomes ONE whole
 /// `DataBar` (R39); the source's law, not the bar's, and no fold accumulator.
-/// `idx` arrives as an ARGUMENT from `Timeframe.next_idx` (owner 2026-12-05):
-/// SourceBar has no ordinal; this function is the one outside timeframe that
-/// needs one, so it takes an `index` parameter (owner's附带说明). The caller is
-/// `desk_ingest.feed(..)` (owner 2026-12-06: sourcebar_gate only validates and
-/// records; it builds no databar), which reads `Timeframe.next_idx` — no
+/// `idx` arrives as an ARGUMENT (owner 2026-12-05): SourceBar has no ordinal;
+/// this function is the one outside timeframe that needs one, so it takes an
+/// `index` parameter (owner's附带说明). The caller is
+/// `timeframe.sourcebar_to_databar(..)` (owner 2026-12-06: sourcebar_gate only
+/// validates and records; it builds no databar), which reads the ordinal off
+/// the ARCHIVED bar — its idx plus one, or 0 when there is none — no
 /// downstream container is read for an index. The six price fields are read
 /// off the variant. The `Interval` stays with the caller as the key of
 /// `Instrument.timeframes` (R23 / R37) — this function writes a bar, never a

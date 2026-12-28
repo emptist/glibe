@@ -11,9 +11,7 @@
 ////
 //// This file is the CHARACTERISATION that makes the collapse safe: every
 //// assertion goes through `kdj.kdj_stream` — the one entrance that must
-//// survive — and the numbers are hand-checkable. The tests that reached into
-//// `kdj.kdj_value` (the bare-number layer) are DELETED, not adjusted: they
-//// tested a mechanism that is going away.
+//// survive — and the numbers are hand-checkable.
 
 import fixture
 import gleam/dict

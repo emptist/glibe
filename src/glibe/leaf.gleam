@@ -22,7 +22,7 @@
 ////
 //// WHO READS THESE FUNCTIONS: `timeframe.leaves(..)` calls `next_yin_leaf(..)` /
 //// `next_yang_leaf(..)` and writes the settled leaf into a field; `timeframe.branches(..)`
-//// calls `leaf_size(..)` / `leaf_depth(..)` / `leaf_cma(..)` and `cma_value` to
+//// calls `leaf_size(..)` / `leaf_depth(..)` / `leaf_cma(..)` to
 //// measure the growing leaf and to write its numbers onto the
 //// `working_databar` (R39). `timeframe.strategy(..)` reads the corner bar. Each
 //// `todo as "..."` says what its body has to write (R19);
@@ -31,7 +31,7 @@
 //// R19 status (2026-11-23; updated 2026-12-09): 9 bodies filled —
 //// `born_yin/born_yang`, `start_bar/end_bar/corner_bar` (DELETED 2026-12-05:
 //// these were field wrappers, fields are read directly — see note below),
-//// `leaf_size(..)` (R6 idx arithmetic), `cma_value` (R3 forward step),
+//// `leaf_size(..)` (R6 idx arithmetic),
 //// `leaf_depth(..)` (the DEPTH of a leaf — corner to top; see its own note: the
 //// SHARE form of it is an AI's choice, NOT owner's), and `leaf_cma(..)` (2026-11-23: the twin-mean fields `yin_leaf_cma` /
 //// `yang_leaf_cma` now live on `DataBar`, so it reads them off the head; ported
@@ -40,12 +40,10 @@
 //// `///` does not specify — a registered open point in
 //// `docs/PENDING_DECISIONS.md` R.5, NOT invented here.
 ////
-//// OWNER 2026-12-09 (R93 §3.3): this module no longer touches the dict at
-//// all — `cma_recurrence` is GONE (it became a one-line wrapper around
-//// `cma_value` once the previous mean arrived as an argument; two functions
-//// with one job is the disease R88 names for field accessors) and `leaf_cma(..)`
-//// takes the previous bar as an argument. The N_old = idx - start_idx
-//// arithmetic (R3) is unchanged.
+//// OWNER 2026-12-09 (R93 §3.3): this module does not touch the dict at all —
+//// `leaf_cma(..)` takes the previous bar as an argument and computes the mean
+//// itself (two functions with one job is the disease R88 names for field
+//// accessors). The N_old = idx - start_idx arithmetic (R3) is unchanged.
 
 import gleam/int
 import gleam/option.{type Option, None, Some}
@@ -148,10 +146,10 @@ pub fn leaf_depth(leaf: DataLeaf) -> Float {
 /// history is prepared by the caller (`timeframe`), so this function takes the
 /// previous bar's mean AS A VALUE and never looks in the dict.
 ///
-/// **The former `cma_recurrence` is gone** (owner 2026-12-09): after the
-/// previous mean became an argument, it was a one-line wrapper around
-/// `cma_value` — two functions with one job is the same disease R88 names for
-/// field accessors. `leaf_cma(..)` calls `cma_value` directly.
+/// **One function does the job** (owner 2026-12-09): the previous mean arrives
+/// as an argument, so there is no wrapper around it — two functions with one
+/// job is the same disease R88 names for field accessors. `leaf_cma(..)`
+/// computes the mean itself and returns it.
 ///
 /// A leaf born on this bar returns that bar's own raw value, never a zero
 /// sentinel (R3).
@@ -172,9 +170,9 @@ pub fn leaf_cma(
   // value averaged is the selected MA (sma_tiny), never the price. Ported from
   // the frozen glib leaf.gleam:147-159. A leaf born this bar returns its own MA.
   //
-  // Owner 2026-12-15 (R101): the arithmetic that used to sit in `cma_value`
-  // is HERE — it was a layer that took the bar apart into three numbers, did
-  // the mean, and handed the number back for the caller to put into a bar.
+  // Owner 2026-12-15 (R101): the arithmetic is HERE — the mean is computed on
+  // the bar in hand and the previous mean, and the MEAN ITSELF is returned for
+  // the caller to put into a bar.
   //
   // The PARAMETER is `archived_databar` because that IS what it is: the bar
   // `Timeframe.archived_databar` holds (owner 2026-12-13). The RETURN is the

@@ -59,9 +59,9 @@ pub fn feed_archives_and_returns_databar_test() {
   assert dict.size(original_timeframe.databar_dict) == 0
 }
 
-/// Owner 2026-12-05: idx comes from Timeframe.next_idx (initial 0) and the
-/// archive step advances it by one. Three consecutive feeds must produce
-/// idx 0, 1, 2 — no dict.size(..), no gap, no parallel counter.
+/// Owner 2026-12-05: idx is the archived bar's idx plus one (0 for the first
+/// bar) — the archive step advances it by one. Three consecutive feeds must
+/// produce idx 0, 1, 2 — no dict.size(..), no gap, no parallel counter.
 pub fn feed_advances_idx_across_bars_test() {
   let desk = fixture.desk_with_one_timeframe()
   let broker_id = id.string_to_broker_id("broker-1")
