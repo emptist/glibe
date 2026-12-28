@@ -255,7 +255,7 @@
 |---|---|---|---|---|---|
 | **21-08-1** | **机制**：`check-dead-code.sh` + `DEBT-REGISTER.md` + 允许清单 | S | 低 | 脚本绿；**新写的死函数会红**（探针自证过） | ✅ **已完成** |
 | **21-08-2** | **A2 + A3**（IB）：`accumulate` 改**三参**（growing / arriving / target_interval），变体选择收进内部 case（九分支），聚合一处 ⇒ **删九个 `five_second_to_*`** + 删那个**八参数函数类型** | M | 中 | **RED：九个周期各一个测试**，钉手算的 high=max / low=min / close=最新 / volume=sum；六门禁 0 · WAE 9 | ⬜ **下一步** |
-| **21-08-3** | **A1**（binance）：`build_binance_kline` 的 12 个参数 → 一个**共享字段 record**（按 interval 选变体） | M | 中 | RED：kline 解码端到端（**wire 字段不动**，只在内存组装） | ⬜ |
+| **21-08-3** | **A1**（binance）：**删掉 `build_binance_kline`**（原计划"12 个参数 ⇒ 共享字段 record"**被复查推翻**，见 §12.1；实际做法：解码处按 interval 取**构造子**，字段名只写一遍） | M | 中 | RED：R107 机制报红 · 端到端解码 · **变体映射钉死** | ✅ |
 | **21-08-4** | **G3**：4 处失效引用/撒谎注释（G3-1/2/3/4） | S | 低 | 每处改完后**重新扫描为 0**；G3-4 待 owner 一句话 | ⬜ |
 | **21-08-5** | **B1**（KDJ）：`#(Float, Int, Float, Int)` → 一个 record（四处） | S | 低 | RED：KDJ 端到端；WAE 不涨 | ⬜ |
 | **21-08-6** | **G5-1**（timeframe 三个薄适配器）⇒ 只在能**收 record 不加数字**的前提下改 | M | 中 | RED：三条 pipeline 的结果不变 | ⬜ |
@@ -383,3 +383,65 @@
 - **日/周/月的网格仍是 `True`**（R29 / plan 04-02 已登记的账）⇒ **日/周/月的合成目前攒不起来**（每根五秒 bar 就闭合）⇒ 本批**不动已登记的账**；
   ⇒ **后果**：§9 批次表里"九个周期各一个测试"**被修正为六个**（1m / 3m / 15m / 30m / 1h / 4h —— 日内可算的）**+ 一分钟网格 + 边界 + 形状**；
 - **`accumulate` 没有生产读者** ⇒ IB provider 未接线 ⇒ 欠账（登记不删）。
+
+---
+
+## 12. **batch 21-08-3（binance：拆掉摊平函数）—— 执行记录**
+
+### 12.1 **原计划被复查推翻**：不是"共享字段 record"，是**删掉那个函数**
+
+§9 批次表原写：*"`build_binance_kline` 的 12 个参数 ⇒ 一个**共享字段 record**（按 interval 选变体）"*。
+**复查后否决**，理由已补进 RULINGS（R107 推论 4）：
+
+- 那 12 个值**本来就不是某个 record 的零件** —— 它们是**从 wire 的十二个 cell 解出来的**；
+- 造一个"共享字段 record"装它们 ⇒ 这个 record **立刻被拆开装进 9 个变体**
+  ⇒ 字段名照样抄 9 遍 ⇒ **"拆了装"**（R103 的载体病），只是多了一层中间物；
+- ⇒ 正确做法：**删掉那个摊平的函数**，让解码**直接构造变体**。
+
+**实际做法（Gleam 1.19.2 实测）**：**构造子是一等值** ⇒
+
+```gleam
+let kline_constructor = case interval {
+  interval.IntervalOneMinute -> kline.BinanceKlineOneMinute
+  …九行…
+}
+Ok(kline_constructor(open_time, open, high, …, ignore))
+```
+
+⇒ **解码处**的 12 个字段名只写一遍（type 自己仍然 9 个变体各一遍 —— 那是 type 的形状，R13）。
+
+**代价**：构造子当值后**不能再用标签调用**（编译器："Unexpected labelled argument"）
+⇒ 填充只能**按位置**（位置 = type 的字段序 = Binance 的 wire 序，R28）
+⇒ **错位编译器抓不到** ⇒ 靠"逐字段钉真实值"的既有测试挡住。
+
+### 12.2 改了什么
+
+| # | 改 | 为什么 |
+|---|---|---|
+| 1 | **删掉 `build_binance_kline`**（13 个参数） | **R107 拆骨**（A1）：`BinanceKline` 的 12 个字段被摊平成 12 个参数 |
+| 2 | 解码处按 interval 取**构造子**再填充 | 字段名只写一遍（构造子是一等值，Gleam 实测） |
+| 3 | `docs/SPLIT-TYPE-ALLOWED.txt` 划掉它 | 机制从"登记在案的违规"变成"不许再出现"（30 → **29**） |
+| 4 | **新增** `decode_picks_the_variant_of_the_interval_test` | **九个周期的 interval→变体映射从前无人钉**（旧测试只覆盖 1m）⇒ 错映会一直绿 |
+| 5 | 文档同步 | R102.3（函数引用写 `(..)`）· R83（活动文档不撒谎） |
+
+### 12.3 RED / GREEN 与门禁
+
+- **RED（本批 RED 的形态 = 机制报红）**：先把 `build_binance_kline` 从
+  `docs/SPLIT-TYPE-ALLOWED.txt` 划掉 ⇒ `scripts/check-split-types.sh` **exit 1**
+  （报"新的拆骨候选"）⇒ **红**。
+  （结构性重构没有"新行为"可写 RED ⇒ **RED 落在机制上**，不落在测试上。）
+- **验证新测试有牙齿**：把 `IntervalOneHour` 故意错映成 `BinanceKlineFourHour`
+  ⇒ 新测试**恰好失败**（172 passed / 1 failures）⇒ 改回。
+- **GREEN**：**173 passed, no failures**。
+- **门禁**：format --check ✔ · check 0 error ✔ · docs build ✔ · export package-interface ✔ ·
+  test 173 ✔ · **WAE 9（基线未变：4 todo + 5 unused argument）** ✔；
+  机制：R107 **29**（原 30）✔ · G2 34 ✔。
+
+### 12.4 留着的欠账 / 下一步的判断
+
+- **type 自己的 9× 字段抄写还在**（`BinanceKline` 九个变体各写一遍 12 个字段）——
+  这是 **type 的形状**（R13：周期是闭集 ⇒ 由变体承载），不是"拆骨"；要动它就是**改 type 的形状**
+  （变体持有共享 record）⇒ **影响读法**（`k.close` 要先解包）⇒ **另立一批，等 owner 一句话**；
+- **WS 路径同一个洞**：`BinanceRealtimeKline` 的变体映射**也没有钉**（WS 解码器未接线 ⇒ 欠账），
+  接线时**照本批的做法**（构造子当值）；
+- `BinanceRealtimeKline` 目前**无人构造** ⇒ 欠账（不是垃圾，R102.2）。

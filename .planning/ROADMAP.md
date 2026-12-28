@@ -300,8 +300,10 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     泛型构造变体 ⇒ 代价只付一次）· **修真缺陷**：`sourcebar_closed(IntervalOneMinute, _)`
     从 `True` 改成 `seconds % 60 == 0`（唯一读者是五秒合成 ⇒ `True` 会让一分钟产出 12 根）。
     **172 passed · 六门禁 0 · WAE 9**；见 issue §11。
-  - [ ] **21-08-3 A1（binance）**：`build_binance_kline` 的 12 个参数 ⇒ 一个共享字段 record
-    （**不改 JSON 字段**）。
+  - [x] **21-08-3 A1（binance）**：**删掉 `build_binance_kline`**（R107 拆骨：12 个裸参数）——
+    解码处按 interval 取**构造子**（Gleam 构造子是一等值）⇒ **12 个字段名只写一遍**；
+    新增 `decode_picks_the_variant_of_the_interval_test`（九个周期的变体映射，变异测试验过有牙齿）。
+    **173 passed · 六门禁 0 · WAE 9**；见 issue §12。
   - [ ] **21-08-4 G3**：4 处失效引用/撒谎注释（`databar.gleam:161` · `kdj.gleam:49-52` ·
     `timeframe.gleam:315` · `bollinger.gleam:19-20`〔待 owner 一句话〕）。
   - [ ] **21-08-5 B1（KDJ）**：`#(Float, Int, Float, Int)` ⇒ 一个 record。

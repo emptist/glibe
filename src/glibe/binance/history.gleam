@@ -254,6 +254,17 @@ pub fn decode_binance_klines(
 /// are required; a short/long row is refused whole (R13). Cells 0/6/8 are
 /// Binance LONG (JSON int), the other nine decimal strings. Each parsed field
 /// carries its wire index so a malformed number names where it broke.
+///
+/// THE PERIOD IS THE VARIANT (R13): the wire row carries no period — the
+/// period is the caller's key — so the variant is chosen here from the
+/// interval and the twelve decoded values are filled into it. A Gleam
+/// constructor is a first-class value, so the variant's constructor is
+/// picked, not its fields spelled once per variant: the twelve field names
+/// appear ONCE in this module. This is the opposite of the deleted
+/// `build_binance_kline(..)`, which took the same twelve values as twelve
+/// loose parameters and spelled them out nine times (R107 — a record's parts
+/// passed around instead of the record; A1 in
+/// `docs/ISSUE-2026-12-27-global-cleanup.md`).
 fn row_to_binance_kline(
   row: List(dynamic.Dynamic),
   interval: Interval,
@@ -291,20 +302,38 @@ fn row_to_binance_kline(
         10,
       ))
       use ignore <- result.try(cell_string(ignore_cell, 11))
-      Ok(build_binance_kline(
-        interval:,
-        open_time: epoch_ms_to_timestamp(open_time_ms),
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time: epoch_ms_to_timestamp(close_time_ms),
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
+      let open_time = epoch_ms_to_timestamp(open_time_ms)
+      let close_time = epoch_ms_to_timestamp(close_time_ms)
+      let kline_constructor = case interval {
+        interval.IntervalOneMinute -> kline.BinanceKlineOneMinute
+        interval.IntervalThreeMinute -> kline.BinanceKlineThreeMinute
+        interval.IntervalFifteenMinute -> kline.BinanceKlineFifteenMinute
+        interval.IntervalThirtyMinute -> kline.BinanceKlineThirtyMinute
+        interval.IntervalOneHour -> kline.BinanceKlineOneHour
+        interval.IntervalFourHour -> kline.BinanceKlineFourHour
+        interval.IntervalOneDay -> kline.BinanceKlineOneDay
+        interval.IntervalOneWeek -> kline.BinanceKlineOneWeek
+        interval.IntervalOneMonth -> kline.BinanceKlineOneMonth
+      }
+      // The twelve values are handed to the variant's constructor in the
+      // TYPE's field order, which is Binance's own wire order (R28). Gleam
+      // gives a constructor no labels once it is held as a value, so the
+      // order is positional — and it cannot drift silently: the twelve
+      // decoded values are pinned field by field by
+      // `decode_binance_klines_preserves_all_twelve_official_fields_test`.
+      Ok(kline_constructor(
+        open_time,
+        open,
+        high,
+        low,
+        close,
+        volume,
+        close_time,
+        quote_asset_volume,
+        number_of_trades,
+        taker_buy_base_asset_volume,
+        taker_buy_quote_asset_volume,
+        ignore,
       ))
     }
     _ -> Error(FetchDecodeFailed)
@@ -337,163 +366,6 @@ fn cell_string(
   case decode.run(cell, decode.string) {
     Ok(value) -> Ok(value)
     Error(_) -> Error(FetchBadNumber(index))
-  }
-}
-
-/// The 12 shared fields → the ONE native type, its interval from the VARIANT
-/// (R23/R37), never a field that could disagree. Names every interval, so a
-/// tenth period is a compile error here (R13).
-fn build_binance_kline(
-  interval interval: Interval,
-  open_time open_time: Timestamp,
-  open open: Float,
-  high high: Float,
-  low low: Float,
-  close close: Float,
-  volume volume: Float,
-  close_time close_time: Timestamp,
-  quote_asset_volume quote_asset_volume: Float,
-  number_of_trades number_of_trades: Int,
-  taker_buy_base_asset_volume taker_buy_base_asset_volume: Float,
-  taker_buy_quote_asset_volume taker_buy_quote_asset_volume: Float,
-  ignore ignore: String,
-) -> BinanceKline {
-  case interval {
-    interval.IntervalOneMinute ->
-      kline.BinanceKlineOneMinute(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
-    interval.IntervalThreeMinute ->
-      kline.BinanceKlineThreeMinute(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
-    interval.IntervalFifteenMinute ->
-      kline.BinanceKlineFifteenMinute(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
-    interval.IntervalThirtyMinute ->
-      kline.BinanceKlineThirtyMinute(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
-    interval.IntervalOneHour ->
-      kline.BinanceKlineOneHour(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
-    interval.IntervalFourHour ->
-      kline.BinanceKlineFourHour(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
-    interval.IntervalOneDay ->
-      kline.BinanceKlineOneDay(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
-    interval.IntervalOneWeek ->
-      kline.BinanceKlineOneWeek(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
-    interval.IntervalOneMonth ->
-      kline.BinanceKlineOneMonth(
-        open_time:,
-        open:,
-        high:,
-        low:,
-        close:,
-        volume:,
-        close_time:,
-        quote_asset_volume:,
-        number_of_trades:,
-        taker_buy_base_asset_volume:,
-        taker_buy_quote_asset_volume:,
-        ignore:,
-      )
   }
 }
 

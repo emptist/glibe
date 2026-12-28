@@ -1,7 +1,6 @@
 # R107 的允许清单：全仓「参数≥3 或返回 tuple」的函数（每个都登记了理由）。
 # 理由见 docs/ISSUE-2026-12-15-metric-layer-detour.md §12 与 §13，
 # 以及 docs/ISSUE-2026-12-27-global-cleanup.md §11。
-src/glibe/binance/history.gleam:build_binance_kline
 src/glibe/binance/history.gleam:decode_klines
 src/glibe/binance/history.gleam:fetch_klines
 src/glibe/bollinger.gleam:band

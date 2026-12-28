@@ -10,9 +10,14 @@
 import gleam/list
 import gleam/option.{Some}
 import gleam/time/timestamp
-import glibe/api/interval.{IntervalOneMinute}
+import glibe/api/interval.{
+  IntervalFifteenMinute, IntervalFourHour, IntervalOneDay, IntervalOneHour,
+  IntervalOneMinute, IntervalOneMonth, IntervalOneWeek, IntervalThirtyMinute,
+  IntervalThreeMinute,
+}
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
 import glibe/binance/history
+import glibe/binance/kline.{type BinanceKline}
 
 /// A real captured kline window: three one-minute BTCUSDT sourcebars. Field order
 /// is Binance's own (open_time, open, high, low, close, volume, close_time,
@@ -219,4 +224,48 @@ pub fn kline_limit_accepts_boundaries_and_default_test() {
   assert history.kline_limit(1000) == Ok(history.KlineLimit(1000))
   assert history.kline_limit(500) == Ok(history.KlineLimit(500))
   Nil
+}
+
+/// THE PERIOD IS THE VARIANT (R23 / R37): the wire row carries no period —
+/// the period is the caller's key — so the decoder decides which
+/// `BinanceKline` variant a row becomes, and that decision must be right for
+/// EVERY interval. Before this test only the one-minute path was pinned
+/// anywhere, so a mis-mapped variant (an hour asked for, a minute handed
+/// back) would have stayed green.
+pub fn decode_picks_the_variant_of_the_interval_test() {
+  let intervals = [
+    IntervalOneMinute,
+    IntervalThreeMinute,
+    IntervalFifteenMinute,
+    IntervalThirtyMinute,
+    IntervalOneHour,
+    IntervalFourHour,
+    IntervalOneDay,
+    IntervalOneWeek,
+    IntervalOneMonth,
+  ]
+  list.each(intervals, fn(interval) {
+    let assert Ok([first, ..]) =
+      history.decode_binance_klines(real_payload, interval)
+    assert kline_period(first) == history.interval_to_binance_string(interval)
+    Nil
+  })
+  Nil
+}
+
+/// The period a decoded kline ended up carrying, in Binance's own spelling —
+/// a VARIANT-to-period reading, so it can be compared against the period the
+/// caller asked for without spelling the nine periods a second time.
+fn kline_period(kline: BinanceKline) -> String {
+  case kline {
+    kline.BinanceKlineOneMinute(..) -> "1m"
+    kline.BinanceKlineThreeMinute(..) -> "3m"
+    kline.BinanceKlineFifteenMinute(..) -> "15m"
+    kline.BinanceKlineThirtyMinute(..) -> "30m"
+    kline.BinanceKlineOneHour(..) -> "1h"
+    kline.BinanceKlineFourHour(..) -> "4h"
+    kline.BinanceKlineOneDay(..) -> "1d"
+    kline.BinanceKlineOneWeek(..) -> "1w"
+    kline.BinanceKlineOneMonth(..) -> "1M"
+  }
 }

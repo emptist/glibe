@@ -71,7 +71,7 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - 工具链：`export PATH="/opt/homebrew/bin:$PATH"`。**sed 不可信**（toybox）⇒ 用编辑工具精确替换 / `ed` / `awk`，**不按行号盲改**；**禁 Python**。
 - 改完必须**逐个复核**（批量改测试数据尤其要——语义在数据里）。
 
-## 状态（分支 some-list-to-dict；**172 passed · 六门禁 0 · WAE 9**）
+## 状态（分支 some-list-to-dict；**173 passed · 六门禁 0 · WAE 9**）
 > **⚠ 新会话第一件事：读 `docs/ISSUE-2026-12-27-global-cleanup.md` §10 + §11**
 > （**自上而下**的概念体系与命名 + **batch 21-08-2 的执行记录**）。
 > **第二件事：读 `docs/RULINGS.md` 的 R108**（owner 12-27 的 law：数据源各自的 type
@@ -80,23 +80,25 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 > arriving_ib_sourcebar, target_interval)`（九个 `five_second_to_*` 全删 · 八参数函数类型删 ·
 > 变体选择收进 `first_ib_sourcebar` / `merged_ib_sourcebar`）+ **修一个真缺陷**
 > （`sourcebar_closed(IntervalOneMinute, _)`：`True` ⇒ `seconds % 60 == 0`）。
-> ⇒ **下一批 = 21-08-3（binance `build_binance_kline` 摊平 12 字段）**。
+> ⇒ **batch 21-08-3 DONE**（binance）：**删掉 `build_binance_kline`**（R107 拆骨：12 个裸参数）——
+> 解码处按 interval 取**构造子**（Gleam 构造子是一等值）⇒ **12 个字段名只写一遍**；
+> 新增 `decode_picks_the_variant_of_the_interval_test`（九个周期的变体映射，变异测试验过有牙齿）。
+> ⇒ **下一批 = 21-08-4（G3：4 处失效引用/撒谎注释）**。
 > ⚠ **WAE 基线 9 条 = 4 todo + 5 unused argument**（ib/sourcebar.gleam:804/805/814/872/873），
 > **不是**"4+4+1"（Plan §2.4 的分解曾写错，已在 issue §8.2-P2 改正）。
+> ⚠ **WAE 计数陷阱**：`grep -cE "^(error|warning):"` 会把汇总行 `error: 9 warnings generated.`
+> 一起数进去 ⇒ **10**；精确判据用 `grep -cE "^warning:"` ⇒ **9**。
 > ⚠ **zsh 坑**：参数展开**不分词**（`for f in $VAR` 不分，只有 `$(...)` 分）；
 > **`path` 是特殊变量**（绑 `PATH`）⇒ 循环里赋值会清空 PATH。
 > ⚠ **F11**：批量替换的**结束标记必须先验**（awk splice 的 `skip` 没关 ⇒ 尾部 111 行被删）。
-> **第二件事：读 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §11-13**（owner 12-25/26 判词 + batch 3/4 形状）。
-> ⚠ **WAE 基线 9 条 = 4 todo + 5 unused argument**（ib/sourcebar.gleam:804/805/814/872/873），
-> **不是**"4+4+1"（Plan §2.4 的分解曾写错，已在 issue §8.2-P2 改正）。
-> ⚠ **zsh 坑**：参数展开**不分词**（`for f in $VAR` 不分，只有 `$(...)` 分）；
-> **`path` 是特殊变量**（绑 `PATH`）⇒ 循环里赋值会清空 PATH。
-> **第二件事：读 `docs/HANDOVER-2026-12-24-metric-layer.md` §4**（规格原始出处 +
-> §10 隐性知识）· **第三件事：`docs/BATCH3-BOLLINGER-2026-12-25.md`**（核实记录 + G4）。
+> ⚠ **R23/R37 误用**：这两条讲"身份在持有者 Dict key"；**"变体承载周期"该引 R13（闭集才是类型）**
+> ⇒ 全仓有 4 处混引（kline.gleam ×3 · ib/sourcebar.gleam ×1）待扫除。
 > ⚠ **owner 逐字**：*"records 不整个拿来用，去拆分掉，才会导致这一堆狗屎"* ·
 > *"type 是最小单元……不要把你爸爸拆成解剖台上的一堆肉，然后再去拼装"* ·
 > *"参数设计应该使用完整 type records，不应该拆成数字，如果为了抽象出一种方法而搞数字游戏，
 > 那不如不要抽象"* · *"glib 是怎么做的？"*
+> ⇒ 上面逐字的原始出处：`docs/ISSUE-2026-12-15-metric-layer-detour.md` §11-13 ·
+> `docs/HANDOVER-2026-12-24-metric-layer.md` §4。
 > ⇒ **batch 3 DONE**：`bollinger.band(working, archived, dict, settings) -> DataBar`。
 > ⇒ **batch 4 DONE**：`sma.sma_series(working, archived, dict, settings, series)` +
 > `sma.sma(working, archived, dict, window, raw_of, mean_of, set_mean)`（**抽象留着，
