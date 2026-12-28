@@ -9482,6 +9482,19 @@ owner 逐字：
 2. **返回值**：返回 `#(a, b)` 而 a/b 是同一 record 的字段 ⇒ 那是一个 record，命名它。
 3. **函数类型**：`fn(Float, Float, …) -> Record` ⇒ 那些 Float 就是那个 record 的字段
    ⇒ 改成 `fn(Record) -> Record`（**IB 的 `compose_ib_sourcebar` 就是这个病**）。
+4. **record 不存在时 ⇒ 别造 record**（**batch 21-08-3 的判词**）：上面三条讲的是
+   "**record 已经存在**，被拆开传了"。若那些值**本来就不是某个 record 的零件**
+   （典型：它们是**从 wire 解出来的**值，此前从没有过 record），正确做法是
+   **删掉那个摊平的函数**，而不是**造一个 record 来装它们** ——
+   造出来的 record 立刻被拆开装进变体 ⇒ 那正是"拆了装"（R103 的载体病）。
+   ⇒ **实测（Gleam 1.19.2）**：**构造子是一等值** ⇒ 变体的选择只写一次
+   （`let c = case interval { … }` 取到构造子，再 `c(…)` 填充）⇒
+   **12 个字段名在解码处只写一遍**，而不是每个变体抄一遍。
+   ⇒ **代价（必须一起记）**：构造子当值后**不能再用标签调用**（编译器报
+   "Unexpected labelled argument"）⇒ 填充只能**按位置**，而位置 = type 里的字段序
+   （= Binance 的 wire 序，R28）⇒ **错位不会被编译器抓住**，只能靠
+   "逐字段钉住真实值"的测试挡住（本批：`decode_binance_klines_preserves_all_twelve_official_fields_test`）。
+   ⇒ 批次原计划的"**共享字段 record**"就是第 4 条要否掉的形状（见 issue §12.1）。
 
 **不适用**：两个参数是**不同的概念**（`desk` + `broker_id` + `symbol` + `interval`）⇒ 合法。
 **判据的判据**：问"这些值是不是**同一个东西的零件**？"—— 是 ⇒ 收整个；不是 ⇒ 各收各的。
