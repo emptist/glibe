@@ -15,14 +15,10 @@
 ////     the bar right here, where the band is computed (owner 2026-12-12:
 ////     *"其实不就是 config里面用enum设置了bbm用什么吗？… 就地展开"*).
 ////
-//// WHAT CAME BEFORE (the disease this fixes): the step was spread over five
-//// functions and two number-tuples — `sigma_value(6 bare numbers)`,
-//// `band(...) -> #(Float × 7)`, `write_band(databar, lines, sigma_state)`,
-//// `sigma_add(4 bare numbers)`, `sigma_remove(4 bare numbers)`. The bar was
-//// taken apart into numbers and put back together, and the seven lines
-//// travelled as a tuple that was unpacked BY POSITION — the shape that made
-//// the step unreadable (owner 2026-12-24: *"主要问题是因为参数设计错误，导致
-//// type 拆了装装了拆反复做无用功"*).
+//// WHAT THIS SHAPE AVOIDS (owner 2026-12-24, verbatim): *"主要问题是因为参数设计
+//// 错误，导致 type 拆了装装了拆反复做无用功"*. The bar is never taken apart
+//// into numbers and put back together, and the seven lines never travel as a
+//// tuple that is unpacked BY POSITION — the band is written onto the bar.
 ////
 //// WHY IT IS ITS OWN MODULE (owner 2026-11-23: *"他的补充完全是敷衍，所以全部塞进
 //// 不应该塞进去的模块，而不去新建应该用的模块"*): frozen glib has

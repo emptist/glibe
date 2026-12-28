@@ -248,7 +248,7 @@ pub type BinanceKline {
 /// This provider's ONE normalisation into the internal standard bar (R28),
 /// one external interval to the standard variant of the same interval. It takes
 /// ONLY its own bar: the interval is read from the `BinanceKline` variant, never
-/// handed in as a parameter that could disagree with it (R23 / R37).
+/// handed in as a parameter that could disagree with it (R13).
 ///
 /// Failure has nothing to say here, so the error type is `Nil` (core §6);
 /// a real reason becomes a domain error type when its consumer exists
@@ -374,7 +374,7 @@ pub fn to_sourcebar(kline: BinanceKline) -> Result(SourceBar, Nil) {
 /// `L`→`last_trade_id`, `o/c/h/l/v`→OHLCV, `n`→`number_of_trades`,
 /// `x`→`is_closed`, `q`→`quote_asset_volume`,
 /// `V/Q`→`taker_buy_base/quote_asset_volume`, `B`→`ignore`. `i` (interval) is
-/// NOT a field: it is the VARIANT (R23/R37) — storing it as data could disagree
+/// NOT a field: it is the VARIANT (R13) — storing it as data could disagree
 /// with the type. That leaves 16 named fields + the interval variant = 17.
 /// Field types follow the REST `BinanceKline`: LONG→`Int`/`Timestamp`,
 /// decimal STRING→`Float`, symbol/ignore STRING→`String`.
@@ -549,7 +549,7 @@ pub type BinanceRealtimeKline {
 
 /// Transform (R28): ONE WS kline → the matching standard `SourceBar`, in the
 /// Binance module, the ONLY exit to the standard layer. The interval is read
-/// from the variant (R23/R37), never a caller parameter that could disagree.
+/// from the variant (R13), never a caller parameter that could disagree.
 /// `closed: Some(is_closed)` carries Binance's OWN `k.x` flag faithfully — a
 /// forming kline stays `Some(False)`; whether to DROP a forming kline is the
 /// live feed's job (frozen glib `trading/live.gleam`: *"the provider drops every

@@ -1,10 +1,8 @@
 //// RED (batch 2 of R101) — the KDJ's ONE entrance.
 ////
 //// Owner 2026-12-15: *"本来极其简单的计算，弄得非常绕，弄了n个helper function
-//// 还没计算出来"* — the KDJ was eight layers deep (`kdj_stream` → `kdj_stream_with`
-//// → `previous_kdj` / `rsv_extrema` → `kdj_value` / `sma_value` → `batch_window`
-//// → `fold_window` → `fold_extrema`), and the middle of it took the bar apart
-//// into six bare numbers and put it back together.
+//// 还没计算出来"* — ONE entrance now: it takes the bar, the previous bar and
+//// the settled bars, and hands back the finished bar.
 ////
 //// glib's shape is one function: `kdj(working, databar_list, settings) -> DataBar`
 //// (`glib/src/glib/kdj.gleam:15-72`) — it takes the bar and the history, and it

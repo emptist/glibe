@@ -304,8 +304,16 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     解码处按 interval 取**构造子**（Gleam 构造子是一等值）⇒ **12 个字段名只写一遍**；
     新增 `decode_picks_the_variant_of_the_interval_test`（九个周期的变体映射，变异测试验过有牙齿）。
     **173 passed · 六门禁 0 · WAE 9**；见 issue §12。
-  - [ ] **21-08-4 G3**：4 处失效引用/撒谎注释（`databar.gleam:161` · `kdj.gleam:49-52` ·
-    `timeframe.gleam:315` · `bollinger.gleam:19-20`〔待 owner 一句话〕）。
+  - [x] **21-08-4 G3**：**注释引用正确性**（R83 第 4 条：只写系统里真实发生的事）——
+    修 8 处：`databar.gleam:161`（`sma_stream` ⇒ `sma.sma(..)`）· `kdj.gleam:48-53` 与
+    `test/kdj_step_test.gleam:3-7`（八层结构 ⇒ 正面陈述）· `bollinger.gleam:18-25`
+    （「WHAT CAME BEFORE」⇒ 保留 owner 逐字 + 正面陈述）· `kline.gleam:251/377/552` 与
+    `ib/sourcebar.gleam:370`（混引 `R23/R37` ⇒ `R13`）。
+    ⚠ **G3-3 是误判**：`timeframe.gleam:315` 引的是 **glib 的** `sourcebar_export.accumulate(..)`
+    —— 真实存在（`glib/src/glib/sourcebar_export.gleam:41`）⇒ 代码不动。
+    **173 passed · 六门禁 0 · WAE 9**；见 issue §13。
+  - [ ] **21-08-5**：`Timeframe.next_idx`（12 处）· `cma_value`（6 处）等**已删符号的残留引用**，
+    逐处判定"owner 逐字（保留）还是撒谎（改正）" + 写 `scripts/check-doc-refs.sh` 机制。
   - [ ] **21-08-5 B1（KDJ）**：`#(Float, Int, Float, Int)` ⇒ 一个 record。
   - [ ] **21-08-6 G5-1（timeframe 三个薄适配器）** ⇒ 只在能收 record 不加数字的前提下改。
   - [ ] **21-08-7 B2（config）**：`per_interval -> #(SmaSeries, Int)` —— **待 owner 一句话**。

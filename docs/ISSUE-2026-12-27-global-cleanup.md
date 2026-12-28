@@ -445,3 +445,54 @@ Ok(kline_constructor(open_time, open, high, …, ignore))
 - **WS 路径同一个洞**：`BinanceRealtimeKline` 的变体映射**也没有钉**（WS 解码器未接线 ⇒ 欠账），
   接线时**照本批的做法**（构造子当值）；
 - `BinanceRealtimeKline` 目前**无人构造** ⇒ 欠账（不是垃圾，R102.2）。
+
+## 13. **batch 21-08-4（注释引用正确性）—— 执行记录**
+
+判据：**R83 第 4 条** —— *"每句话落盘前先问「这句话说的是系统里真实发生的事吗」。答不出就删掉重写成正面陈述"*。
+凡引用已删符号、或描述已不存在的结构 ⇒ 改正；**owner 逐字引用区不动**（R83 第 2 条 + 本仓实践）。
+
+### 13.1 本批修的 8 处
+
+| # | 位置 | 原来的说法 | 改成 |
+|---|---|---|---|
+| 1 | `src/glibe/databar.gleam:161` | 引用**已删**的 `sma_stream` | `sma.sma(..)`（KDJ 的 M 现在真的走它 —— `kdj.gleam:153`） |
+| 2 | `src/glibe/kdj.gleam:48-53` | 描述已不存在的**八层结构** | 正面陈述：ONE entrance 的形状 |
+| 3 | `test/kdj_step_test.gleam:3-7` | 同上 | 同上（**owner 逐字保留**） |
+| 4 | `src/glibe/bollinger.gleam:18-25` | 「WHAT CAME BEFORE」整段列举已删函数 | 保留 owner 逐字 + 正面陈述 |
+| 5-7 | `src/glibe/binance/kline.gleam:251/377/552` | 混引 `R23 / R37` | `R13` |
+| 8 | `src/glibe/ib/sourcebar.gleam:370` | 混引 `R23 / R37` | `R13` |
+
+### 13.2 更正 §8.4：**G3-3 是误判**
+
+`src/glibe/timeframe.gleam:315` 引用的是 **`glib`'s** `sourcebar_export.accumulate(..)` ——
+那个函数**真实存在**（`glib/src/glib/sourcebar_export.gleam:41`，
+`accumulate(buffer, sourcebar) -> List(SourceBar)`，正是"一次 cons、newest-first"）
+⇒ **不是失效引用，代码不动**。
+错在哪：扫描把**glib 的引用**当成了**glibe 的引用**（glibe 侧叫 `append_each`）。
+⇒ **扫描失效引用时必须先分清"引的是谁"**（glib 是冻结的设计源，它的函数名同样算"真实存在"）。
+
+### 13.3 R23/R37 的正确判据（混引即错）
+
+`R23`（`Timeframe` 不自带 `symbol`/`interval`/`market_type`）与 `R37`（身份在持有者的
+Dict key）讲的都是**身份**；"**周期由变体承载**"是 **R13（闭集才是类型）**。
+⇒ 全仓逐处判过：说"身份/key"的用法**正确保留**（`desk.gleam` · `id.gleam` ·
+`instrument.gleam` · `timeframe.gleam` · `databar.gleam` · `api/sourcebar.gleam` ·
+`api/interval.gleam`）；说"周期是变体"的用法**改正**（上表 5-8）。
+
+### 13.4 扫整个类的发现（⇒ 下一批 21-08-5）
+
+按 owner 2026-12-01 的补课铁律（*"所有发现 = 隐藏到策略出错才爆的潜在缺陷 ⇒ 扫整个类"*），
+把 §8.4 的 4 处扩到**全仓**，命中两大群**已删符号的残留引用**：
+
+- **`Timeframe.next_idx`（R87 删掉的字段）—— 12 处**：
+  `api/sourcebar.gleam:103/145/292/296` · `ib/sourcebar.gleam:374` ·
+  `binance/kline.gleam:260/560` · `databar.gleam:27` · `timeframe.gleam:95/319`（owner 逐字）·
+  `test/glibe_test.gleam:306/920` · `test/desk_ingest_test.gleam:62` ·
+  `test/glibe/sourcebar_handover_test.gleam:85/165`；
+- **`cma_value`（21-06 batch 1 删掉的函数）—— 6 处**：`leaf.gleam:25/34/45/153/154/175`；
+- 另有 `sma_value`（`sma.gleam:13` · `test/glibe/sma_step_test.gleam:7/22`）·
+  `five_second_to_*`（`test/ib_sourcebar_test.gleam:83` · `binance/history.gleam:264`）。
+
+⇒ **下一批 = 21-08-5**：逐处判定"是 owner 逐字（保留）还是撒谎（改正）"，
+并顺手把 `scripts/check-doc-refs.sh`（21-07-6 / 21-08-8 的既定机制）写出来，
+让这类残留**下次自己叫出来**。

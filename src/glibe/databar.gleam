@@ -158,7 +158,7 @@ pub type DataBar {
     /// WRITER: `timeframe.calc_kdj(..)` (via `kdj.kdj_stream(..)`; one alpha for
     /// K/D, J = 3K−2D, M the rolling mean of K — glib `kdj.gleam:15-72`).
     /// M is the carried mean of K, read at key `working_databar.idx - 1` in
-    /// `databar_dict` on the next bar for the O(1) `sma_stream` recurrence.
+    /// `databar_dict` on the next bar for the O(1) `sma.sma(..)` recurrence.
     /// Born 0.0.
     k: Float,
     d: Float,

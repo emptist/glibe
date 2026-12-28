@@ -45,12 +45,10 @@ import glibe/sma
 /// seeded at 50, then M: the O(1) rolling mean of this bar's freshly computed K
 /// over `kdj_m_period`.
 ///
-/// **ONE entrance** (owner 2026-12-15, R101 batch 2). This module used to be
-/// eight layers deep: `kdj_stream` → `kdj_stream_with` → `previous_kdj` /
-/// `rsv_extrema` → `kdj_value` / `sma_value` → `batch_window` → `fold_window` →
-/// `fold_extrema`. The middle of it took the bar apart into six bare numbers
-/// (`kdj_value(close, kdj_h, kdj_l, previous_k, previous_d, alpha)`) and put
-/// it back together — the "number games" R102 names.
+/// **ONE entrance** (owner 2026-12-15, R101 batch 2): `kdj_stream(..)` takes
+/// the bar in hand, the previous bar and the settled bars, and hands back the
+/// FINISHED bar — no bar taken apart into numbers on the way, and no
+/// half-finished oscillator passed around.
 ///
 /// glib's shape is one function: `kdj(working, databar_list, settings)` hands
 /// back the FINISHED bar (`glib/src/glib/kdj.gleam:15-72`). glibe changes only

@@ -83,7 +83,14 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 > ⇒ **batch 21-08-3 DONE**（binance）：**删掉 `build_binance_kline`**（R107 拆骨：12 个裸参数）——
 > 解码处按 interval 取**构造子**（Gleam 构造子是一等值）⇒ **12 个字段名只写一遍**；
 > 新增 `decode_picks_the_variant_of_the_interval_test`（九个周期的变体映射，变异测试验过有牙齿）。
-> ⇒ **下一批 = 21-08-4（G3：4 处失效引用/撒谎注释）**。
+> ⇒ **batch 21-08-4 DONE**（注释引用正确性）：8 处 —— `databar.gleam:161`（`sma_stream`⇒`sma.sma(..)`）·
+> `kdj.gleam:48-53` + `test/kdj_step_test.gleam:3-7`（八层结构⇒正面陈述）· `bollinger.gleam:18-25`
+> （WHAT CAME BEFORE⇒保留 owner 逐字+正面陈述）· `kline.gleam:251/377/552` + `ib/sourcebar.gleam:370`
+> （混引 `R23/R37`⇒`R13`）。⚠ **G3-3 是误判**（引的是 **glib 的** `sourcebar_export.accumulate`，
+> 真实存在）⇒ 扫描失效引用**必须先分清"引的是谁"**。
+> ⇒ **下一批 = 21-08-5**：`Timeframe.next_idx`（12 处）· `cma_value`（6 处）等已删符号的残留引用。
+> ⚠ **R23/R37 的正确判据**：这两条讲**身份**（"身份在持有者 Dict key"）；**"周期由变体承载"是 R13**
+> ⇒ 凡说"身份/key"的用法保留，凡说"周期是变体"的改正。
 > ⚠ **WAE 基线 9 条 = 4 todo + 5 unused argument**（ib/sourcebar.gleam:804/805/814/872/873），
 > **不是**"4+4+1"（Plan §2.4 的分解曾写错，已在 issue §8.2-P2 改正）。
 > ⚠ **WAE 计数陷阱**：`grep -cE "^(error|warning):"` 会把汇总行 `error: 9 warnings generated.`

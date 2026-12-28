@@ -367,7 +367,7 @@ pub type IbSourceBar {
 
 /// This provider's ONE transform into the internal standard bar (R28).
 /// It takes ONLY IB's own bar — the period comes from its variant, never a
-/// caller's `Interval` that could disagree (R23 / R37). The nine IB sizes the
+/// caller's `Interval` that could disagree (R13). The nine IB sizes the
 /// system's nine intervals can hold map one-to-one to those standard variants;
 /// `closed` is `None` because IB's eight official fields have no closed flag.
 /// SourceBar has NO ordinal field (owner 2026-12-05): IB's wire has no glibe
