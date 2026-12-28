@@ -544,3 +544,110 @@ Dict key）讲的都是**身份**；"**周期由变体承载**"是 **R13（闭�
 - 机制只查**已删符号**；"引用了**不存在**的符号"（从没存在过的笔误）还查不到
   ⇒ issue §9 的 **21-08-8**（`check-doc-refs.sh`：裸名 / 限定名 / `(..)` 三形态）仍是原计划；
 - `BinanceKline` 九个变体各抄一遍 12 个字段（type 的形状）⇒ 仍等 owner 一句话。
+
+## 15. **batch 21-09-1：R110 —— record 取代数字 ⇒ 查表一起消失**（owner 2026-12-29）
+
+### 15.1 owner 的话（逐字，两条）
+
+> *"next_idx 是AI最先提出来的，但是我觉得他考虑不周，因为如果你保存 archived_databar,
+> 那么不仅idx有了，而且很多其他信息也不用去查询dict（map here in Elixir）了。
+> 所以实际上是用一个type record 取代一个数字，再次证明这个原则的优越性"*
+
+> *"archived_databar 就是刚刚已经存入 databar_dict 的那个原来的 working_databar,
+> and in working_datobar_archived() you have: let archived_databar = working_databar;
+> let working_databar = ....."*
+
+> *"and when you need the previous databar indicators when the next working_databar is
+> working, you just use archived_databar to get it with 0 cost."*
+
+⇒ 落成 **R110**（`docs/RULINGS.md`）。
+
+### 15.2 事实核验（本批全部依据，无一处是我的推理）
+
+**`archived_databar` 与 dict 里那一项是同一个值** ——
+`src/glibe/timeframe.gleam:844-849`（`working_databar_archived(..)`）**一次更新**同写：
+
+```gleam
+archived_databar: Some(working_databar),
+databar_dict: dict.insert(timeframe.databar_dict, working_databar.idx, working_databar),
+```
+
+⇒ **手里握着 record ＝ 握着 dict 里那一项** ⇒ 按 idx 再查一遍是纯浪费。
+
+**上一根 bar 的指标全在那条 record 上**（0 成本）：
+`sma_tiny/small/medium/large/huge` · `k/d/j/m/rsv` · `kdj_h/kdj_l`（+idx）·
+`sigma_n/sigma_mean/sigma_m2` · `yin_leaf_cma/yang_leaf_cma`
+⇒ `sma` / `bollinger` / `kdj` / `leaf` **已经**用 `archived_databar` 参数取它们
+（`sma.gleam:118` · `bollinger.gleam:108` · `kdj.gleam:110/120` · `leaf.gleam:186`）。
+
+**idx 的真身**（R97 已核）：`archived_databar.idx + 1`（`timeframe.gleam:325-328`），
+第一根为 0 ⇒ **`working_databar.idx − 1` 那根就是 `archived_databar` 本身**
+⇒ **凡"按 idx−1 查表"的代码，都是在绕路取手里已有的 record**。
+
+### 15.3 全仓扫查表（src/ 6 处 `dict.get` 逐处判定）
+
+| 位置 | 查什么 | 判定 |
+|---|---|---|
+| `desk_ingest.gleam:65` | `databar_dict[archived_databar.idx]` | **删**（本批已做）：手里就是它 |
+| `sma.gleam:121` | `databar_dict[idx − 1]`（fallback） | **待删**（下一批）：上一根 ＝ `archived_databar` |
+| `timeframe.gleam:538` | `databar_dict[idx − 1]`（fallback） | **待删**（下一批）：同上 |
+| `bollinger.gleam:116` | `databar_dict[idx − window_size]`（**离场 bar**） | **留**：比上一根更早，窗口定义需要它（R93 §3.1.1 class B） |
+| `sma.gleam:134` | `databar_dict[idx − window]`（**离场 bar**） | **留**：同上（class B） |
+| `kdj.gleam:259` | `databar_dict[idx]`（**窗口重扫整段**） | **留**：算法本身需要那一段（class C） |
+| `desk.gleam:65/80` · `broker.gleam:76/83/111/136` · `instrument.gleam:92` · `config.gleam:276/289/314` | 按 **id / symbol / interval** 取容器里的**另一个**对象 | **留**：键是身份，不是"手里这条 record 的副本" |
+
+⇒ **R110 命中 3 处**（1 处本批已删，2 处下一批）；**不命中 12 处**（键不是那条 record）。
+
+### 15.4 本批已做
+
+1. `src/glibe/desk_ingest.gleam`：`feed(..)` 拿到 `archived_databar` 后**不再**查 dict，
+   直接返回手里的 record ⇒ `gleam/dict` import 随之删除；
+2. `test/desk_ingest_test.gleam` ⇒ 新增
+   `the_returned_bar_is_the_one_the_archive_step_held_test`
+   （钉住承诺：**返回的 bar ＝ 归档步 HELD 的那根** —— field 与 dict entry 是同一根）；
+3. `docs/RULINGS.md` ⇒ 新增 **R110**（owner 逐字 + 三条判据 + 与 R107/R93/R97 的关系）；
+4. 六门禁 + WAE：**174 passed · 0 失败**。
+
+### 15.5 下一批（21-09-2）—— 完整规格，明天照做
+
+**目标**：删掉 `sma.gleam:121` 与 `timeframe.gleam:538` 两条 **idx−1 fallback**
+⇒ "上一根 bar 只有一个来源：`archived_databar`"。
+
+**先改 fixture（否则测试会红 —— 那是缺口暴露，不是回归）**：
+
+`test/fixture.gleam` 的 `timeframe_with(working_databar, settled_databars)` 现在
+**只**把 settled 放进 `databar_dict`、`archived_databar: None`
+⇒ **与生产不符**：生产里 `working_databar.idx − 1` 那根**就是** `archived_databar`。
+⇒ fixture 要改成**忠实于生产**：`archived_databar` ＝ settled 里 idx 为
+`working_databar.idx − 1` 的那根（没有则 `None`）。
+
+**注意（不要凭猜测改）**：`timeframe_with` 的调用点里 idx 关系各不相同 ——
+- `test/timeframe_steps_test.gleam:100` `with_working(w, [prev])`：`prev.idx = w.idx − 1` ✔
+- `test/glibe/archived_databar_test.gleam:87` `with_working(second, [first])`：`first.idx = 0`, `second.idx = 1` ✔
+  （但该文件 promise (b) 断言的是 `working_databar_archived` **之后**的字段 ⇒ 改 fixture 不影响它）
+- `test/glibe/settings_ownership_test.gleam:117` `timeframe_with(Some(w), [bar_at(0,20.0)])`：`w.idx = 1` ✔
+- `test/glibe/bollinger_step_test.gleam:93` `timeframe_with(Some(bar), [])`：`bar.idx = 0` ⇒ 无上一根 ⇒ `None` ✔
+⇒ **多数调用点 idx 关系已经是"上一根"**，只有 `domain_steps_test` 三条 leaves 测试
+（`working.idx = 3` · settled `[idx 2]`）需要新 fixture 提供 `archived_databar`。
+
+**执行顺序（GDLTDD）**：
+1. **RED**：先改 `test/fixture.gleam`（`archived_databar` ＝ 上一根）⇒
+   跑测试 ⇒ `sma.gleam` / `timeframe.gleam` 两条 fallback **变成死代码**，
+   而 `domain_steps_test` 三条 leaves 测试**仍绿**（因为 fixture 现在忠实了）；
+   再写一条 RED 钉住新承诺：
+   *"给一个 `archived_databar`，`sma` 不查 dict 也能算出同一根均值"*
+   （把 `dict` 传空 → 结果不变 ⇒ 证明它没查）。
+2. **GREEN**：删 `sma.gleam:121` 的 fallback 分支、`timeframe.gleam:538` 的 fallback 分支；
+   `sma(..)` 的 `databar_dict` 参数**保留**（离场 bar 还要用，class B）。
+3. **落纸**：issue §16 + RULINGS §R110 的"已落地"清单 + ROADMAP + MEMORY。
+4. 六门禁 + WAE。
+
+**不要误删的三处**（下一批的钉子）：
+`bollinger.gleam:116`（离场 bar）· `sma.gleam:134`（离场 bar）· `kdj.gleam:259`（窗口重扫）。
+
+### 15.6 本批的教训（我自己）
+
+**我今天 looping 了**：owner 两次点出同一个事实（"archived_databar 就是刚存进 dict 的那个
+working_databar"），我还在继续核别人的文件 ⇒ **owner 已经给出答案时，先把答案变成判据，
+再去找命中点**，不要重新论证。
+⇒ 记进 `MEMORY.md` 的失败模式表（新增一条：**owner 已给判据后仍继续核验 ＝ 浪费预算**）。

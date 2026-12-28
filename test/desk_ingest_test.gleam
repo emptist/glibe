@@ -59,6 +59,43 @@ pub fn feed_archives_and_returns_databar_test() {
   assert dict.size(original_timeframe.databar_dict) == 0
 }
 
+/// R110 (owner 2026-12-29, verbatim): *"archived_databar 就是刚刚已经存入
+/// databar_dict 的那个原来的 working_databar"* —— the archive step wrote the
+/// field AND the dict entry in ONE update, so the bar in hand IS the dict
+/// entry. `feed(..)` therefore reads the bar off the FIELD; there is no
+/// lookup to recover it.
+///
+/// This test pins the PROMISE, not the implementation: the returned bar and
+/// the bar the archive step HELD are the same value, field and dict entry
+/// alike. A `dict.get(..)` round trip would return the same value too — the
+/// difference is that the record in hand is now the ANSWER, so the lookup
+/// that recovered it is dead weight (R110's judgement 1).
+pub fn the_returned_bar_is_the_one_the_archive_step_held_test() {
+  let desk = fixture.desk_with_one_timeframe()
+  let broker_id = id.string_to_broker_id("broker-1")
+  let symbol = symbol.string_to_symbol("BTCUSD")
+  let interval = interval.IntervalOneMinute
+  let assert Ok(#(updated_desk, archived_databar)) =
+    desk_ingest.feed(desk, broker_id, symbol, interval, sourcebar(101.0))
+
+  // The bar the archive step HELD — read off the field, not out of the dict.
+  let assert Ok(updated_broker) = desk.get_broker(updated_desk, broker_id)
+  let assert Ok(updated_instrument) =
+    broker.get_instrument(updated_broker, symbol)
+  let assert Ok(timeframe) =
+    instrument.get_timeframe(updated_instrument, interval)
+  let assert Some(held) = timeframe.archived_databar
+
+  // Same value: the field and the dict entry are ONE bar (one update).
+  assert held.idx == archived_databar.idx
+  assert held.close == archived_databar.close
+  assert held.timestamp == archived_databar.timestamp
+  let assert Ok(in_dict) = dict.get(timeframe.databar_dict, held.idx)
+  assert in_dict.idx == held.idx
+  assert in_dict.close == held.close
+  Nil
+}
+
 /// Owner 2026-12-05: idx is the archived bar's idx plus one (0 for the first
 /// bar) — the archive step advances it by one. Three consecutive feeds must
 /// produce idx 0, 1, 2 — no dict.size(..), no gap, no parallel counter.

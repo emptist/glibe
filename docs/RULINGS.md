@@ -9574,3 +9574,78 @@ owner 逐字：
 ⇒ **本仓现有三条机制**，每条都要过变异测试：
 `scripts/check-split-types.sh`（R107 拆骨）· `scripts/check-dead-code.sh`（G2 无读者）·
 `scripts/check-dead-symbols.sh`（R83 第 4 条：已删符号的残留）。
+
+---
+
+## R110 — **一个 record 取代一个数字 ⇒ 那些"只为找回这个数字/字段"的查表也一起消失**（owner 2026-12-29 的 law）
+
+owner 逐字（2026-12-29）：
+
+> *"next_idx 是AI最先提出来的，但是我觉得他考虑不周，因为如果你保存 archived_databar,
+> 那么不仅idx有了，而且很多其他信息也不用去查询dict（map here in Elixir）了。
+> 所以实际上是用一个type record 取代一个数字，再次证明这个原则的优越性"*
+
+owner 逐字（同日，两条事实澄清 —— **这两条是本条的根据，不是我的推理**）：
+
+> *"archived_databar 就是刚刚已经存入 databar_dict 的那个原来的 working_databar,
+> and in working_datobar_archived() you have: let archived_databar = working_databar;
+> let working_databar = ....."*
+
+> *"and when you need the previous databar indicators when the next working_databar is
+> working, you just use archived_databar to get it with 0 cost."*
+
+### 判据（三条）
+
+1. **`archived_databar` 与 `databar_dict` 里那一项是同一个值** ——
+   `working_databar_archived(..)` 在**同一次 `Timeframe` 更新**里同时写
+   `archived_databar: Some(working_databar)` 与
+   `databar_dict: dict.insert(.., working_databar.idx, working_databar)`
+   ⇒ **手里握着 record，就是握着 dict 里那一项** ⇒ 再按 idx 去查一遍是**纯浪费**。
+2. **record 不只带着 idx，还带着上一根 bar 上算好的一切** ——
+   `sma_tiny/small/medium/large/huge` · `k/d/j/m/rsv` · `kdj_h/kdj_l`（及其 idx）·
+   `sigma_n/sigma_mean/sigma_m2` · `yin_leaf_cma/yang_leaf_cma`
+   ⇒ **要上一根 bar 的指标 ⇒ 读那条 record，0 成本**；不需要查表。
+3. ⇒ **"手里有 record 还去查表找回它"这一整类，都是同一个病** ——
+   不是三个 bug，是**一条原则的一个类**（R107 的姊妹条：R107 说"别把 record 拆开"，
+   R110 说"别把 record 拆开之后又用查表把它找回来"）。
+
+### 与既有 R 的关系
+
+- **R107**（type 是最小单元）管"**别把 record 拆成零件传**"；
+- **R110** 管"**record 没拆，但你还绕道查表去取它**" ⇒ 两者互补：**record 在手 ⇒ 查表消失**。
+- **R93 §3**（`archived_databar` 是 HELD，不只是 stored）**就是 R110 的前半句**；
+  R110 补上后半句：**HELD 之后，"从 dict 里把它读回来"的那些代码全部多余**。
+- **R97 / R87**（`next_idx` 已删）：owner 2026-12-29 补充**来历** ——
+  *"next_idx 是AI最先提出来的"*（实测：`19fa159` 2026-12-05 引入，
+  `34bc954` 2026-12-15 删除）⇒ **owner 当初的判断成立**（R97 逐字：
+  *"next_idx 本身已经多余，因为已经用更好的 archived_databar 取代了他的功能"*），
+  而 R110 给出**为什么 AI 的那一版考虑不周**：
+  **AI 只想到"record 取代一个数字"（idx），owner 看到的是"record 取代一个数字
+  ⇒ 连查表一起消失"**。
+
+### 已落地的第一处（batch 21-09-1）
+
+`src/glibe/desk_ingest.gleam` — `feed(..)` 原先在拿到 `archived_databar` 之后
+**又** `dict.get(processed_timeframe.databar_dict, archived_databar.idx)` 把同一根 bar
+查回来 ⇒ 判据① ⇒ **删掉那一次查表，直接返回手里的 record**。
+⇒ 该模块的 `gleam/dict` import 随之**删除**（WAE 少一个）。
+
+**钉住承诺的测试**：`test/desk_ingest_test.gleam`
+⇒ `the_returned_bar_is_the_one_the_archive_step_held_test`：
+断言**返回的 bar ＝ 归档步 HELD 的那根**（field 与 dict entry 是同一根：idx / close /
+timestamp 三者相等）。⇒ 这条测试钉的是**承诺**（同一根），不是实现（怎么拿到的）。
+
+### 下一批要做的（21-09-2，明天 —— 判据①的其余命中点，见 issue §15.5）
+
+**待删的查表**（手里已有 record，或纯按 idx 反推）：
+
+| 位置 | 查什么 | 为什么多余 |
+|---|---|---|
+| `sma.gleam` `sma(..)` | `dict.get(databar_dict, working_databar.idx - 1)` 作 fallback | 生产里 `archived_databar` 在第 N 根（N≥1）**总是** Some（`working_databar_archived` 无条件写）⇒ 上一根 bar 就在参数里；第一根时 idx−1 = −1 查不到 ⇒ **这条 fallback 在生产中从不贡献任何东西** |
+| `timeframe.gleam` `leaves(..)` | 同上（idx−1 fallback） | 同上 |
+
+**必须一起改的**：`test/fixture.gleam` 的 `timeframe_with(..)` 现在把 settled bars
+**只**放进 `databar_dict`、`archived_databar: None` ⇒ 那两条 fallback
+**有活读者**（`test/domain_steps_test.gleam` 三条 leaves 测试）。
+⇒ fixture 改成**忠实于生产**：settled 里有上一根时，`archived_databar` 就该是它。
+**先改 fixture，再删 fallback**（否则测试红，且红的方向正确 —— 那是缺口暴露，不是回归）。

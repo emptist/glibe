@@ -318,6 +318,15 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     （R83 第 4 条：活动文档只写真实发生的事）⇒ 变异测试验过**会红到 file:line**；
     新判词 **R109：机制必须先证明它会红**。
     **173 passed · 六门禁 0 · WAE 9 · 三机制绿**；见 issue §14。
+  - [x] **21-09-1**：**R110** —— "一个 record 取代一个数字 ⇒ 那些只为找回它的查表也一起消失"
+    （owner 2026-12-29 逐字）⇒ `desk_ingest.feed(..)` 不再把 `archived_databar`
+    按 idx 查回 dict（它**就是**刚写进 dict 的那个 `working_databar`，同一处更新）；
+    `gleam/dict` import 删除 ⇒ **174 passed · 六门禁 0 · WAE 9 · 三机制绿**；见 issue §15。
+  - [ ] **21-09-2（下一批，明天）**：删 `sma.gleam:121` · `timeframe.gleam:538` 两条
+    **idx−1 fallback** ⇒ **先**把 `test/fixture.gleam` 改忠实于生产
+    （`archived_databar` ＝ settled 里的上一根）**再**删 fallback；
+    **不要误删**离场 bar（`bollinger.gleam:116` · `sma.gleam:134`）与窗口重扫
+    （`kdj.gleam:259`）。完整规格见 issue §15.5。
   - [ ] **21-08-6**：`docs/` 下的活动文档还没被机制覆盖（要人工分"活动 vs 存档"）+
     **21-08-8** `check-doc-refs.sh`（查"引用了从不存在的东西"）·
     **21-08-5 B1**（KDJ 的 4 元数字 tuple ⇒ 一个 record）。

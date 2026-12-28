@@ -12,7 +12,6 @@
 //// READS: `Desk`, the three identity types, `SourceBar`, the interval settings.
 //// WRITES: a new `Desk`; readers/writers named on each `///` (R47).
 
-import gleam/dict
 import gleam/option.{None, Some}
 import gleam/result
 import glibe/api/interval.{type Interval}
@@ -33,10 +32,15 @@ import glibe/timeframe
 /// Owner 2026-12-05: this layer does NOT touch idx. The conversion step
 /// numbers the bar with the archived bar's ordinal plus one (owner 2026-12-15)
 /// and passes it into `to_databar(..)`; SourceBar carries no ordinal.
-/// Phase 10 S1: the returned bar's key comes from the gate's `working_databar.idx`
-/// (the single source of truth), then `databar_dict` is read BY that key —
-/// no `max_idx` / `dict.size(..) - 1` guessing. `Error(Nil)` on a rejected bar,
-/// missing settings, or a missing archived bar.
+/// Phase 10 S1: the returned bar is the one the ARCHIVE STEP HELD — the
+/// archive step wrote `archived_databar: Some(working_databar)` and
+/// `databar_dict: dict.insert(.., working_databar.idx, working_databar)` in
+/// ONE update (one value, two places), so the field IS the bar this call is
+/// about. R110 (owner 2026-12-29): a record in hand is the answer — a lookup
+/// that only recovers what the record already carries is dead weight, so
+/// nothing is looked up and no `max_idx` / `dict.size(..) - 1` guessing is
+/// possible either. `Error(Nil)` on a rejected bar, missing settings, or a
+/// missing archived bar.
 pub fn feed(
   desk: Desk,
   broker_id: BrokerId,
@@ -56,21 +60,17 @@ pub fn feed(
   )
   let processed_timeframe = timeframe.sourcebar_ingested(timeframe, qualified)
   // The bar that was just archived IS the one this call is about — the
-  // archive step held it (R93 §3). Read it back by its own idx, never by
-  // guessing the largest key in the dict (Phase 10 S1, 10-00-PLAN §2).
+  // archive step held it (R93 §3). Read it off the FIELD, not out of the
+  // dict: the archive step wrote that field and the dict entry in ONE update
+  // (one value, two places), so the field IS the entry (R110 — a record in
+  // hand is the answer; the lookup that recovered it was dead weight).
   use archived_databar <- result.try(case processed_timeframe.archived_databar {
     Some(archived_databar) -> Ok(archived_databar)
     None -> Error(Nil)
   })
-  case dict.get(processed_timeframe.databar_dict, archived_databar.idx) {
-    Error(_) -> Error(Nil)
-    Ok(databar) -> {
-      let updated_instrument =
-        instrument.put_timeframe(instrument, interval, processed_timeframe)
-      let updated_broker =
-        broker.put_instrument(broker, symbol, updated_instrument)
-      let updated_desk = desk.put_broker(desk, broker_id, updated_broker)
-      Ok(#(updated_desk, databar))
-    }
-  }
+  let updated_instrument =
+    instrument.put_timeframe(instrument, interval, processed_timeframe)
+  let updated_broker = broker.put_instrument(broker, symbol, updated_instrument)
+  let updated_desk = desk.put_broker(desk, broker_id, updated_broker)
+  Ok(#(updated_desk, archived_databar))
 }
