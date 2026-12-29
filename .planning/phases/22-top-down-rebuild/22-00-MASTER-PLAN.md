@@ -29,8 +29,11 @@ owner 2026-12-29 逐字（切换模型为 kimi-k3.2-Flash 后下达的工作方�
 
 1. **谱系**（owner 逐字，`README.md` "Name and lineage"）：
    `Smalltalk（源已失）→ seib(CoffeeScript) → [分岔：侧支 ibOptions(Python+Pandas，只取手工策略/需求细节) ] → glib → idib → glibe`。
-   - **`glib` = 冻结的设计源**（只读它的 `src/` 与 `.planning/`，**禁用 `glib/docs/` AI 散文**，R38/R42）；
-     **`glibe` = 唯一未来项目**，形态以 glib 为准 + owner 在 glibe 的修正（R42/R104）。
+   - **`glib` = 冻结的设计源**（只读快照：它的 `src/`、`.planning/`、`docs/` **都可以引用**，都可能包含 owner 指示；
+     **不是禁用 `glib/docs/` 散文** —— owner 2026-11-20 逐字：*"你引用 glib 文档和代码都可以，因为他们已经冻结了"*）。
+     **glib 冻结的真因**（owner 2026-12-29 逐字，见 `docs/RULINGS.md` 末尾更正条）：① 在 JavaScript target 环境下，之前的 AI 往往受 JS/TS 影响导致 Gleam 代码和设计走岔路；② 没有采用 GDLTDD 开发流程，文档所记录的 owner 设计与 AI 实际写的代码经常脱节，命名也容易混乱。
+     ⇒ **使用纪律 = 文档与实现对照着读（R38 #3：*"文档写对了是因为我教的，代码写成什么样，AI自己都不清楚"*）**：文档和代码都可能是线索或 owner 指示的载体，引用前核到 owner 原话与对应实现，不盲信脱节的一边；效力排序仍是 **owner 当前逐字 > owner 历史原话 > glib 文本/实现（对照后）> 推断**。
+     **`glibe` = 唯一未来项目**（Gleam + BEAM，无 JS），形态以 glib 为参照 + owner 在 glibe 的修正（R42/R104/R111）。
    - **名字**：`gl`(Gleam) + `ib`(IB) + `b`(Binance) + `be`(BEAM) + `e`(Erlang & Elixir)。
    - **归宿**：*"我用了几十年时间，从Smalltalk出发，归宿到BEAM，以后不会再变化了。"*（owner 2026-11-21）
    - **产品目标**：简化 Smalltalk 设计、去掉研究平台部分、保留最简化实用的技术指标体系、新增多 broker 支持、新增 AI 策略模块。

@@ -2,7 +2,7 @@
 
 ## Authority
 Owner words > spec > legacy code > inference. 每条断言标出处（owner 逐字 / glib 行号 / 推断）。
-User=emptist; I=space-bunny. glib **FROZEN**（code + .planning = 设计源，只读）；glib docs/ = 禁用散文（R38/R42）。
+User=emptist; I=space-bunny. glib **FROZEN**（只读快照：`src/`、`.planning/`、`docs/` **都可以引用**，都可能含 owner 指示 —— owner 2026-11-20：*"你引用 glib 文档和代码都可以，因为他们已经冻结了"*；owner 2026-12-29 更正：**docs 散文不是禁用**）。**冻结真因**：① JS target 环境下低智商 AI 受 JS/TS 影响把 Gleam 代码与设计带偏（故 glibe 纯 BEAM 无 JS）；② 未走 GDLTDD ⇒ 文档记的 owner 设计与 AI 代码常脱节、命名混乱（R38 #3：*"文档写对了是因为我教的，代码写成什么样，AI自己都不清楚"*）⇒ **纪律 = 文档与代码对照读，核到 owner 原话或实现，不盲信任何一边**（R38/R42）。
 **引用纪律**（R101.1 M5 / R102.1）：引用必须能核到出处；核不到写"未知来源"；**引用前先确认那个编号说的是不是这件事**；**不许挂 owner 的名字**。
 
 ## 补课铁律（owner 2026-12-01）

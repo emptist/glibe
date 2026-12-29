@@ -9715,3 +9715,24 @@ owner 逐字（2026-12-29）：
    （硬链接到本仓 `docs/AI-GLEAM-BEAM-WORKFLOW.md` 等 5 处）·
    `gl-center/knowledge/SKILL.md`（新 `TARGET AND LANGUAGE CHOICE` 段 + frontmatter description）·
    `elixir-document-led-tdd.SKILL.md`（顶部 route note）。gl-center commit `5a7a8d5`。
+
+---
+
+## 2026-12-29 — 更正：glib「冻结」的含义与 `glib/docs/` 的引用效力（owner 当场纠正）
+
+**owner 逐字（2026-12-29）**：
+
+> *"glib 冻结，代码、.planning、docs散文都有可能包含owner的指示，所以并不是禁用它的docs散文。之所以被冻结，是发现javascript target环境下，之前的低智商AI往往会受到JS或TS影响导致gleam代码和设计走岔路。并且没有采用GDLTDD开发流程的缘故，文档所记录的owner设计与AI实际写的代码经常脱节，命名也容易混乱。"*
+
+**更正对象**：此前 `MEMORY.md` 写的 *"glib docs/ = 禁用散文（R38/R42）"* 与 Phase 22 总纲写的
+*"禁用 `glib/docs/` AI 散文"* —— **属于 AI 对 R38/R42 的误读与越界概括，作废**。
+R42 内 2026-11-20 的 owner 逐字本就写明：*"你引用 glib 文档和代码都可以，因为他们已经冻结了"*；
+R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文档写对了是因为我教的，代码写成什么样，AI自己都不清楚"*），
+而不是禁读文档。
+
+**正确规则（三条）**：
+1. **冻结的是改动，不是阅读**：glib 只读、不再改（它是冻结快照）；`src/`、`.planning/`、`docs/` 都可能含 owner 指示，**都可引用**。
+2. **冻结的两条真因**：① JS target 环境把 AI 的 Gleam 代码与设计带向 JS/TS 思路（⇒ glibe 纯 BEAM、`target = "erlang"`、无 JS）；
+   ② 未采用 GDLTDD ⇒ 文档里的 owner 设计与 AI 写的代码常脱节、命名混乱。
+3. **引用纪律**：读 glib 时**文档与代码对照读**，核到 owner 原话或对应实现，不因一边写了就盲信另一边；
+   谱系表述统一为：`Smalltalk（源已失）→ seib(CoffeeScript) →（侧支 ibOptions=Python+Pandas）→ glib（冻结的参照快照：代码/.planning/docs 均可对照引用）→ glibe（唯一主线，Gleam+BEAM）`。
