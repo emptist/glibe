@@ -47,7 +47,9 @@ Current rulings and measured state: `docs/RULINGS.md`, `docs/STATE.md`. Open wor
 - Every code file: `////` naming its plan item + `///` on every item → empty skeleton → tests RED → fill bodies GREEN (R19). Loading `gl-center` skill + `references/gleam-core.md` in full precedes any Gleam judgement.
 - WAE is a fixed gate from the first skeleton (R48): no class exemptions, no bulk `_`.
 - One module = one ownership relation (R50). Add fields by ownership (R32). New/create/make = bug (R49).
-- Plans follow the `create-plans` skill format: YAML frontmatter + 7 XML blocks; per-task `<verify>` and `<done>`.
+- Plans use the owner-designated plan skill `planning-and-task-breakdown` (owner 2026-11-26 ruling; `create-plans` carries a "DO NOT USE in WorkBuddy" scope banner and is NOT loaded). Plans live under `.planning/` (`ROADMAP.md` + `phases/NN-name/NN-MM-PLAN.md`), with per-task Acceptance / Verification / Dependencies / Files / Scope (XS–M) and GDLTDD six-step verification.
+  - Current master plan (2026-12-29): `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`; session handover: `docs/HANDOVER-2026-12-29-top-down.md`.
+  - (2026-12-29 state note: the 2026-11-27 "Current state" block above is historical — current measured state is 176 passed on branch `some-list-to-dict`, see `.workbuddy/memory/MEMORY.md` and the handover doc.)
 - One topic, one home: design concepts live in `docs/`, not in plan prose; plans reference docs and the glib frozen sources.
 
 ## Out of scope

@@ -160,5 +160,6 @@ pub fn previous_bar_comes_from_archived_databar_not_from_dict_test() {
       settings,
       SmaTiny,
     )
-  assert out.sma_tiny == 100.0 as "archived_databar is None: no previous bar exists"
+  assert out.sma_tiny == 100.0
+    as "archived_databar is None: no previous bar exists"
 }

@@ -13,11 +13,10 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2026-12-09（决策区当前 **3 项** —— 全部来自 glib ↔ glibe 逐项对比：
-> 决策 B `databar_processing` 的形状 · 决策 C closed 判定（provider 的 `closed`
-> 还是时钟）· 决策 D provider 侧小周期合成的归属。
-> 分析见 `docs/COMPARE-2026-12-09-glib-vs-glibe.md` §7。
-> 同日我登记过一项（「决策 A」），owner 当场作答，已撤销 —— 登记它本身是我的错）。
+> 最后更新：2026-12-29（决策区当前 **2 项**：决策 C `closed` 判定 · 决策 E1 `SmaSeries` 改名。
+> 原「当前 3 项 / 5 项」的说法已过时：决策 B 于 2026-12-11 裁决（R95）、决策 D 于 2026-12-29 关闭、
+> 决策 E2 的归属与 `sma_of` / `set_sma_of` / `size_of` / `sma_value` 删除**已在代码里落地**。
+> 本文件 2026-11 早期待决表中的 `LIVE seed` 等 VU 条目亦属历史。）
 > 原「决策 1 — IB 合成入口」**整条撤销**：owner 2026-11-30 批注逐字裁定
 > 「你的问题完全不存在事实」——那不是待裁决分叉，是我把"转化"篡改成"合成"、
 > 把本该自己调研的工作包装成选择题。撤销记录见下方决策 1。
@@ -26,69 +25,24 @@
 
 ## 需要你决定（只看这一节）
 
-> **当前 3 项** —— 决策 B 已由 owner 2026-12-11 的伪代码裁决并关闭（见下方原文，
-> 完整裁定见 `docs/RULINGS.md` R95）。剩下的：**决策 C** `closed` 判定 ·
-> **决策 D** provider 侧小周期合成的归属（两项来自 2026-12-09 的 glib ↔ glibe
-> 对比，`docs/COMPARE-2026-12-09-glib-vs-glibe.md` §7）·
-> **决策 E** `SmaSeries` 这一层与 R88 的张力（2026-12-12 登记）。
-> **这三处两边都有 owner 依据，或两条 owner 裁决有张力，我不自己拍板。**
+> **当前 2 项** —— **决策 C** `closed` 判定（provider 交付 `closed` 字段，还是用时钟判结束）·
+> **决策 E1** `SmaSeries` 这个 type 名改不改（owner 已授权改，只剩名字最后确认）。
+> **这两项两边都有 owner 依据或只差 owner 一个字，我不自己拍板。**
 
-### 决策 E — `SmaSeries` 这一层：只问**名字**与**归属**（owner 已定大方向，2026-12-12）
+### 决策 E — ✅ 归属已定，只剩 E1 **类型名改不改**（2026-12-29 按代码实况重写）
 
-> **状态**：2026-12-12 登记并**当场收敛**。owner 逐字：*"你不要试图减少移动平均线。"*
-> ⇒ **枚举保留、五个构造子全留、"任意选一条"的能力必须保住**（owner 11-23 的核心意图）。
-> **"要不要这一层"已经不是问题。** 只剩两个小问题。
+**已定、不需再答**（owner 2026-12-12 逐字：*"你不要试图减少移动平均线。"*）：
+五个构造子一个不少；`sma_of` / `set_sma_of` / `size_of` / `sma_value` **早已删除**；
+BB 中轨选哪条线已在 `bollinger.gleam:93-105` 内联 `case settings.sma_for_bbm`（E2 归属已落）。
 
-**事实**（`docs/RULINGS.md` R99）：`SmaSeries` 只服务一个用途（`sma_for_bbm`）；
-`sma_of` / `size_of` **各只有一个生产调用点**，且**都是 BB 中轨这一件事的两半**
-（读那条线在 bar 上的值 + 那条线的窗口）；`set_sma_of` **生产零调用**（写回已是五处
-具名字段直写，符合 R88）。
+**E1 唯一待问**：`config.gleam:61` 的 type 名 `SmaSeries`（五个构造子 `SmaTiny` … `SmaHuge`）
+是否改名？owner 曾授权改（嫌 `sma` 缩写看不出意图），候选：
+- **方案甲（owner 当时的季节式命名）**：`MovingAverage`，构造子 `Tiny`/`Small`/`Medium`/`Large`/`Huge`；
+- **方案乙**：**保持 `SmaSeries` 不改**（它与 `DataBar` 的五个 `sma_*` 字段同名前缀，全仓一致）。
 
-**E1 — 命名**（owner 已授权改名：*"sma_of 看来引用才知道他表达的是 sma_for_bbm，
-为什么用一个完全看不出意图的名字"*）：
-- **类型名**按 owner 的「季节 = Season」规则（领域实义词、单数）：
-  **`MovingAverage`**（一条移动平均线），取代 glib 继承来的 `SmaSeries`
-  （缩写 + 泛称；**owner 明确否认那是自己的概念**）。
-- **构造子**：`Tiny`/`Small`/`Medium`/`Large`/`Huge`（Gleam 惯例不带类型名前缀）。
-- **函数名**：`sma_of` → 表意的名字（若 E2 搬进 `bollinger`，自然叫
-  `middle_of` / `middle_window_of` 之类 —— BB 中轨那条线）。
-
-**E2 — 归属**（R50：一条归属关系一个文件）：
-把 name→bar-field / name→settings-field 的翻译从 `sma.gleam` 搬进
-**`bollinger.gleam`**（"BB 中轨用哪条线"是 BB 的事），`sma.gleam` 只留纯递推
-`sma_value`，并删掉生产零调用的 `set_sma_of`。
-**这一步不减少任何均线** —— 五个 series 的计算与字段全在，只是翻译的归属归位。
+⇒ **owner 回一个字母（甲 / 乙）即可**，改完顺带清掉 `config.per_interval` 的 `#(SmaSeries, Int)` 类型标注名。
 
 ---
-
-### 决策 B — ✅ 已裁决（2026-12-11 owner 逐字，见下方原文）
-
-**owner 2026-12-11 的伪代码已给出答案**（原文保留在下方）：转换是**顶层管道上、
-`databar_processing` 之前**的一步；`sourcebar_gate(sourcebar:)` **只接 sourcebar**；
-`sourcebar_to_databar(timeframe:, sourcebar:)` **接 Timeframe 作 subject + sourcebar 作参数**；
-`databar_processing` **不接 `databar` 参数**（⇒ glib 的 `databar_processing(tf, databar, publish)`
-**不移植**）。
-
-**完整裁定与实施依据见 `docs/RULINGS.md` R95。** 本条关闭。
-
-**owner 原文（2026-12-11 批注，保留）**：
-
-<**human: 这里核心考虑是，sourcebar 和 databar 分别属于两个时代，转换这一步，是两个时代的交接点，从这个角度看，把它放在 sourcebar_gate 和 databar_processing 之间，会比较合乎逻辑。在转换之后，立即用他更新了 working_databar, return newly timeframe； since sourcebar_to_databar(timeframe:,sourcebar:) also has timeframe as subject, it could be something like(pseudo code here):
-
-  sourcebar_gate(sourcebar:)            // preparing sourcebar
-  timeframe
-    |> sourcebar_to_databar(sourcebar:) // timeframe gets the working_databar
-    |> databar_processing               // timeframe works on working_databar
-    |> working_databar_archived         // timeframe archived working_databar
-
-  inside databar_processing, there is also pipeline:
-  timeframe
-    |> calc_sma_tiny(...)
-    |> ...
-    |> apply_manual_strategy
-    |> ...
-    
-**两种都能实现 owner 的每一条已给逐字**，差别只在"转换这一步放在管道内还是管道外"。
 
 ### 决策 C — closed 判定：provider 交付 `closed`，还是用时钟？
 
@@ -102,21 +56,6 @@
 clock / poll"（R33，2026-12-03）** 则排除了在系统里读时钟。glib 用时钟却不违反 R33，
 因为 glib 的时钟是**边界判定**（这根 bar 走完没有），不是**驱动源**（不是轮询）。
 **这个区别是我推的，不是 owner 说的** —— 所以我不自己拍。
-
-### 决策 D — provider 侧的小周期合成（`ib/sourcebar.five_second_to_*`）该留在 provider 还是移回 `instrument`？
-
-| | 形态 | owner 依据 |
-|---|---|---|
-| **glib（冻结）** | **没有小周期合成**（IB 只 parse/时区） | — |
-| **glibe（当前）** | `ib/sourcebar.gleam` 的九个 `five_second_to_*`：IB 五秒 bar → 大周期 IB bar | R50/R80（一条归属关系一个文件 → 合成属 provider） |
-| **owner 2026-11-30 逐字** | *"ib只有5秒钟realtime 数据给你的话，他的模块把标准化的5秒数据给你 instrument 了，**看你 instrument 如何组织安排工作，去把标准的小sourcebar合成标准的大sourcebar了**"* | 指向 **instrument 层** |
-
-**我为什么分析不明白**：owner 的逐字指向 `instrument`；R50/R80 指向 `provider`；
-现状（provider）已跑着且 owner 未否定。**且它与 `growing_target_sourcebar` 是两回事**
-（那个是"同一周期未闭合 bar 的反复到达"，见 R93 §2.3.1）—— 混了就会得出假结论
-（我 12-09 就犯过一次）。
-
----
 
 ### 已撤销（2026-12-09）— 我登记的「决策 A：细周期合成的派发归 instrument 还是留 provider」
 
@@ -326,6 +265,8 @@ owner 逐字全文与查证链：`docs/RULINGS.md` 对应各日期节。决策�
 | 文档先行 / TDD | 代码内 `////` 模块文档（点名 `.planning` 计划）→ 类型 → `///` → `todo` → 测试 → 填体；`package-interface.json` 是防漂移检查 | `docs/RULINGS.md` R19 |
 | 所有权链 / 命名 | `Desk ▸ Broker ▸ Instrument ▸ Timeframe` 必须有；名字是 `Desk`；构造子写全名带类型前缀 | `docs/RULINGS.md` R20 / R21 |
 | 其它早期裁定 | 下轨一个 `1e-6·bb_m` 地板、闭集是类型、`src/` 只放 Gleam、IB 仅历史股票/ETF | `docs/RULINGS.md` R12–R15 |
+| 决策 B（管道交接点） | `sourcebar_gate(sourcebar)` → `sourcebar_to_databar` → `databar_processing` → `working_databar_archived`；gate 只接 sourcebar | `docs/RULINGS.md` R95（2026-12-11 owner 伪代码） |
+| 决策 D（小周期合成归属） | **关闭**：IB 五秒 → 目标周期的合成在门**之前**，归 IB provider 模块 `ib/sourcebar.accumulate(..)`（21-08-2 已落，替代九个 `five_second_to_*`） | `docs/RULINGS.md` 「2026-12-29 — 决策 D 关闭」 |
 
 ## R.2 实测数字（背景，不是结论）
 

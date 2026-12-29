@@ -253,15 +253,13 @@ pub type Timeframe {
 /// sourcebar type OR the interval type, never both; the interval argument was
 /// a dead param and a second encoding of the same fact). A `Timeframe` does
 /// not know its own name, and no bar carries a period field. Composition
-/// ended upstream, so this sourcebar_gate receives ONE closed `SourceBar` and never
-/// accumulates one: owner 2026-11-13 *"等到了 databar_processing 你按到手的
-/// 都是弄好的 databar"*. The next bar's `idx` comes from THIS Timeframe's
-/// archived bar's idx plus one (owner 2026-12-15) — owner 2026-12-05:
-/// `working_databar_archived(..)`) — owner 2026-12-05: "idx 在 sourcebar 转化为
-/// databar 前完成". The gate reads its OWN field, never the downstream
-/// `databar_dict` (no 篡位 reading the container born later). `desk_ingest.feed(..)`
-/// does not touch idx at all.
-/// 
+/// ended upstream, so this `sourcebar_gate(..)` receives ONE closed `SourceBar` and never
+/// accumulates one. This gate is a DOOR (R95): it calls
+/// `sourcebar.validate(sourcebar)` and returns the qualified `SourceBar`
+/// unchanged (or a `SourceBarRejection`). It takes no `Timeframe`, holds no
+/// state, and touches no `idx` — `idx` is assigned downstream in
+/// `sourcebar_to_databar(..)` from `archived_databar.idx + 1` (owner 2026-12-15).
+///
 /// <**human: this function isnot fixed yet**>
 pub fn sourcebar_gate(
   sourcebar: SourceBar,

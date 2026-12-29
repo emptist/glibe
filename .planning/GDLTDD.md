@@ -5,8 +5,11 @@
 > owner 原话（R56，`:6342`）："违反 gdltdd，结果正确是侥幸，迟早会出现重大且广泛的错误，
 > 然后被迫丢弃重来。"
 
-PDCA 的 **P（Plan）** = 当前 `.planning/phases/` 下未归档的 PLAN（现为 `09-clean-up-vu/`）。已废弃的 Phase 07/08 GUI 计划归档在 `deprecated/2026-11-27-vu-cleanup/planning/phases/`，不得执行。
-**D（Do）→ C（Check）→ A（Act）** 不是三个抽象词，是下面这条每个 task 都必须走完的顺序。
+PDCA 的 **P（Plan）** = 当前 `.planning/phases/` 下未归档的 PLAN。**当前总纲（2026-12-29 起）**：
+`.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`（Phase 22 自上而下骨架重建与现有实现处置）。
+21 系列（`21-07` / `21-08` / `21-09`）是此前自下而上的局部清理批次，已完成项保留，未完成项**并入 Phase 22
+统一处置**，不再按旧批次表逐条推进。已废弃的 Phase 07/08 GUI 计划归档在 `deprecated/2026-11-27-vu-cleanup/planning/phases/`，不得执行。
+P 阶段 plan skill = **`planning-and-task-breakdown`**（owner 2026-11-26 点名；`create-plans` 自带 WorkBuddy 禁用声明，**不加载**）。
 它治理**模块内的工作顺序**（R81），不治理"body 属于哪个模块"——后者由 R50/R80 的
 ownership 决定，在 P 阶段就定好。
 
@@ -14,7 +17,8 @@ ownership 决定，在 P 阶段就定好。
 
 `git status --short` 必须干净，`git stash list` 必须为空。Phase 07 的废弃草稿曾隔离在 stash
 `f2340cf…`，已于 2026-11-27 从 stash 中删除（ISSUE §6 保留其历史记录）；任何阶段都不得
-从它取代码或设计。当前起点是 VU 清理后的纯领域树（23 模块、109 passed）。
+从它取代码或设计。当前起点（2026-12-29 实测）：分支 `some-list-to-dict`，`src/` 下 28 个
+`.gleam`（`src/glibe/` 下 27 个 + 入口 `src/glibe.gleam`），`test/` 下 23 个 `.gleam`，**176 passed**。
 
 ---
 
@@ -26,7 +30,7 @@ ownership 决定，在 P 阶段就定好。
 | ② | **Types** | 先把 closed set 写成 custom type（R13），标识符 wrap 成专有类型；写错误类型（每个业务失败一个 ctor）。`case` 不许 `_` 兜底自己的类型 | 只编译类型定义的探针 0 error |
 | ③ | **Skeleton（D 的另一半）** | 所有 fn 写完整签名 + `todo as "<plan item> …"`；所有参数真正出现（不 bulk `_` 静音，R48） | `gleam check` 0 error；WAE 会报 Todo/unused——逐条读，不归类为"骨架预期" |
 | ④ | **RED（C 的开始）** | 写 `test/*.gleam`：`assert` / `let assert` / 类型绑定 pin 形状。然后**真跑** `gleam test`，必须看到失败（todo crash 或断言红） | **截图/日志里的真实 RED 数字**（R56：没跑过 RED 的测试不算测试）。若事后才补测试，用变异测试补证：注入一个真缺陷、先 `rm -rf build/dev`、证明测试会红、还原、再 `rm -rf build/dev` |
-| ⑤ | **GREEN（D 的完成）** | 一次只填一个 body → compile → 下一个。不让 body 跑在它的 `///` 前面；不写 catch-all | `gleam test` 全绿，`gleam build --warnings-as-errors` = 0 |
+| ⑤ | **GREEN（D 的完成）** | 一次只填一个 body → compile → 下一个。不让 body 跑在它的 `///` 前面；不写 catch-all | `gleam test` 全绿；WAE 不超过基线 9，且本模块骨架 Todo 清零（IB SKELETON 填完后总 WAE = 0） |
 | ⑥ | **Check + Act** | 六门禁全跑（见下）；真跑证据（get_tree 各层 shape 计数 + 交互）；把偏差/发现写进 `*-SUMMARY.md`，更新 ROADMAP / docs；一个 concern 一个 commit | `*-SUMMARY.md` 存在 = 该 plan 完成 |
 
 ## 六门禁（每个 plan 的 verification，固定、不可裁剪）
@@ -38,8 +42,17 @@ gleam check                            # 0 error
 gleam test                             # 全绿，测试数 > 基线
 gleam docs build                       # 0
 gleam export package-interface         # 0，//// plan 路径全部解析
-gleam build --warnings-as-errors       # 0 warning（0 Todo + 0 unused）
+gleam build --warnings-as-errors       # 目标 0；当前基线 = 9（见下）
 ```
+
+**WAE 基线（2026-12-29 实测口径）**：`WAE = 9` = **4 条 `Todo found` + 5 条 `Unused function argument`**，
+全部位于 `src/glibe/ib/sourcebar.gleam`（约 804–875 与 950–960 行区间）的 IB SKELETON 函数
+（owner 认可的未完成 IB 订阅/下载骨架）。规则：
+- **基线不是"期望"**：R48 禁止把 warning 归类为"骨架预期"后不再看；骨架阶段的 Todo 必须逐条读（每条 todo 是一个未填 body），
+  填一个 body 消一条；非 IB SKELETON 的新 warning **一条都不允许新增**。
+- **既有 9 条在 IB 骨架填完前允许存在**（与 issue §4/§9 的口径一致，修正本文件此前"WAE 必须立即 0"与基线 9 的矛盾）；
+  当 IB SKELETON 填完且 Phase 22 骨架全部落成 body 后，WAE 回到 **0**。
+- 计数陷阱：`grep -cE "^(error|warning):"` 会把汇总行 `error: 9 warnings generated.` 多算 1 ⇒ 看编译器汇总行的数字。
 
 **注意**（实测教训）：`gleam format` 会重排代码使行号失效——不用行号盲改，用 editor
 exact-string replace / `ed` / `awk`（owner 2026-11-23）。`sed -i '' '…'` 在本机是

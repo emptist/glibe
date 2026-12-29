@@ -25,11 +25,12 @@
 //// 
 //// PHASE 10 / S1 (owner 2026-11-28, `DICT-REFACTOR-ANALYSIS:60-65`): the
 //// settled bars are `Dict(Int, DataBar)` keyed by `DataBar.idx`. Cached K/D/J
-//// state is read at `working_databar.idx - 1`; the leaving databar that
-//// forces a window refresh is at `working_databar.idx - kdj_window_size`;
-//// the refresh visits idx `working_databar.idx - size + 1` through
-//// `working_databar.idx - 1`. Amortised O(1) still holds: the window is
-//// fetched only when a cached extreme leaves, never per bar.
+//// state is read from `archived_databar` (R110); the leaving databar that
+//// forces a window refresh is at `working_databar.idx - kdj_window_size`
+//// (the window's far end, class B); the refresh visits idx
+//// `working_databar.idx - size + 1` through `working_databar.idx - 1`.
+//// Amortised O(1) holds: the window is revisited only when a cached extreme
+//// leaves, never per bar.
 
 import gleam/dict.{type Dict}
 import gleam/float
