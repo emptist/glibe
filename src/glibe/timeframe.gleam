@@ -514,32 +514,13 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
     None -> timeframe
     Some(working_databar) -> {
       // Frozen glib timeframe.gleam:515-535: born on this bar when the growing
-      // twin is None; otherwise next_*_leaf settles / reborns. Phase 10 S1:
-      // the previous databar is at key `working_databar.idx - 1` — the same
-      // bar the list head held (DICT-REFACTOR-ANALYSIS:60). A growing leaf
-      // implies a prior bar; match explicitly (core §7) and carry the leaf
-      // unchanged if it is absent.
-      //
-      //
+      // twin is None; otherwise next_*_leaf settles / reborns.
       // Owner 2026-12-13 / 2026-12-15: the previous bar IS the archived bar.
       // There is no third bar: `archived_databar` is already an
       // `Option(DataBar)`, so there is no second wrapper to unwrap.
-      //
-      // The dict lookup stays as the FALLBACK: when `archived_databar` is
-      // None but the history holds the previous bar, that bar is used rather
-      // than crashing. (The wording "so a broken invariant shows up as a
-      // wrong mean, not a crash" and the "core §7" citation that used to stand
-      // here were NOT the owner's — owner 2026-12-15. §7 of
-      // `docs/gleam-thinking-core-to-memory.md` is about intentional crash
-      // devices, which is a different subject entirely.)
-      let archived_databar = case timeframe.archived_databar {
-        Some(databar) -> Some(databar)
-        None ->
-          case dict.get(timeframe.databar_dict, working_databar.idx - 1) {
-            Ok(databar) -> Some(databar)
-            Error(_) -> None
-          }
-      }
+      // R110 (owner 2026-12-29): read it off the FIELD with 0 cost — `None`
+      // means no previous bar exists, never a dict lookup by `idx - 1`.
+      let archived_databar = timeframe.archived_databar
       let #(yin_leaf_settled, growing_yin_leaf) = case
         timeframe.growing_yin_leaf
       {

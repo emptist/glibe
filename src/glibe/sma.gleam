@@ -113,15 +113,11 @@ pub fn sma(
   let arriving = raw_of(working_databar)
   // The previous bar comes in as an ARGUMENT (owner 2026-12-09, R94 §1.1): it
   // is the bar the archive step HELD, and it carries the mean this bar
-  // continues from. The dict lookup stays as the fallback, so a broken
-  // invariant shows up as a wrong mean, not a crash (core §7).
+  // continues from. R110 (owner 2026-12-29): read it off that record with 0
+  // cost; `None` means no previous bar exists — never looked up in the dict.
   let previous_mean = case archived_databar {
     Some(previous) -> Some(mean_of(previous))
-    None ->
-      case dict.get(databar_dict, working_databar.idx - 1) {
-        Ok(previous) -> Some(mean_of(previous))
-        Error(_) -> None
-      }
+    None -> None
   }
   // Owner 2026-12-13: the number of settled bars is the working bar's own
   // ordinal (`working_databar.idx`) — the ordinal is continuous from 0, so it
