@@ -1,5 +1,17 @@
 //// The settings file. Gleam IS the config: no external data file, no parser,
-//// no `panic` on an unknown spelling. Implements the plan in
+//// no `panic` on an unknown spelling.
+////
+//// PHASE 22 CONTRACT (22-05; implements `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`):
+//// target per-step settings slices (`SmaWindowSettings`, `BollingerSettings`,
+//// `KdjSettings`, `BranchSettings`) and the restructured `IntervalSettings` (each
+//// leaf step gets ONLY the slice its own body reads, never a shared multi-owner
+//// bag and never a bare `Int`) are specified in
+//// `.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md` §2. `per_interval`
+//// returning an unnamed tuple is removed in 22-08; whether the per-interval Dict
+//// tables plus `interval.all()` are replaced by two exhaustive `case` functions is
+//// Checkpoint B decision B-1 (the `interval.gleam` owner annotation). Bodies and
+//// types below are intentionally unchanged in 22-05 until that decision lands.
+//// Implements the plan in
 //// `.planning/phases/02-domain-stream/02-01-PLAN.md` (doc-first; written
 //// before this code) and the 2026-11-20 correction to `docs/RULINGS.md` R46
 //// (owner verbatim: *"R46 作废了 settings 容器，这是错的，config.gleam is a

@@ -4,7 +4,23 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2026-12-29（最新 — Phase 22 自上而下骨架重建阶段 A 清尾与契约核查）
+## 2026-12-30（最新 — Phase 22 阶段 B 空骨架完成，停在 Checkpoint B 待 owner 审骨架）
+
+- **owner 已裁决 S1/S2（R112 + 补正，`docs/RULINGS.md`）**：type 名 `Action`（analysis phase，四构造子 `Buy/Hold/Sell/Watch`）；非 Buy/Sell 分支看上一根 action：`Buy`/`Hold` ⇒ `Hold`，否则 `Watch`，第一根 = `Watch`（不变）。`docs/PENDING_DECISIONS.md` 待决只剩 **C** 和 **E1**。
+- **22-04 DONE**（骨架 `src` commit `3249f64` + 形状 `test` commit `dca3146` 分开；SUMMARY `22-04-SUMMARY.md`）：
+  新建 `src/glibe/action.gleam`（`Action` 四态骨架，`to_string`/`from_string` 为 `todo` 待 22-06 RED→GREEN）、
+  `src/glibe/trading/price_filter.gleam`（手动价格过滤纯骨架，`check` 收 1 个 `PriceCheckRequest` record 返回两态 `PriceCheckResult`）、
+  `src/glibe/trading/trading_management.gleam`（`Broker ▸ Account` 统一入口 `AccountEntry` 两变体骨架）。零实现 body、未用 `_` 静音。
+- **22-05 DONE**（`22-05-TIMEFRAME-CONTRACT.md` + S12 探针归档 `s12-probe/` + `22-05-SUMMARY.md`；`src/` 仅 3 个模块 `////` 契约指针修订，零 body/签名改动）：
+  每步 settings 切片 `SmaWindowSettings`/`BollingerSettings`/`KdjSettings`/`BranchSettings`；内管拉直一条直管并命名 owner R95 的 `apply_manual_strategy`；
+  SMA 7 参函数改 `sma_mean(SmaMeanInput)` 1 参纯数学（S12 乙胜）；KDJ `KdjExtrema` record 取代 4 元 tuple；`desk_ingest` 薄路由保留（并入 `desk` 按 R50 否决），改名 `ingest_sourcebar`。
+  契约期新发现：D1（`feed` 把被 `bar_admitted` 拒掉后残留的旧 `archived_databar` 当新根返回）与 `kdj_d_period` 死字段、`desk.broker_at` 仅 1 调用方可随路由改造根除（基线 WAE 将由 9 降 8）。
+- **当前实测（2026-12-30）**：分支 `some-list-to-dict`；`src/` **30 个 `.gleam`**（新增 3 个骨架模块），`test/` **24 个 `.gleam`**；`gleam test` = **180 passed, no failures**。
+  六门禁其余全 0；WAE = **18** = 基线 9 + 22-04 骨架登记的 9（逐条见 `22-04-SUMMARY.md` §3 gap list，未用 `_` 静音，Checkpoint C 前清零）；四个机制全绿；owner 7 处批注原样保留。
+- **当前停点 = Checkpoint B**：按总纲 §7 与 owner 规矩「计划与代码文档写好之后停下让 owner 看」，未过 Checkpoint B 不写新 body。
+  待 owner 确认的骨架点见 `22-05-TIMEFRAME-CONTRACT.md` §8（B-1～B-7）与 `22-04-SUMMARY.md` §5。答完后从 **任务 22-06**（`Action` codec + `DataBar.action` + `apply_manual_strategy` RED→GREEN，测试 commit 在前）继续。
+
+## 2026-12-29（Phase 22 自上而下骨架重建阶段 A 清尾与契约核查）
 
 - **唯一总纲**：`.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`
   （路线 law **R111**：BEAM 为主、Gleam 主语言；本项目 Gleam + BEAM 单 target；glibe 成功则停 `exib`）。

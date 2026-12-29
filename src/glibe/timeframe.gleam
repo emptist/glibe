@@ -1,6 +1,20 @@
 //// The `Timeframe` type and ALL of its functions, in ONE module. Implements
 //// `.planning/phases/02-domain-stream/02-01-PLAN.md`.
 ////
+//// PHASE 22 CONTRACT (22-05; implements `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`):
+//// the active top-down contract for `databar_processing` and its inner pipe is
+//// `.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md` §3, and the
+//// four-state strategy action type is `glibe/action.Action` (skeleton already in
+//// `src/glibe/action.gleam`, R112). Target (applied with RED tests in 22-06/22-08,
+//// bodies unchanged in 22-05): one straight inner pipe inside `databar_processing`
+//// (no separate `indicator` wrapper function); each parameterized step takes
+//// `(Timeframe, its own settings slice from config)` and returns `Timeframe`; the
+//// last strategy step is named `apply_manual_strategy` (owner R95 verbatim),
+//// writing `Buy`/`Sell` from branch recognition/exit and `Hold`/`Watch` from
+//// `archived_databar.action` per R112 补正 (first bar `Watch`, zero `databar_dict`
+//// lookup). All of the owner's `human` review annotations in this file remain
+//// verbatim inputs.
+////
 //// R42 (owner, verbatim): *"timeframe.gleam 定义 Timeframe type以及相关的
 //// fn，你那个是什么鬼东西"* — a separate `engine.gleam` was an invented
 //// mechanism module; there is none here. This file holds the record and

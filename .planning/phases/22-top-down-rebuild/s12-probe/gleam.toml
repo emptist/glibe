@@ -1,0 +1,7 @@
+name = "glibe_s12_probe"
+version = "0.1.0"
+target = "erlang"
+
+[dependencies]
+glibe = { path = "/Users/jk/gits/hub/tools_ib/glibe" }
+gleam_stdlib = ">= 1.0.5 and < 2.0.0"

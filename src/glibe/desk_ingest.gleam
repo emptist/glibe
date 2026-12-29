@@ -1,6 +1,19 @@
 //// <**human: this whole thing is a mess, why should you insert so many different things into one function, and why should this function be a separate module?**>
 //// 
-//// Pure domain ingest — implements `.planning/phases/09-clean-up-vu/09-01-PLAN.md` Task 1.
+//// PHASE 22 CONTRACT (22-05; implements `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`):
+//// S12 ownership ruling is `.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md`
+//// §4: merging this cross-three-level route INTO `desk.gleam` was rejected by R50
+//// (owner: *"you ask a desk to do the things that should be done by the instrument?
+//// are you mad?"*). This module stays as a THIN ROUTE only (target replacement
+//// `ingest_sourcebar(desk: Desk, request: IngestRequest) -> Result(Desk, IngestError)`,
+//// 2 params, no tuple return, `interval` taken from `sourcebar.interval(..)` instead
+//// of a duplicate parameter, gate BEFORE any holder birth, `desk.get_broker` with an
+//// explicit missing-broker value instead of `broker_at`, and explicit rejection of
+//// bars dropped by `bar_admitted` so an older `archived_databar` is never returned
+//// as if newly archived — defect D1 in the contract). The `feed` body below is
+//// unchanged in 22-05 and is replaced via RED -> GREEN in 22-08.
+////
+//// Historical origin (pure domain Desk->Desk ingest): `.planning/phases/09-clean-up-vu/09-01-PLAN.md` Task 1.
 ////
 //// This holds the pure Desk→Desk ingest previously located at
 //// `app/mutate.gleam:240-269`. It routes one qualified `SourceBar` by the three
