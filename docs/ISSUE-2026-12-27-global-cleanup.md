@@ -254,9 +254,9 @@
 | 批 | 内容 | 规模 | 风险 | 验收 | 状态 |
 |---|---|---|---|---|---|
 | **21-08-1** | **机制**：`check-dead-code.sh` + `DEBT-REGISTER.md` + 允许清单 | S | 低 | 脚本绿；**新写的死函数会红**（探针自证过） | ✅ **已完成** |
-| **21-08-2** | **A2 + A3**（IB）：`accumulate` 改**三参**（growing / arriving / target_interval），变体选择收进内部 case（九分支），聚合一处 ⇒ **删九个 `five_second_to_*`** + 删那个**八参数函数类型** | M | 中 | **RED：九个周期各一个测试**，钉手算的 high=max / low=min / close=最新 / volume=sum；六门禁 0 · WAE 9 | ⬜ **下一步** |
+| **21-08-2** | **A2 + A3**（IB）：`accumulate` 改**三参**（growing / arriving / target_interval），变体选择收进内部 case（九分支），聚合一处 ⇒ **删九个 `five_second_to_*`** + 删那个**八参数函数类型** | M | 中 | **RED：九个周期各一个测试**，钉手算的 high=max / low=min / close=最新 / volume=sum；六门禁 0 · WAE 9 | ✅ **已完成**（见 §11 / 21-08-2 提交） |
 | **21-08-3** | **A1**（binance）：**删掉 `build_binance_kline`**（原计划"12 个参数 ⇒ 共享字段 record"**被复查推翻**，见 §12.1；实际做法：解码处按 interval 取**构造子**，字段名只写一遍） | M | 中 | RED：R107 机制报红 · 端到端解码 · **变体映射钉死** | ✅ |
-| **21-08-4** | **G3**：4 处失效引用/撒谎注释（G3-1/2/3/4） | S | 低 | 每处改完后**重新扫描为 0**；G3-4 待 owner 一句话 | ⬜ |
+| **21-08-4** | **G3**：4 处失效引用/撒谎注释（G3-1/2/3/4） | S | 低 | 每处改完后**重新扫描为 0**；G3-4 待 owner 一句话 | ✅ **已完成**（见 §13，G3-4 结论见 §13） |
 | **21-08-5** | **B1**（KDJ）：`#(Float, Int, Float, Int)` → 一个 record（四处） | S | 低 | RED：KDJ 端到端；WAE 不涨 | ⬜ |
 | **21-08-6** | **G5-1**（timeframe 三个薄适配器）⇒ 只在能**收 record 不加数字**的前提下改 | M | 中 | RED：三条 pipeline 的结果不变 | ⬜ |
 | **21-08-7** | **B2**（config `per_interval -> #(SmaSeries, Int)`） | S | 低 | **待 owner 一句话**（与 `SmaSeries`→`MovingAverage` 改名一起） | ⬜ 待裁决 |
@@ -651,3 +651,19 @@ databar_dict: dict.insert(timeframe.databar_dict, working_databar.idx, working_d
 working_databar"），我还在继续核别人的文件 ⇒ **owner 已经给出答案时，先把答案变成判据，
 再去找命中点**，不要重新论证。
 ⇒ 记进 `MEMORY.md` 的失败模式表（新增一条：**owner 已给判据后仍继续核验 ＝ 浪费预算**）。
+
+---
+
+## 16. batch 21-09-2 执行记录（R110 判据①②收尾，2026-12-29 晚）
+
+- **顺序**：先改 `test/fixture.gleam` 的 `timeframe_with(..)`（`archived_databar` ＝ settled 中
+  `idx == working_databar.idx - 1` 的那根，无则 `None`）⇒ 旧测试 **174 passed 不变** ⇒
+  写两条 RED（`test/glibe/sma_step_test.gleam` · `test/domain_steps_test.gleam`）⇒ 实测
+  **`174 passed, 2 failures`**（`sma` 实得 `40.0` 应 `100.0`；`leaves` 实得结算 `Some` 应 `None`）⇒ 提交 RED commit `77ff0a5`。
+- **GREEN**：删 `sma.sma(..)` 的 `previous_mean` idx−1 fallback 与 `timeframe.leaves(..)` 的
+  idx−1 fallback（同时清掉两处"fallback 保留"的撒谎注释）⇒ `176 passed, no failures` ⇒
+  六门禁全过、WAE 9（基线未变）、三机制绿 ⇒ 提交 GREEN commit `73ffb3d`。
+- **纪律**：测试与实现分开 commit、测试在前（GDLTDD / R56 §3）。
+- **21-08 系列未完成的局部批次（B1 KDJ 四元 tuple、G5-1 薄适配器、B2 config 元组、G5 文档机制、batch 5 命名）**
+  自 2026-12-29 晚起**并入 Phase 22 自上而下统一处置**，不再按自下而上的批次表逐条做。
+  总纲：`.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`；交接：`docs/HANDOVER-2026-12-29-top-down.md`。

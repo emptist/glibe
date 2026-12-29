@@ -8,10 +8,19 @@ Canonical: `gl-center/AI-GLEAM-BEAM-WORKFLOW.md`（gl-center repo 根目录，�
 
 ## 0. 适用范围与路线前提
 
-Owner 2026-11-26 六要点第 1 条：**用户新项目将会恪守 Gleam+BEAM，是 30 年编程实践的最终选择**。
-逐字根据在 `glibe/README.md:43-45`、`glib/docs/RULINGS.md:5757`：*"我用了几十年时间，
-从Smalltalk出发，归宿到BEAM，以后不会再变化了。"* 因此本工作流是所有新项目的默认流程，
-不再另起技术路线；BEAM-native（`target = "erlang"`），不引入 JS/webclient/手写 `.erl`/`.mjs`。
+**BEAM 为唯一运行时归宿**（Gleam `target = "erlang"` 或 Elixir/Erlang；不引入 JS/webclient/手写 `.erl`/`.mjs`）。
+长期根据（owner 2026-11-21 逐字）：*"我用了几十年时间，从Smalltalk出发，归宿到BEAM，以后不会再变化了。"*
+（`glibe/README.md:43-45`、`glib/docs/RULINGS.md:5757`）
+
+**语言分工（owner 2026-12-29 裁定，逐字）**：
+
+> *"我未来的项目都会以BEAM为主，主要采用Gleam和Elixir语言，其中Elixir语言经测试AI不容易犯错误，Gleam对人类来说更清洁极简，为主要语言。本项目是Gleam语言+Beam版。以此为主。如果能开发成功，就不在继续开发exib，否则会根据本项目积累，让AI开发exib，用Elixir语言+BEAM开发。"*
+
+落到本工作流：
+- **产品/领域代码主语言 = Gleam**（对人类更清洁极简）；**当前主线项目 = glibe（Gleam + BEAM）**。
+- **Elixir 的角色**：① AI 写 Elixir 经 owner 测试**不容易犯错** ⇒ glibe 若未成功，备用产品 `exib` 改用 **Elixir + BEAM** 由 AI 按 glibe 的积累开发；② 程序化工具可用 Elixir（2026-12-18 裁决，方法 EDLTDD）。
+- **`exib` 条件开关**：glibe 成 ⇒ **停 `exib`**；glibe 败 ⇒ **才**基于 glibe 积累开发 `exib`（Elixir + BEAM + EDLTDD）。在 glibe 成功之前，不在 `exib` 仓库推进实现。
+- DCA 方法按语言选：**Gleam 项目用 GDLTDD，Elixir 项目用 EDLTDD**（两者同源，见 §3）。
 
 ## 1. 总览：PDCA → 与两个 skill 的分工
 
@@ -33,7 +42,7 @@ canonical 文件（gl-center README §2/§5 in-place 规则），不另造平行
 | 强项 | 依赖图定序、垂直切片、每任务 Acceptance/Verify/Deps/Files/Scope、每 2-3 task checkpoint、XS–XL 定尺寸、red flags + 开工清单 | files/action/verify/done 四要素（action 写"做什么+避免什么+为什么"）、2-3 task/context 50% 原子性、偏差 5 规则、BRIEF→ROADMAP→PLAN→SUMMARY 层级 |
 | 计划落盘/执行纪律 | 不管 | 管（PLAN.md IS the prompt） |
 | 本机实测缺口 | 无 | `~/.claude/skills/expertise/` 不存在、`/run-plan` 命令不存在、3 个 reference 文件缺失 —— 不得依赖 |
-| 选用 | P 阶段先用它拆依赖有序、可垂直切片的原子任务，定验收/验证 | 需要写成 `.planning/` PHASE PLAN 文件、并要执行期偏差/原子提交纪律时套它的格式与规则 |
+| 选用 | **WorkBuddy / 多 agent 环境的默认 plan skill**：拆依赖有序、可垂直切片的原子任务，定验收/验证/依赖/文件/尺寸 | **WorkBuddy 中禁用**（见 §2.3）：该 SKILL.md 顶部自带 owner 2026-12-21 的 SCOPE WARNING（"DO NOT USE in WorkBuddy / multi-agent environments"）；单人单机 Claude Code 环境外不选用 |
 
 证据（行号来自各自 SKILL.md，实测 2026-11-26）：
 
@@ -49,14 +58,34 @@ canonical 文件（gl-center README §2/§5 in-place 规则），不另造平行
 
 ### 2.2 怎样算"计划严密但不啰嗦"
 
-- 两者不互斥，按"拆任务 → 落盘执行"两段用：先用 `planning-and-task-breakdown` 拆任务、定
-  依赖顺序与验收/验证；需要写成 `.planning/` PHASE PLAN、要执行期偏差与原子提交纪律时，
-  再套 `create-plans` 的格式与规则。
+- 两者不互斥（**仅限允许使用 `create-plans` 的单机 Claude Code 环境**）；
+  在 WorkBuddy 中只用 `planning-and-task-breakdown` 拆任务 + 定验收/依赖/尺寸，
+  落盘格式直接沿用项目已有的 `.planning/` 目录结构（`ROADMAP.md` + `phases/NN-name/NN-MM-PLAN.md`），
+  不需要加载 `create-plans`（见 §2.3）。
 - **计划只写"做什么、按什么顺序、怎么验证完成"**。详细的代码形状、类型、每个 `///` 契约、
   算法与边界，不在计划里预写 —— 那些交给 DCA 的 GD 步在模块 `////`/`///` 里落地，
   避免计划与 GD 双写漂移。
 - 开工前逐条对照 red flags / verification 清单（planning-and-task-breakdown `:205-223`）；
   每个任务必须可验收、可验证，任务粒度遵守 XS–XL，超尺寸就再拆。
+
+## 2.3 补充（实测 2026-12-29，glibe 自上而下重建）：WorkBuddy 中的落盘与顺序
+
+1. **`create-plans` 在 WorkBuddy 不加载**：它自己的 SKILL.md 顶部有 SCOPE WARNING 写着
+   "DO NOT USE in WorkBuddy"，并指定用环境原生 skill（即 `planning-and-task-breakdown`）。
+   若项目记忆或 `.planning/BRIEF.md` 里还写着"动 `.planning` 前先 load `create-plans`"，
+   以该禁用声明与 owner 2026-11-26 点名（plan skill = `planning-and-task-breakdown`）为准。
+   项目既有的 `.planning/` 目录**继续沿用**（不改成 `docs/planning/`），避免路径漂移。
+2. **自上而下的计划顺序（不是自下而上改函数）**：
+   ① 概念体系与名字（owner 逐字出处，三级以上分清楚：系统周期 / 系统 bar / provider bar）→
+   ② 顶层 type 树与归属（谁持有谁、哪一层读写哪一层，R20/R37/R50/R80）→
+   ③ 顶层入口与管道形状（subject 在前、返回同一 subject、事实走字段不走 tuple，R40/R41/R95）→
+   ④ 模块级 `////`/`///` + 类型 + 完整签名 + `todo as` **空骨架**（GDLTDD 步①②③，不写 body）→
+   ⑤ 编译器 gap list + 反向走 import 补齐上游类型 →
+   ⑥ **空架子形状测试**（只绑函数引用到显式类型，不调用 `todo`，让编译器当裁判）→
+   ⑦ **现有实现处置表**（逐模块判：采纳 / 部分采纳 / 替换 / 局部替换 / 移入 `deprecated/` / 测试绿后删废弃代码）→
+   ⑧ 才进 RED → 自顶向下逐体填 GREEN。
+3. **计划里不预写 type 字段和函数签名**：字段/签名/边界是 GD 步写进模块 `////`/`///` 的契约；
+   计划写它们会造成双写漂移（owner 已在 R46 `TimeframeSettings` 上付过一次学费）。
 
 ## 3. DCA — 文档驱动执行（Do / Check / Act）
 
@@ -91,8 +120,8 @@ document led TDD做法，不过要在 gl-center gleam版本基础上做适合Eli
 
 ## 4. 与其他长期规则的关系
 
-本工作流是 gl-center README「Owner standing rules for AI developers」六要点的执行展开：
-第 1 条（Gleam+BEAM 路线）→ §0；第 2 条（持续学习总结 Gleam/BEAM）→ 知识中心与 skill 维护；
+本工作流是 gl-center README「Owner standing rules for AI developers」standing rules（第 1–7 条）的执行展开：
+第 1 条（BEAM 归宿 + Gleam 主语言 / Elixir 角色 + exib 条件开关）→ §0；第 2 条（持续学习总结 Gleam/BEAM）→ 知识中心与 skill 维护；
 第 3 条（PDCA + 两 skill）→ §1–§3；第 4 条（硬链接）→ §6；第 5/6 条（try_plushie 实验室边界、
 发现问题按 PDCA 修正）→ 仅适用于 plushie 相关技术，不把交易/分析纳入借鉴。
 

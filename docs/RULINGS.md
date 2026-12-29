@@ -9649,3 +9649,69 @@ timestamp 三者相等）。⇒ 这条测试钉的是**承诺**（同一根）�
 **有活读者**（`test/domain_steps_test.gleam` 三条 leaves 测试）。
 ⇒ fixture 改成**忠实于生产**：settled 里有上一根时，`archived_databar` 就该是它。
 **先改 fixture，再删 fallback**（否则测试红，且红的方向正确 —— 那是缺口暴露，不是回归）。
+
+### 落地补记（2026-12-29 晚，batch 21-09-2 —— 判据①②的命中点全部清零）
+
+判据①②的三处命中点至此**全部落地**（21-09-1 一处 + 21-09-2 两处）：
+
+| 处 | 改动 | 提交 |
+|---|---|---|
+| `desk_ingest.gleam` `feed(..)` | 不再 `dict.get(databar_dict, archived_databar.idx)`，直接返回手里的 record | `e5facc8`（21-09-1） |
+| `sma.gleam` `sma(..)` | 删掉 `previous_mean` 的 `dict.get(databar_dict, working_databar.idx - 1)` fallback：`archived_databar` 为 `None` 即无上一根 | RED `77ff0a5` → GREEN `73ffb3d` |
+| `timeframe.gleam` `leaves(..)` | 删掉同样的 `idx - 1` fallback，直接 `let archived_databar = timeframe.archived_databar` | 同上 |
+
+- **fixture 忠实化（先行）**：`test/fixture.gleam` 的 `timeframe_with(..)` 现在把
+  `archived_databar` 写成 `settled` 里 `idx == working_databar.idx - 1` 的那根（没有则 `None`），
+  与生产 `working_databar_archived(..)` 的写法一致。改后旧测试 **174 passed 不变**。
+- **RED 实证**（钉"None 即无上一根"，陷阱 dict 里放一根 `idx−1` 诱导旧 fallback）：
+  实测 `174 passed, 2 failures` —— `sma` 得 `40.0`（应 `100.0`），`leaves` 结算出 `Some`（应 `None`）。
+- **GREEN 与门禁**：`176 passed, no failures`；六门禁全过；WAE **9**（基线未变）；
+  三机制绿（split-types 29 / dead-code 34 / dead-symbols 无残留）。
+- **上一根 bar 的指标**：生产代码里"为拿上一根 bar 而按 `idx − 1` 查 `databar_dict`"**已为 0 处**。
+  **保留的合法查表**（不要误删）：离场 bar（`bollinger.gleam:116`、`sma.gleam` 离场根，
+  键是 `idx − window`，class B）、KDJ 窗口重扫（`kdj.gleam` `fold_window` 段，class C）、
+  以及按 id / symbol / interval 键取**另一个**对象（desk / broker / instrument / config）。
+
+---
+
+## 2026-12-29 — 待裁决「决策 D」关闭（provider 小周期合成归属）
+
+从 `docs/PENDING_DECISIONS.md` 整条迁出（该文件规则：裁决后整条删除，结论写进本文件）。
+
+1. **IB 五秒 → 系统周期的合成归 `ib/sourcebar.gleam`（在门之前），已落地**：
+   系统的 `Interval` / `SourceBar` 闭集是 9 个周期（1m 起），**没有 5 秒变体** ⇒
+   `IbSourceBarFiveSecond` 过不了 `to_sourcebar(..)` ⇒ 若不在 IB 模块先合成，它根本进不了门。
+   21-08-2 已把九个 `five_second_to_*` 收敛为一个
+   `accumulate(growing_ib_sourcebar, arriving_ib_sourcebar, target_interval)`。
+   依据：owner 2026-12-27 概念三级表（`docs/ISSUE-2026-12-27-global-cleanup.md` §10.1）+ R50/R80。
+   （**出处说明**：这是结构性推导 + owner 对三级表的确认语境，**不是** owner 11-30 那句话的逐字结论。）
+2. **owner 2026-11-30 逐字的另一半保留原义，不混同**：
+   *"ib只有5秒钟realtime 数据给你的话，他的模块把标准化的5秒数据给你 instrument 了，看你 instrument 如何组织安排工作，去把标准的小sourcebar合成标准的大sourcebar了"*
+   —— 这句讲的是 **标准 `SourceBar` 进入 instrument 之后**的跨周期组织；当前代码**没有**这条
+   "标准小 `SourceBar` → 标准大 `SourceBar`" 的内部合成链（`sourcebar_list` 只是记录，无合成读者）。
+   它属于 **Phase 22 骨架阶段要在 `instrument` 层回答的归属问题**（判据：若建，输入输出都是标准 `SourceBar`，
+   与 IB 模块"五秒原料 → 标准 1m 饮片"的门**前**加工是两回事），不作为本轮开放提问预造给 owner。
+
+---
+
+## R111 — **路线与语言：BEAM 为主、Gleam 主语言、Elixir 低错率；exib 是条件备用路线**（owner 2026-12-29 law）
+
+owner 逐字（2026-12-29）：
+
+> *"对于gl-center的规则做一个修改，我未来的项目都会以BEAM为主，主要采用Gleam和Elixir语言，其中Elixir语言经测试AI不容易犯错误，Gleam对人类来说更清洁极简，为主要语言。本项目是Gleam语言+Beam版。以此为主。如果能开发成功，就不在继续开发exib，否则会根据本项目积累，让AI开发exib，用Elixir语言+BEAM开发。"*
+> （末句"不在"为原文用字，意为"不再"。）
+
+### 判据
+
+1. **BEAM 是归宿**：所有未来项目以 BEAM 为主（Gleam `target = "erlang"` 或 Elixir/Erlang）。
+2. **产品主语言 = Gleam**：判据是**对人类更清洁极简**（不是"AI 更容易写 Gleam"）；
+   **Elixir 的判据是 AI 经测试不容易犯错**（owner 的实测判断，优先于 AI 自我感觉）。
+3. **当前主线 = glibe（Gleam + BEAM）**，本项目先行。
+4. **exib 的开关是条件式的**：glibe 成功 ⇒ **不再继续开发 exib**；
+   glibe 未成功 ⇒ 以 **glibe 的积累**为蓝本，由 AI 用 **Elixir + BEAM** 开发 exib（方法 EDLTDD）。
+   ⇒ 推论：glibe 的设计/裁决/教训落盘质量，直接决定备用路线 exib 的起点质量。
+5. **落盘位置（同一 inode 原地改，已验证硬链接未断）**：
+   `gl-center/README.md` standing rule 1 · `gl-center/AI-GLEAM-BEAM-WORKFLOW.md` §0/§2/§4
+   （硬链接到本仓 `docs/AI-GLEAM-BEAM-WORKFLOW.md` 等 5 处）·
+   `gl-center/knowledge/SKILL.md`（新 `TARGET AND LANGUAGE CHOICE` 段 + frontmatter description）·
+   `elixir-document-led-tdd.SKILL.md`（顶部 route note）。gl-center commit `5a7a8d5`。

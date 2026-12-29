@@ -322,11 +322,22 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     （owner 2026-12-29 逐字）⇒ `desk_ingest.feed(..)` 不再把 `archived_databar`
     按 idx 查回 dict（它**就是**刚写进 dict 的那个 `working_databar`，同一处更新）；
     `gleam/dict` import 删除 ⇒ **174 passed · 六门禁 0 · WAE 9 · 三机制绿**；见 issue §15。
-  - [ ] **21-09-2（下一批，明天）**：删 `sma.gleam:121` · `timeframe.gleam:538` 两条
-    **idx−1 fallback** ⇒ **先**把 `test/fixture.gleam` 改忠实于生产
-    （`archived_databar` ＝ settled 里的上一根）**再**删 fallback；
-    **不要误删**离场 bar（`bollinger.gleam:116` · `sma.gleam:134`）与窗口重扫
-    （`kdj.gleam:259`）。完整规格见 issue §15.5。
+  - [x] **21-09-2**：删 `sma.gleam` · `timeframe.gleam` `leaves` 两条 **idx−1 fallback**
+    ⇒ 先把 `test/fixture.gleam` 改忠实于生产（已核旧测试不变）⇒ RED（2 failures，`77ff0a5`）⇒
+    GREEN（**176 passed · 六门禁过 · WAE 9 · 三机制绿**，`73ffb3d`）。见 issue §16 / RULINGS R110 补记。
+
+- [ ] **Phase 22: 自上而下骨架重建与现有实现处置（当前主线，2026-12-29 owner 指令）**
+  - **起因（owner 判词）**：之前的 AI 在整体布局未做好时就开始局部 implementation；现有实现**暂时保留**，
+    明显错误已先清一批并落纸；此后**自上而下 skeleton → unit test → 自上而下实现**，最后对现有实现
+    按档处置（采纳 / 部分采纳 / 替换 / 局部替换 / 移入 `deprecated/` / 测试完成后删除）。
+  - **路线 law R111**：BEAM 为主；Gleam 主语言（对人清洁极简），Elixir（AI 少错）；本项目 = Gleam + BEAM；
+    glibe 成功则停 `exib`，失败则基于 glibe 积累由 AI 用 Elixir + BEAM 开发 `exib`。
+  - **总纲**：`.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`
+  - **交接与新会话入口**：`docs/HANDOVER-2026-12-29-top-down.md`
+  - 任务序列：22-01 守门机制（内层禁 provider import）→ 22-02 信号/价格规则原话核查 → 22-03 清理收尾核验 →
+    Checkpoint A → 22-04 交易/信号四态空骨架 → 22-05 Timeframe/指标/KDJ 契约 → Checkpoint B（请 owner 看骨架）→
+    22-06 四态 GREEN → 22-07 KDJ 四元组 record 化 → 22-08 内管管道/desk_ingest → 22-09 leaf/branch 读者归位 →
+    22-10 交易 body（价格把关）→ Checkpoint C → 22-11a/b/c 出口与 provider SKELETON（WAE → 0）→ 22-12 废弃终检。
   - [ ] **21-08-6**：`docs/` 下的活动文档还没被机制覆盖（要人工分"活动 vs 存档"）+
     **21-08-8** `check-doc-refs.sh`（查"引用了从不存在的东西"）·
     **21-08-5 B1**（KDJ 的 4 元数字 tuple ⇒ 一个 record）。

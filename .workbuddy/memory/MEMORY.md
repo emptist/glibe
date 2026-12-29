@@ -37,7 +37,7 @@ F7 自己发明形态 · F8 过程式/位置式命名 · F9 手写全字段 · F
   **owner 已给答案时：先把答案变成判据，再去找命中点**，不要重新论证。
 
 
-## 关键 law（R102–R110，详见 RULINGS）
+## 关键 law（R102–R111，详见 RULINGS）
 - **R102 命名法**：type/function/field 名是**法律**；参数与变量名必须一致地用它们；**设计对 + 归属对 ⇒ 永无冲突** ⇒ 不需要"名字→字段"翻译层。
 - **R102.3 引用规范**：注释里引用 **function 必须写 `name(..)`**（`leaf_depth(..)`）——不写会被读成字段 ⇒ misleading。**不适用** type / field / module。
 - **R102.4**：`dict.size` 必须写 `dict.size(..)`（不带括号会被读成零成本字段事实；实为 **O(n) 遍历**）。
@@ -52,17 +52,20 @@ F7 自己发明形态 · F8 过程式/位置式命名 · F9 手写全字段 · F
   （同一处更新 ⇒ 按 idx 查回来是**纯浪费**）②上一根 bar 的**指标全在那条 record 上**
   ⇒ **0 成本** ③"手里有 record 还查表找它"是**一类**病，不是三处 bug。
   ⇒ **与 R107 互补**：R107 禁"把 record 拆开"，R110 禁"把 record 拆开后绕道查表找回来"。
-  ⇒ 已删查表：`desk_ingest.gleam`（21-09-1）· 待删：`sma.gleam` + `timeframe.gleam`
-  两条 idx−1 fallback（21-09-2，**先改 fixture 再删**）。
+  ⇒ 已删查表：`desk_ingest.gleam`（21-09-1）· `sma.gleam` + `timeframe.gleam`
+  两条 idx−1 fallback（21-09-2 **已全部落地**，fixture 同步改忠实于生产；生产代码"为上一根查 dict" = 0）。
+- **R111 路线与语言（owner 2026-12-29 law）**：*以 BEAM 为主，主要采用 Gleam 和 Elixir；Elixir 经测试 AI 不容易犯错，
+  Gleam 对人类更清洁极简、为主要语言；本项目是 Gleam+BEAM 版。* **exib 条件开关**：glibe 成功 ⇒ 不再开发 exib；
+  glibe 失败 ⇒ 基于 glibe 积累让 AI 用 Elixir+BEAM 开发 exib（方法 EDLTDD）。已改 gl-center 四份 canonical（in place 硬链接不断，commit `5a7a8d5`）。
+  **模型分工**：以 kimi-k3.2-Flash 为主，限时免费模型只做简单工作。
 - **R107 type 是最小单元（owner 2026-12-25 law）**：*"既然你设计了 type 就不要去拆分它，
-- **R108 数据源各自的 type 反映各自的实际**（owner 2026-12-27）：provider 的 type = 那个源的真形状（IB 21 个 barSize + `wap`/`count`）⇒ **不许为对齐标准 type 而改名/删字段**；标准 `SourceBar` 正是「对齐」的产物 ⇒ 两个 type 的同义字段名**可以不同**（IB 的 `time` ↔ 系统的 `timestamp`）⇒ **门**是它们相遇的地方。
   既然你认识你爸爸，就不要把你爸爸拆成解剖台上的一堆肉，然后再去拼装"* ⇒ **判据：一个函数
   同时需要同一 record 的两个以上字段 ⇒ 它该收那个 record 本身**（参数 / 返回值 / 函数类型
-  三条推论）。**机制（会大声响）**：`scripts/check-split-types.sh` + `docs/SPLIT-TYPE-ALLOWED.txt`
-  ⇒ 新的「参数≥3 或返回 tuple」的函数 ⇒ 门禁红，必须先登记理由。
+  三条推论）。**机制**：`scripts/check-split-types.sh` + `docs/SPLIT-TYPE-ALLOWED.txt`（29 条）⇒ 新增「参数多或返回 tuple」候选 ⇒ 门禁红。
+- **R108 数据源各自的 type 反映各自的实际**（owner 2026-12-27）：provider type = 源的真形状（IB 21 barSize + `wap`/`count`）⇒ 不为对齐标准 `SourceBar` 而改名/删字段（`IbSourceBar.time` ↔ 系统 `timestamp`，在门处相遇）。
 
 ## Rulings index（全文 docs/RULINGS.md）
-R12 地板 · R13 闭集=type · R14 src 只用 Gleam · R15 IB=股票/ETF · R19 流程 · R20 Desk▸Broker▸Instrument▸Timeframe · R21 全名构造子 · R22 Symbol=name · R23 interval 在 KEY · R24 Mist+Wisp · R25 TPlus1 · R26 Asset/Exchange/Market · R27 Timestamp · R28 provider shapes · R29 closed=UTC 网格 · R30 web clock=输出投影 · R31 BEAM facts≠system · R32 按所有权加字段 · R33 LIVE 纯 Desk→Desk（无 actor/clock/poll）· R34 seib=CoffeeScript · R35 SwiftUI in View · R36 Market/Broker 不从属 · R37 两个归属关系 · R38 禁 rewind · R39 SourceBar→working_databar→databar_dict · **R40/41 管道=形状（subject 在前+返回同一 subject；事实走字段不走 tuple；bar 是 `working_databar` 字段，不沿管道传）** · R42 glibe=抄 glib + owner 修正 · R43 推敲=核验空架子 · R44 doc-tdd · R45 禁 deprecated 词 · R46 TimeframeSettings 已删 · R47 声明 readers/writers · R48 WAE · R49 new/create/make=bug · R50 一个文件=一个归属关系 · R80 type/module 按归属 · R81 同一归属的函数不散落 · R82 单测绿≠窗口有形状 · R83 词法根因=AI 用词不当；**活动文档只正面陈述，被否概念禁用** · R84 Binance history(HTTP)/realtime(WS) · R85 Account 挂 Broker，各 provider 自己文件 · R86 Broker=provider 身份 · R87 idx 来自 `archived_databar.idx + 1`（`next_idx` 已删）· R88 **禁字段包装访问器**（返回字段的函数=垃圾）· R89 ETF export 逐 bar 项、零 codec、出口写一次、禁 list.map · R90 `x_to_y`/`y_to_x`，**禁 `from(..)`** · R91 databar_processing 的 settings 就是 interval · R92 过程状态每指标一个 dict（**实现从未落地**）· R93 owner 三项 timeframe 改进 · R94 owner kdj 批注分析 · **R95 owner 伪代码裁决决策 B**（转换是顶层管道一步；`sourcebar_gate` 只接 sourcebar；glib 的 `databar_processing(tf,databar,publish)` 不移植）· R96 rsv + 指标接 archived_databar 落地 · R97 next_idx 冗余分析 · R98 出处纠正/方法论/fixture/list/待决 E · R99 SmaSeries 层审视 · R99.1「不要试图减少移动平均线」· R100 dict.size 不需要/就地展开/禁缩略名 · R100.1 两个 idx 字段各场景用法 · R101 指标层"拆了又装"复查 · R101.1 管道三句/两个 bar/字段名是法律/伪造引用/PDCA · R102–R102.5 命名法与引用规范 · R103 中间状态形态 · R104 Gleam 规则与 glib 可犯错 · R105 两条判据分开 · R106 批评史 · R107 type 是最小单元 · R108 数据源各自的 type · R109 机制必须先证明它会红 · **R110 record 取代数字⇒查表一起消失**。
+R12 地板 · R13 闭集=type · R14 src 只用 Gleam · R15 IB=股票/ETF · R19 流程 · R20 Desk▸Broker▸Instrument▸Timeframe · R21 全名构造子 · R22 Symbol=name · R23 interval 在 KEY · R24 Mist+Wisp · R25 TPlus1 · R26 Asset/Exchange/Market · R27 Timestamp · R28 provider shapes · R29 closed=UTC 网格 · R30 web clock=输出投影 · R31 BEAM facts≠system · R32 按所有权加字段 · R33 LIVE 纯 Desk→Desk（无 actor/clock/poll）· R34 seib=CoffeeScript · R35 SwiftUI in View · R36 Market/Broker 不从属 · R37 两个归属关系 · R38 禁 rewind · R39 SourceBar→working_databar→databar_dict · **R40/41 管道=形状（subject 在前+返回同一 subject；事实走字段不走 tuple；bar 是 `working_databar` 字段，不沿管道传）** · R42 glibe=抄 glib + owner 修正 · R43 推敲=核验空架子 · R44 doc-tdd · R45 禁 deprecated 词 · R46 TimeframeSettings 已删 · R47 声明 readers/writers · R48 WAE · R49 new/create/make=bug · R50 一个文件=一个归属关系 · R80 type/module 按归属 · R81 同一归属的函数不散落 · R82 单测绿≠窗口有形状 · R83 词法根因=AI 用词不当；**活动文档只正面陈述，被否概念禁用** · R84 Binance history(HTTP)/realtime(WS) · R85 Account 挂 Broker，各 provider 自己文件 · R86 Broker=provider 身份 · R87 idx 来自 `archived_databar.idx + 1`（`next_idx` 已删）· R88 **禁字段包装访问器**（返回字段的函数=垃圾）· R89 ETF export 逐 bar 项、零 codec、出口写一次、禁 list.map · R90 `x_to_y`/`y_to_x`，**禁 `from(..)`** · R91 databar_processing 的 settings 就是 interval · R92 过程状态每指标一个 dict（**实现从未落地**）· R93 owner 三项 timeframe 改进 · R94 owner kdj 批注分析 · **R95 owner 伪代码裁决决策 B**（转换是顶层管道一步；`sourcebar_gate` 只接 sourcebar；glib 的 `databar_processing(tf,databar,publish)` 不移植）· R96 rsv + 指标接 archived_databar 落地 · R97 next_idx 冗余分析 · R98 出处纠正/方法论/fixture/list/待决 E · R99 SmaSeries 层审视 · R99.1「不要试图减少移动平均线」· R100 dict.size 不需要/就地展开/禁缩略名 · R100.1 两个 idx 字段各场景用法 · R101 指标层"拆了又装"复查 · R101.1 管道三句/两个 bar/字段名是法律/伪造引用/PDCA · R102–R102.5 命名法与引用规范 · R103 中间状态形态 · R104 Gleam 规则与 glib 可犯错 · R105 两条判据分开 · R106 批评史 · R107 type 是最小单元 · R108 数据源各自的 type · R109 机制必须先证明它会红 · **R110 record 取代数字⇒查表一起消失** · **R111 BEAM 为主、Gleam 主语言、Elixir 低错率、exib 条件备用**。
 
 ## Runtime（owner 2026-12-08；全文 docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md）
 并行单元 = **BEAM 进程**（不是切片）；多核要多进程（broker × instrument × interval 各一进程）。BEAM 不调度 GPU。CPU 占用按百分比上限（"克制的分布式"，不假设独占机器）。
@@ -74,7 +77,7 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - `config.gleam` = 用户可设值；派生数学/wire code/UTC 网格/递推算术**不是 settings**。
 - 文档量 ∝ 错误数；**不要模仿 glib 的文档体量**。
 - 模块/类型归位（R80/R81）：先问"谁读谁写、哪层拥有"；**别过度拆分**。
-- 两个 `.planning/`：glib 只读；glibe 归档+重建。动 `.planning` 前先 load create-plans skill。
+- 两个 `.planning/`：glib 只读；glibe 归档+重建。plan skill 用 **`planning-and-task-breakdown`**（owner 2026-11-26 点名）；**禁用 `create-plans`**（自带 WorkBuddy DO-NOT-USE 声明）。
 - **"Qn2" = O(n²)**（禁批量全窗重算；只做 O(1) 流式）。
 - Gleam 无 enum ⇒ custom/closed type；"enum" 只出现在逐字引用里（R45）。
 - LEAF 只指 YinLeaf/YangLeaf；不指 Timeframe/依赖末端。
@@ -82,18 +85,17 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - 工具链：`export PATH="/opt/homebrew/bin:$PATH"`。**sed 不可信**（toybox）⇒ 用编辑工具精确替换 / `ed` / `awk`，**不按行号盲改**；**禁 Python**。
 - 改完必须**逐个复核**（批量改测试数据尤其要——语义在数据里）。
 
-## 状态（分支 some-list-to-dict；**174 passed · 六门禁 0 · WAE 9**）
-> **⚠ 新会话第一件事：读 `docs/ISSUE-2026-12-27-global-cleanup.md` §15.5**
-> （**下一批 21-09-2 的完整规格**：删两条 idx−1 fallback，**先改 fixture 再删**）。
-> **第二件事：读 `docs/RULINGS.md` 的 R110**（owner 12-29 的 law：
-> **一个 record 取代一个数字 ⇒ 那些只为找回它的查表也一起消失**）。
-> ⇒ **batch 21-09-1 DONE**（R110 第一处）：`desk_ingest.feed(..)` **不再**把
-> `archived_databar` 按 idx 查回 dict（它**就是**刚写进 dict 的那个 `working_databar`
-> —— 同一处更新 ⇒ 按 idx 查是**纯浪费**）；`gleam/dict` import 随之删除。
-> ⇒ **下一批 = 21-09-2**：`sma.gleam:121` + `timeframe.gleam:538` 两条 idx−1 fallback
-> ⇒ **先**把 `test/fixture.gleam` 改**忠实于生产**（`archived_databar` ＝ 上一根）
-> **再**删 fallback ⇒ **不要误删**离场 bar（`bollinger.gleam:116` · `sma.gleam:134`）
-> 与窗口重扫（`kdj.gleam:259`）。
+## 状态（分支 some-list-to-dict；**176 passed · 六门禁过 · WAE 基线 9 · 三机制绿**）
+> **⚠ 新会话开工入口（2026-12-29 晚定）**：
+> ① 读 **`docs/HANDOVER-2026-12-29-top-down.md`**（会话总结 + 已完成清单 + 新会话开场指令）；
+> ② 读 **`.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`**（**当前唯一总纲**：GDLTDD 并存改造法 §4 +
+> **逐模块处置表** §5 + owner 7 处 `<**human:>` 批注台账 §6 + 任务卡 22-01～22-12 §7）。
+> ⇒ **当前主线 = Phase 22 自上而下骨架重建与现有实现处置**（owner：前序局部实现先行是因整体布局没做好；
+> 现有实现暂时保留，先清明显错误，再自上而下 skeleton → unit test → 自上而下实现，最后按处置表处置旧实现）。
+> ⇒ **21-09-1 / 21-09-2 已 DONE**：R110 三处查表清零（`desk_ingest` · `sma` · `leaves`；RED `77ff0a5` → GREEN `73ffb3d`）；
+> 占位空壳 `src/glibe/account.gleam` 与 `src/plushie_view`/`src/plushie_update` 空目录已移 `deprecated/2026-12-29-placeholder-cleanup/`；
+> `PENDING_DECISIONS.md` 现**只剩 C 与 E1 两项**（E1 只需 owner 回"甲/乙"）；`src/` 内 7 处 owner 批注**全部保留**。
+> ⇒ **下一任务 = 22-01**（内层禁 import provider 的守门机制 + 变异测试验红）→ 22-02（Signal 四态 `Buy/Hold/Sell/Watch` 与价格把关原话核查）。
 > ⇒ **batch 21-08-2 DONE**（IB 合成）：**一个** `accumulate(growing_ib_sourcebar,
 > arriving_ib_sourcebar, target_interval)`（九个 `five_second_to_*` 全删 · 八参数函数类型删 ·
 > 变体选择收进 `first_ib_sourcebar` / `merged_ib_sourcebar`）+ **修一个真缺陷**

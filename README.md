@@ -1,26 +1,23 @@
 # glibe
 
-Gleam on the BEAM (`target = "erlang"`). The pure domain model is complete
-and green (109 tests, 2026-11-27).
+Gleam on the BEAM (`target = "erlang"`). Pure domain model on branch
+`some-list-to-dict` (**176 tests green, 2026-12-29**; six gates + WAE baseline 9).
+`src/glibe.gleam` is still a placeholder entry (`Hello, world!`) — no app loop is wired.
 
-**Starting a new session? Read `docs/HANDOFF.md` first.**
-**Before filling any `todo`, read `DEVELOPER_GUIDE.md`.**
+**Starting a new session?** Read `docs/HANDOVER-2026-12-29-top-down.md` and
+`.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md` (top-down rebuild of the skeleton
+and disposition of the current implementation). Older handover docs are historical.
+**Before filling any `todo`, read `DEVELOPER_GUIDE.md` and `.planning/GDLTDD.md`.**
 
 ## Source tree layout
 
-Three directories under `src/`, one per concern. This is the arrangement
-going forward (owner, 2026-11-27):
-
-| Path | Holds |
-|---|---|
-| `src/glibe/` | **model** — domain values, indicators, config and boundaries. The `Desk ▸ Broker ▸ Instrument ▸ Timeframe` chain, `DataBar`/`SourceBar`, the indicators (`sma`/`kdj`/`bollinger`/`leaf`/`branch`), `config`, `id`, and provider boundaries (`api/`, `binance/`, `ib/`) all live here. |
-| `src/plushie_view/` | **view** — the rendering side, owned by this directory. Empty for now; its `README.md` is a placeholder to be filled later. |
-| `src/plushie_update/` | **update** — the state-transition side, owned by this directory. Empty for now; its `README.md` is a placeholder to be filled later. |
-
-`src/glibe.gleam` is the app entry point: `main` goes there (owner added it
-2026-11-27). Model code belongs under `src/glibe/`; view code under
-`src/plushie_view/`; update code under `src/plushie_update/`. A module goes in
-the directory named after the concern it serves.
+Current reality (2026-12-29): the domain code lives in `src/glibe/` (`api/` `binance/` `ib/`
+`trading/` plus the root domain modules `desk` `broker` `instrument` `timeframe` `databar`
+`indicator` `sma` `bollinger` `kdj` `leaf` `branch` `move` `config` `id` `desk_ingest`
+`sourcebar_export`). `src/glibe.gleam` holds `main`. The VU layer was deleted on 2026-11-27;
+the empty leftover `src/plushie_view/` / `src/plushie_update/` (0-byte `README.md` only) and the
+unreferenced zero-field placeholder `src/glibe/account.gleam` were moved to
+`deprecated/2026-12-29-placeholder-cleanup/` on 2026-12-29.
 
 ## Name and lineage (owner, 2026-11-21)
 
