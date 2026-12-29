@@ -70,3 +70,11 @@
 **结果**：`accumulate(growing_ib_sourcebar, arriving_ib_sourcebar, target_interval)`
 —— 一个入口、**无裸数字参数**、**没有那个八参数函数类型**（R107 拆骨已治）。
 逐周期的聚合结果由 `test/glibe/ib_synthesis_test.gleam` 的 RED 钉住。
+
+## 5. Phase 22 骨架期新增无生产读者登记（2026-12-30，22-04）
+
+| 函数名 | 模块 | 类别与理由 | 计划接通的批次 |
+|---|---|---|---|
+| `check` | `src/glibe/trading/price_filter.gleam` | **骨架**：手动价格过滤纯函数，`todo` 待 22-10 RED 后填体并接进 `trading_management` | 22-10 |
+| `account_entry_applied` | `src/glibe/trading/trading_management.gleam` | **骨架**：`Broker ▸ Account` 交易管理统一入口，`todo` 待 Checkpoint B owner 过目与 22-10 RED 后填体接通 | 22-10 |
+| `to_string` | `src/glibe/action.gleam` | **骨架**：`Action` 四态 wire codec，`todo` 待 22-06 RED 后填体；旧 `trading/signal.gleam` 届时退役删除 | 22-06 |

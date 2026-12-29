@@ -1,12 +1,14 @@
 # G2「无读者」的允许清单：每个都在 docs/DEBT-REGISTER.md 里登记了理由。
-# 理由三类：欠账（应用层缺失，owner 12-16）/ 骨架（owner 的待办）/ 入口。
 # 新增候选 ⇒ scripts/check-dead-code.sh 退出码 1。
+# 理由三类：欠账（应用层缺失，owner 12-16）/ 骨架（owner 的待办）/ 入口。
+account_entry_applied
 account_id_to_string
 accumulate
 bar_error_text
 binance_stream_update_interval_ms
 branch_size
 broker_id_to_string
+check
 describe_error
 enter_exit_move
 export
@@ -35,3 +37,4 @@ string_to_account_id
 string_to_broker_id
 string_to_symbol
 subscribe_realtime_bars
+to_string
