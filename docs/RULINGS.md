@@ -9751,3 +9751,11 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 4. **22-04 待核对的连带点（标为推断，不冒充 owner 原话）**：`DataBar` 上现存的 `signal: Signal` 字段按 S1 分层理由应同步审视改名/改型为 `action: Action`（owner 本次原话未逐字说改 `DataBar` 字段名，22-04 改 type 时按编译器报错面一并核对并说明）；新 bar 出生时 last action 的初值（尚无上一根 Action 时的起点）若代码中无既有值可依，不得暗猜 `Hold`——需在 22-04 RED 里显式钉住并注明依据（初始尚无 buy ⇒ 按 S2 字面非 buy 即 `Watch`，或若 owner 另有指定从其指定）。
 
 **状态**：`PENDING_DECISIONS.md` 中 S1、S2 关闭；待决区只剩 **C**（`closed` 判定）与 **E1**（`SmaSeries` 改名）。
+
+### R112 补正（owner 2026-12-29 22:27 逐字，优先于上面第 2、4 条）
+
+> 剩下4积分。我之前的方案不周延，但仅需微调：上一根 action 是 Buy/Hold ⇒ Hold；不是 Buy/Hold ⇒ Watch （所以，第一根是Watch，不变）
+
+**生效判据（22-04 照此实现）**：
+- `last action` ∈ {`Buy`, `Hold`} ⇒ **`Hold`**；否则（`Sell` 或 `Watch`）⇒ **`Watch`**。
+- **第一根（无上一根 action）= `Watch`**，且这是不变量起点：链条 `Watch → Watch` 自洽（Watch 非 Buy/Hold ⇒ 继续 Watch，直到出现 Buy）。原先「last action != Buy ⇒ Hold/Watch」与「初值推断备注」作废。
