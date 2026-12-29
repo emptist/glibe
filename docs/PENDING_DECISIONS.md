@@ -13,23 +13,59 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2026-12-29 晚（决策区当前 **2 项**：决策 C `closed` 判定 · 决策 E1 `SmaSeries` 改名。
-> **S1 / S2 已由 owner 2026-12-29 22:17 裁决关闭 ⇒ 见 R112**，原话存档在下方「已裁定」区。原「当前 3 项 / 5 项」的说法早已过时：
-> 决策 B 于 2026-12-11 裁决（R95）、决策 D 于 2026-12-29 关闭，决策 E2 归属已在代码落地。）
-> 原「决策 1 — IB 合成入口」**整条撤销**：owner 2026-11-30 批注逐字裁定
-> 「你的问题完全不存在事实」——那不是待裁决分叉，是我把"转化"篡改成"合成"、
-> 把本该自己调研的工作包装成选择题。撤销记录见下方决策 1。
+> 最后更新：2026-12-30（决策区当前 **9 项**：Checkpoint B 骨架确认 7 项 · 决策 C `closed` 判定 · 决策 E1 `SmaSeries` 改名。
+> 按 **R113**（owner 2026-12-30 03:44 原话）：待裁决事项只写在本文件，不在对话中提及，选项平列不预设推荐。
+> **S1 / S2 已由 owner 2026-12-29 22:17 / 22:27 裁决关闭 ⇒ 见 R112 及补正**。）
 
 ---
 
 ## 需要你决定（只看这一节）
 
-> **当前 2 项** —— **决策 C** `closed` 判定 · **决策 E1** `SmaSeries` 改名。
-> ~~S1 / S2~~ 已于 2026-12-29 22:17 由 owner 裁决，全文见 **R112**（`docs/RULINGS.md`）。
+> **当前 9 项** —— **Checkpoint B（CB-1～CB-7）7 项** · **决策 E1** · **决策 C**。
+> 全部选项平列；各方案利弊的技术证据在括号内如实附上（属 AI 分析，供参考，不构成预设结论）。
+> 背景契约全文：`.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md`（Phase 22 停在 Checkpoint B 审骨架阶段，owner 审完前不写新 body）。
 
-### 已裁定存档 — S1 / S2（2026-12-29 22:17，全文 R112）
-- **S1**：type 名 = **`Action`**（不是 `Signal`）。owner 逐字理由：*"signal属于 trading phase, this is analysis phase, action is telling what action will the strategy will take"*。四态构造子 = `Buy / Hold / Sell / Watch`（裸构造子，无 `Signal` 前缀，L5579 字面 + 本次选 `Action`）。
-- **S2**：**last action 是 `Buy` ⇒ `Hold`；last action 不是 `Buy` ⇒ `Watch`**。为免查 dict 找 last action，owner 授权/指示：**在 `Timeframe` 上加一个字段存 last action**（与 R110「record/字段取代查表」同向）。
+### Checkpoint B — 骨架设计确认（CB-1～CB-7，合并 22-04 与 22-05 契约）
+
+**CB-1 `interval.all()` 与 settings 表存废**（背景：目前 settings 放在 `Dict(Interval, …)` 表里，`all()` 的 4 处 `src/` 调用全部用于构造 Dict 表与校验「表不缺 key」；`config.per_interval` 返回 `#(SmaSeries, Int)` tuple，违反 R103，两种方案都删它）：
+- **甲**：保留 `Dict(Interval, …)` 用户 settings 表与 `interval.all()`，只把 `per_interval` tuple 拆成两个各自独立的函数。
+- **乙**：用两个穷尽 `case` 函数（`default_sma_for_bbm`、`default_branch_exit_leaf_size`）取代 `Dict` 表与运行时 `validate`，删掉 `interval.all()` 的生产调用与 `Settings` 校验族（依据：config 本来就是 Gleam 源码字面值，漏周期可由编译器穷尽 `case` 直接报错，无需运行时 `validate`）。
+
+**CB-2 `DataBar` 上存策略动作的字段名**（背景：R112 已定 type 名为 `Action`；现字段为 `DataBar.signal: Signal`）：
+- **甲**：字段改名为 `action`（类型 `Action`），与 R112「action 属 analysis phase、signal 属 trading phase」及 R102「字段名是法律」一致。
+- **乙**：保留字段名 `signal`，只把字段类型改为 `Action`。
+
+**CB-3 last action 的存放位置**（背景：R112 S2 原话是条件句「if you need to look up dict to find the last action then add a field to timeframe to avoid it」；实测外管顺序为 `databar_processing（含策略步）` 在前、`working_databar_archived` 在后，故策略步执行时 `Timeframe.archived_databar` 已是上一根已归档 bar）：
+- **甲**：不加 `Timeframe` 新字段，策略步直接读 `Timeframe.archived_databar.action`（AI 实测 O(1) 字段直读、无需查 dict，故 S2 条件句未触发；R93 给 `archived_databar` 的原话也含「策略分析」）。
+- **乙**：仍在 `Timeframe` 上新增专门的 last action 字段并在每次策略步同步更新。
+
+**CB-4 KDJ 极值中间状态的 record 名**（背景：取代 `fold_window` / `fold_extrema` / `batch_window` 的 `#(Float, Int, Float, Int)` 四元 tuple；字段为 `kdj_h` / `kdj_h_idx` / `kdj_l` / `kdj_l_idx`）：
+- **甲**：命名 `KdjExtrema`（直接说清装的是 KDJ 窗口极值）。
+- **乙**：命名 `KdjHelper`（按 R103 `OriginalTypeNameHelper` 公式套 `Kdj` 得到）。
+
+**CB-5 死配置字段 `kdj_d_period` 是否从 `IndicatorSettings` 删除**（背景：`src/` 计算中零读取——`kdj.gleam:110` 注释记录 K 与 D 用同一 alpha，故它已从新 `KdjSettings` 切片排除；删整个 config 字段会同步改动 `config_test.gleam:36` 与测试 fixture）：
+- **甲**：从 `IndicatorSettings` 一并删除 `kdj_d_period`，同步改两处测试 fixture/断言。
+- **乙**：保留 `IndicatorSettings.kdj_d_period` 字段不动（仅不进 `KdjSettings` 切片）。
+
+**CB-6 交易部门账户余额/持仓字段与手动数量比例规则**（背景：`BinanceAccount` / `IBAccount` 目前是 0 字段空 record；owner 既有原话 `glib/docs/RULINGS.md:2718`「现价购买 spy 半仓，系统会自行计算」要算数量必须有账户余额/持仓字段和比例来源）：
+- 待 owner 给定两项内容：
+  1. 账户 record 上要加哪些余额/持仓字段（各 provider 自己的 account record，按 R85）；
+  2. 手动下单比例用什么类型/参数表达（例如 `Float` 比例值，或闭集比例类型）。
+- （执行安排说明，不需裁决：在字段给出前，22-10 可先完成纯价格过滤 `price_filter.check` 的 RED→GREEN；`Buy`/`Sell` 改账户持仓的 body 待字段定了再填，不编数字假绿。）
+
+**CB-7 22-04/22-05 新引入的非 owner 英文逐字命名与 `desk_ingest` 模块归属**（AI 已标注为非 owner 逐字、按中文规则命名，R47 读者/写者已写在 `////`/`///`）：
+- 命名清单：`AccountEntry`、`PriceCheckRequest` / `PriceCheckResult`、`ingest_sourcebar` / `IngestRequest` / `IngestError`。
+- `desk_ingest` 归属两案：
+  - **甲（薄路由）**：保留独立 `desk_ingest` 模块，提供 `ingest_sourcebar`（gate 在 holder 诞生前，AI 认为并入 `desk` 违反 R50「一个模块只做自己那层归属的事」）。
+  - **乙（并入 desk）**：把 `ingest_sourcebar` 路由并入 `src/glibe/desk.gleam`，`desk_ingest` 模块在 22-08 处置时退役。
+
+---
+
+> 以下 **决策 E1**、**决策 C** 为此前已在册的待决项。
+
+### 已裁定存档（不在待决计数内）— S1 / S2（2026-12-29 22:17 + 22:27 补正，全文 R112）
+- **S1**：type 名 = **`Action`**（不是 `Signal`）。owner 逐字理由：*"signal属于 trading phase, this is analysis phase, action is telling what action will the strategy will take"*。四态构造子 = `Buy / Hold / Sell / Watch`（裸构造子，无 `Signal` 前缀）。
+- **S2（以 22:27 补正为准）**：上一根 action ∈ {`Buy`, `Hold`} ⇒ `Hold`；否则（`Sell`/`Watch`）⇒ `Watch`；第一根 = `Watch`。R112 正文另记有「如需查 dict 则加 Timeframe 字段」的条件句，是否加字段见上方 CB-3。
 
 ---
 

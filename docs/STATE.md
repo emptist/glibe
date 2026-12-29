@@ -6,7 +6,8 @@ sections are kept as history, not as the current answer.
 
 ## 2026-12-30（最新 — Phase 22 阶段 B 空骨架完成，停在 Checkpoint B 待 owner 审骨架）
 
-- **owner 已裁决 S1/S2（R112 + 补正，`docs/RULINGS.md`）**：type 名 `Action`（analysis phase，四构造子 `Buy/Hold/Sell/Watch`）；非 Buy/Sell 分支看上一根 action：`Buy`/`Hold` ⇒ `Hold`，否则 `Watch`，第一根 = `Watch`（不变）。`docs/PENDING_DECISIONS.md` 待决只剩 **C** 和 **E1**。
+- **owner 已裁决 S1/S2（R112 + 补正，`docs/RULINGS.md`）**：type 名 `Action`（analysis phase，四构造子 `Buy/Hold/Sell/Watch`）；非 Buy/Sell 分支看上一根 action：`Buy`/`Hold` ⇒ `Hold`，否则 `Watch`，第一根 = `Watch`（不变）。
+- **R113（owner 2026-12-30 03:44 law）**：待裁决事项只写进专属 git 管理文档 `docs/PENDING_DECISIONS.md`，不在对话中提及，选项平列不预设推荐。Checkpoint B 的待裁决项已全部迁入该文档。
 - **22-04 DONE**（骨架 `src` commit `3249f64` + 形状 `test` commit `dca3146` 分开；SUMMARY `22-04-SUMMARY.md`）：
   新建 `src/glibe/action.gleam`（`Action` 四态骨架，`to_string`/`from_string` 为 `todo` 待 22-06 RED→GREEN）、
   `src/glibe/trading/price_filter.gleam`（手动价格过滤纯骨架，`check` 收 1 个 `PriceCheckRequest` record 返回两态 `PriceCheckResult`）、
@@ -18,7 +19,7 @@ sections are kept as history, not as the current answer.
 - **当前实测（2026-12-30）**：分支 `some-list-to-dict`；`src/` **30 个 `.gleam`**（新增 3 个骨架模块），`test/` **24 个 `.gleam`**；`gleam test` = **180 passed, no failures**。
   六门禁其余全 0；WAE = **18** = 基线 9 + 22-04 骨架登记的 9（逐条见 `22-04-SUMMARY.md` §3 gap list，未用 `_` 静音，Checkpoint C 前清零）；四个机制全绿；owner 7 处批注原样保留。
 - **当前停点 = Checkpoint B**：按总纲 §7 与 owner 规矩「计划与代码文档写好之后停下让 owner 看」，未过 Checkpoint B 不写新 body。
-  待 owner 确认的骨架点见 `22-05-TIMEFRAME-CONTRACT.md` §8（B-1～B-7）与 `22-04-SUMMARY.md` §5。答完后从 **任务 22-06**（`Action` codec + `DataBar.action` + `apply_manual_strategy` RED→GREEN，测试 commit 在前）继续。
+  Checkpoint B 过审后从 **任务 22-06**（`Action` codec + 策略动作字段 + `apply_manual_strategy` RED→GREEN，测试 commit 在前）继续；22-06 起的字段处置以 owner 裁决为准。
 
 ## 2026-12-29（Phase 22 自上而下骨架重建阶段 A 清尾与契约核查）
 

@@ -236,12 +236,17 @@ timeframe
 
 ---
 
-## 8. Checkpoint B 请 owner 过目的确认点汇总（合并 22-04 与本契约）
+## 8. Checkpoint B 各设计取舍的技术依据（背景说明，非提问清单）
 
-1. **B-1 `interval.all()` 与 settings 表**：选 **乙**（推荐：`default_sma_for_bbm` / `default_branch_exit_leaf_size` 两个穷尽 `case` 函数取代 `Dict` 表与运行时 `validate`，删 `all()` 在 `src` 的存在）还是 **甲**（保留用户 `Dict` 表与 `all()`，仅拆 `per_interval` tuple）？
-2. **`DataBar` 字段名**：`signal` 改 `action`（推荐，配 S1 分层语义与 R102 字段名一致性）还是保留字段名 `signal` 只改类型为 `Action`？
-3. **last action 不加 `Timeframe` 重复字段**：直读 `Timeframe.archived_databar.action`（已证 O(1) 且管道顺序保证它是上一根）——认可？（owner S2 条件句「若需查 dict 才加字段」因此未触发）。
-4. **KDJ 极值 record 名**：`KdjExtrema`（推荐）还是 R103 公式名 `KdjHelper`？
-5. **`kdj_d_period` 死字段**：确认从 `IndicatorSettings`（及测试 fixture/断言）一并删除？（它已不进 `KdjSettings`；删除整个 config 字段会动 `IndicatorSettings` 用户面，故单独请 owner 确认。）
-6. **交易部门账户字段缺口（22-10 前必须定）**：`BinanceAccount`/`IBAccount` 目前是 0 字段空 record，而 owner 数量规则（`glib/docs/RULINGS.md:2718`「现价购买 spy 半仓，系统会自行计算」）要算数量必须有账户余额/持仓字段与比例参数。请 owner 给 ① 账户上要加哪些余额/持仓字段（各 provider 自己 record，R85）；② 手动比例输入用什么类型/参数（如 Float 比例还是闭集比例词）。**owner 未给前，22-10 的手动价格过滤 RED→GREEN 可以先做（不依赖账户字段），`Buy`/`Sell` 改账户持仓的 body 留到 owner 给字段后填** —— 这样 Checkpoint C 不被卡死，也不会编数字假绿。
-7. **骨架归属与命名确认**：`Action` 裸构造子 `Buy/Hold/Sell/Watch`（R112 已定，仅复核）、`desk_ingest` 保留薄路由模块（甲并入 `desk` 已按 R50 否决）、`ingest_sourcebar` / `IngestRequest` / `IngestError` / `AccountEntry` / `PriceCheckRequest` / `PriceCheckResult` 这些**明确标为非 owner 英文逐字、按 owner 中文/规则命名的 type 与函数名**（R47 三问已在各 `///`/`////` 写清谁读谁写）。
+> 按 R113（owner 2026-12-30 03:44）：待裁决事项只写进专属 git 管理文档，不在对话中提，选项平列不预设推荐。
+> 本节只保留各方案的技术利弊与证据，供审阅时对照；裁决不在这里收集。
+
+1. **`interval.all()` 与 settings 表**：
+   - 甲：保留 `Dict(Interval, …)` 表与 `all()`，只拆 `per_interval` tuple。与现有用户 settings Dict 形状一致；仍需运行时校验表覆盖所有周期。
+   - 乙：`default_sma_for_bbm` / `default_branch_exit_leaf_size` 两个穷尽 `case` 函数取代 `Dict` 表与 `validate`，删 `all()` 在 `src` 的存在。config 是 Gleam 源码字面值，漏周期可在编译期报错，消掉 `at_interval`/`covers_all` 与 `SettingsError` 校验族（AI 分析依据，非 owner 原话）。
+2. **`DataBar` 策略动作字段名**：甲 = 改 `action`（与 R112 analysis/trading 分层和 R102 字段名一致）；乙 = 保留字段名 `signal` 只改类型为 `Action`。
+3. **last action 存放**：直读 `Timeframe.archived_databar.action`（AI 实测管道顺序下它是上一根已归档 bar、O(1) 字段直读、不触发 S2「需查 dict 才加字段」条件句）与在 `Timeframe` 上另加 last action 字段两案。
+4. **KDJ 极值 record 名**：`KdjExtrema`（直述内容物）与 `KdjHelper`（R103 `OriginalTypeNameHelper` 命名公式）。
+5. **`kdj_d_period` 字段范围**：已从 `KdjSettings` 排除（`src/` 计算零读取）；是否连同 `IndicatorSettings` 字段及 `config_test.gleam:36`、测试 fixture 一并删除。
+6. **交易部门账户字段缺口（事实记录）**：`BinanceAccount`/`IBAccount` 当前 0 字段，owner 数量规则（`glib/docs/RULINGS.md:2718`「现价购买 spy 半仓」）需要余额/持仓字段与比例参数。字段给出前，22-10 的手动价格过滤 `price_filter.check` RED→GREEN 不依赖账户字段可先做；`Buy`/`Sell` 改账户持仓的 body 待字段确定后填，不编数字假绿。
+7. **骨架归属与命名背景**：`Action` 裸构造子 `Buy/Hold/Sell/Watch` 为 R112 已定；`desk_ingest` 薄路由与并入 `desk` 两案的归属依据见 §4（AI 分析引用 R50）；`ingest_sourcebar` / `IngestRequest` / `IngestError` / `AccountEntry` / `PriceCheckRequest` / `PriceCheckResult` 均非 owner 英文逐字（R47 读者/写者已写在各 `///`/`////`）。
