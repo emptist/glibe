@@ -334,7 +334,8 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     glibe 成功则停 `exib`，失败则基于 glibe 积累由 AI 用 Elixir + BEAM 开发 `exib`。
   - **总纲**：`.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`
   - **交接与新会话入口**：`docs/HANDOVER-2026-12-29-top-down.md`
-  - 进度：**22-01 DONE 2026-12-29**（`a5b28b3`，`scripts/check-provider-boundary.sh`，4 处变异全验红，`22-01-SUMMARY.md`）。
+  - 进度：**22-01 DONE 2026-12-29**（`a5b28b3`，`scripts/check-provider-boundary.sh`，4 处变异全验红，`22-01-SUMMARY.md`）；
+    **22-02 DONE 2026-12-29**（`22-02-SIGNAL-CONTRACT.md`：辨声出 AI 代码块与 owner 逐字、核回价格过滤 2026-11-01 原话、新增待裁决 S1/S2）。
   - 任务序列：~~22-01 守门机制~~ → 22-02 信号/价格规则原话核查 → 22-03 清理收尾核验 →
     Checkpoint A → 22-04 交易/信号四态空骨架 → 22-05 Timeframe/指标/KDJ 契约 → Checkpoint B（请 owner 看骨架）→
     22-06 四态 GREEN → 22-07 KDJ 四元组 record 化 → 22-08 内管管道/desk_ingest → 22-09 leaf/branch 读者归位 →
