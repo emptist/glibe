@@ -220,7 +220,8 @@ export PATH="/opt/homebrew/bin:$PATH"
 gleam format --check src test && gleam check && gleam docs build \
   && gleam export package-interface --out /tmp/glibe-iface.json \
   && gleam test && gleam build --warnings-as-errors   # WAE 汇总数字 ≤ 9 且无非基线新增
-bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scripts/check-dead-symbols.sh
+bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scripts/check-dead-symbols.sh \
+  && bash scripts/check-provider-boundary.sh
 ```
 
 ### 阶段 A：清尾与契约核查（只动骨架前的最小地基）
