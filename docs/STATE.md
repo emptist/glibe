@@ -4,7 +4,31 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2026-11-27（最新 — VU 层整层清理，只剩纯领域 model）
+## 2026-12-29（最新 — Phase 22 自上而下骨架重建阶段 A 清尾与契约核查）
+
+- **唯一总纲**：`.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`
+  （路线 law **R111**：BEAM 为主、Gleam 主语言；本项目 Gleam + BEAM 单 target；glibe 成功则停 `exib`）。
+  交接入口 `docs/HANDOVER-2026-12-29-top-down.md`。
+- **规模与测试（2026-12-29 22-03 实测）**：分支 `some-list-to-dict`；`src/` 下 **27 个 `.gleam`**
+  （`src/glibe/` 含子目录 26 + 入口 `glibe.gleam`），`test/` 下 23 个 `.gleam`；**`gleam test` = 176 passed, no failures**。
+- **六门禁**：`format --check` 0 · `check` 0 error · `docs build` 0 · `export package-interface` 0 ·
+  `test` 176 全绿 · `build --warnings-as-errors` 汇总 **WAE 9（基线）**。
+  **WAE 9 的准确构成（本轮逐条核正编译器输出）** = **4 Todo + 5 unused argument**：
+  `src/glibe/ib/sourcebar.gleam` **8 条**（3 Todo + 5 unused）+ `src/glibe/desk.gleam` `broker_at` miss 分支 **1 条 Todo**
+  （此前文档写「全在 IB 文件」有误，已同步更正 `.planning/GDLTDD.md` 与总纲 §2/§5.3）。
+- **四个机制全绿**：`check-split-types.sh`（R107，29 条登记）· `check-dead-code.sh`（G2，34 条登记）·
+  `check-dead-symbols.sh`（无残留）· **`check-provider-boundary.sh`（22-01 新增，内层零 provider import，
+  唯一例外 `broker.gleam` 引两家 `account` 模块符合 R85；4 处变异测试全验红，见 `22-01-SUMMARY.md`）**。
+- **前置清理（已提交）**：`21-09-2` 删 `sma` 与 `leaves` 的 `idx−1` 查 dict fallback（R110，RED `77ff0a5` → GREEN `73ffb3d`）；
+  空壳根级 `src/glibe/account.gleam`（0 字段 0 引用）与 0 字节占位目录 `src/plushie_view/`、`src/plushie_update/`
+  已移入 `deprecated/2026-12-29-placeholder-cleanup/`（不再存在于 `src/`）。`src/` 内 owner 7 处 `<**human:>` 批注全部保留。
+- **Phase 22 进度**：22-01 DONE（`a5b28b3` 机制 / `d4ed30f` SUMMARY）；22-02 DONE（`7b07553` Signal 四态与价格把关原话契约稿）；
+  22-03 本轮收尾核验（对齐 ROADMAP / README / STATE / DEVELOPER_GUIDE，核正 WAE 9 构成）。
+- **待 owner 裁决共 4 项**（均已写入待裁决清单正文）：决策 C（`closed` 判定）、决策 E1（`SmaSeries` 改名甲/乙）、
+  决策 S1（四态 type 名与构造子拼写：`Signal`+前缀 vs `Action`+无前缀）、决策 S2（`Hold`/`Watch` 的产生条件与出生默认值）。
+  按总纲规定，**在 Checkpoint A 停下向 owner 汇报，待其审阅后再进阶段 B（22-04 空骨架）**。
+
+## 2026-11-27（历史 — VU 层整层清理，只剩纯领域 model）
 
 - **owner 指令**：GUI 层零原创价值 → 整层删除、零代码移植；先提交、建 `clean-up-vu` 分支，
   再按六步清理（删 VU 测试 → 分析 glib/try_plushie 的 MVU 划分 → 删混入 model 的 VU 代码 →

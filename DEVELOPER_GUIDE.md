@@ -5,10 +5,11 @@
 > `docs/RULINGS.md` 里的 owner 逐字。本文只做一件事：让你在填那些
 > `todo as "..."` 之前，能读懂这些文档所描述的设计。
 >
-> 新会话顺序：`docs/HANDOFF.md` → `docs/RULINGS.md` R44–R50 →
-> `docs/STATE.md` 最新节 → 载入 `gleam-language` 技能并**全文**读
-> `references/gleam-core.md`（仓库镜像
-> `docs/gleam-thinking-core-to-memory.md`）→ 本文。
+> 新会话顺序（2026-12-29 更新）：`docs/HANDOVER-2026-12-29-top-down.md` →
+> `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`（当前唯一总纲）→
+> `docs/STATE.md` 最新节 → 载入 `gl-center` 技能并**全文**读
+> `docs/gleam-thinking-core-to-memory.md`（`gl-center/references/gleam-core.md`
+> 的 git 镜像）→ 本文。
 >
 > **术语守卫（owner 2026-11-17 10:25 / 10:27 / 10:31）**：`buffer` 与
 > `replay` 是 AI 的蠢词，**从不是 owner 的话**。凡把这两词当设计术语用的
@@ -25,19 +26,19 @@
 表格里只有 `:N` 的行号，承该表标题所指的同一个文件。参照实现只读、
 不是规格、不是词库（R44 / R45）。
 
-**源码目录归属（owner 2026-11-27）**：`src/` 下三个目录，一个目录管一个
-关注点，模块按它服务的关注点进目录：
+**源码目录归属（2026-12-29 实测更新）**：`src/` 下只有一个包目录 `src/glibe/`
+加根入口 `src/glibe.gleam`：
 
 | 目录 | 管什么 | 现状 |
 |---|---|---|
-| `src/glibe/` | **model** — `Desk ▸ Broker ▸ Instrument ▸ Timeframe`、`DataBar`/`SourceBar`、指标（`sma`/`kdj`/`bollinger`/`leaf`/`branch`）、`config`、`id`、provider 边界（`api/`、`binance/`、`ib/`） | 23 个模块，领域代码齐备 |
-| `src/plushie_view/` | **view** — 渲染侧，归这个目录所有 | 空，`README.md` 是待填的占位 |
-| `src/plushie_update/` | **update** — 状态推进侧，归这个目录所有 | 空，`README.md` 是待填的占位 |
+| `src/glibe/`（含 `api/`、`binance/`、`ib/`、`trading/`） | **纯领域 model** — `Desk ▸ Broker ▸ Instrument ▸ Timeframe`、`DataBar`/`SourceBar`、指标（`sma`/`kdj`/`bollinger`/`leaf`/`branch`）、`config`、`id`、provider 边界与各自 Account type | 26 个 `.gleam`（另有入口 `src/glibe.gleam`） |
 
-`src/glibe.gleam` 是应用入口：`main` 放这里（owner 2026-11-27 加入）。本文
-下文出现的 `glibe/foo.gleam:N` 路径仍指 `src/glibe/foo.gleam` —— model 代码
-就在 `src/glibe/`，这条约定不变。view / update 的代码将来分别写进
-`src/plushie_view/` / `src/plushie_update/`，不落在 `src/glibe/`。
+原空占位目录 `src/plushie_view/`、`src/plushie_update/`（各只有一个 0 字节 README）与
+零字段占位 `src/glibe/account.gleam` 已于 2026-12-29 移入
+`deprecated/2026-12-29-placeholder-cleanup/`，**不再是活目录**。VU 层已整层删除（R33：
+LIVE 是纯 `Desk → Desk`）；未来 View 按 R30（web clock = 输出投影）另立，不预造空目录。
+`src/glibe.gleam` 是应用入口文件。本文下文出现的 `glibe/foo.gleam:N` 路径仍指
+`src/glibe/foo.gleam`。
 
 ---
 

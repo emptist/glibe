@@ -5,8 +5,10 @@
 //// not be here"* and *"there will always be only one desk in the system"*.
 //// This module now holds ONLY `Desk` and the read / write of the ONE Dict
 //// `Desk` owns. `Broker` and its two Dicts are in `broker.gleam`,
-//// `Instrument` and its Dict in `instrument.gleam`, `Account` in
-//// `account.gleam`, both id types in `id.gleam`.
+//// `Instrument` and its Dict in `instrument.gleam`, provider-specific
+//// `Account` types in `ib/account.gleam` and `binance/account.gleam` (R85),
+//// id types in `id.gleam` (the root placeholder `account.gleam` was moved to
+//// `deprecated/2026-12-29-placeholder-cleanup/`).
 ////
 //// READS: `BrokerId`, `Broker`.
 //// WRITES: `Desk.brokers`. `get_broker(..)` reads the broker under a key;
@@ -43,10 +45,11 @@
 //// The same rule is applied at the two levels below: `broker.instrument_at(..)`
 //// and `instrument.timeframe_at(..)`. No type changes (shape A′, R65 §4).
 ////
-//// R19 status: 3 bodies filled — `broker_at(..)` (RED→GREEN via
-//// `test/runtime_publish_test.gleam`), `get_broker(..)` / `put_broker(..)` (this
-//// layer's read/write pair, R50). The Desk holds ONE `brokers` Dict; there is
-//// no `DeskId` and no second Desk. No `todo` remains here.
+//// R19 status (2026-12-29 核正): `get_broker(..)` / `put_broker(..)` filled;
+//// `broker_at(..)` returns the stored `Broker` on a hit, but its miss branch
+//// is a `todo` (`16-04/17` provider-variant birth under R86 — one of the 9
+//// WAE baseline warnings, see `.planning/GDLTDD.md`). The Desk holds ONE
+//// `brokers` Dict; there is no `DeskId` and no second Desk.
 
 import gleam/dict.{type Dict}
 import glibe/broker.{type Broker}

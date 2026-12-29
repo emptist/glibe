@@ -54,9 +54,12 @@ owner 2026-12-29 逐字（切换模型为 kimi-k3.2-Flash 后下达的工作方�
 - 分支 `some-list-to-dict`；`src/` 下 **27 个 `.gleam`**（26 个在 `src/glibe/` 下含子目录 + 入口 `src/glibe.gleam`）；
   `test/` 下 **23 个 `.gleam`**。
 - **`gleam test` = 176 passed, no failures**；`format --check` / `check` / `docs build` / `export package-interface` 全 0。
-- **WAE = 9（基线）** = **4 `Todo` + 5 `Unused function argument`**，全部在 `src/glibe/ib/sourcebar.gleam` 的 IB SKELETON
-  下载/订阅函数（约 `:804–875` 与 `:950–960` 区间；计数看编译器汇总行，别 `grep -c` 把 `error:` 汇总行多算 1）。
-- 三机制绿：`check-split-types.sh`（R107，29 条已登记）· `check-dead-code.sh`（G2，34 条已登记）· `check-dead-symbols.sh`（无残留）。
+- **WAE = 9（基线）** = **4 `Todo` + 5 `Unused function argument`**，分布（22-03 逐条核正）：
+  **`src/glibe/ib/sourcebar.gleam` 8 条**（3 Todo + 5 unused argument，IB SKELETON 下载/订阅函数）
+  **+ `src/glibe/desk.gleam` 的 `broker_at` 1 条 Todo**（miss 分支 `16-04/17`）。汇总 9 不变；
+  计数看编译器汇总行，别 `grep -c` 把 `error:` 汇总行多算 1。
+- 四机制绿：`check-split-types.sh`（R107，29 条已登记）· `check-dead-code.sh`（G2，34 条已登记）·
+  `check-dead-symbols.sh`（无残留）· `check-provider-boundary.sh`（22-01 新增，内层零 provider import）。
 - **本轮已完成的"快速清理明显错误"（已做，不必再做）**：
   1. R110 三处"为上一根/刚归档根去查 `databar_dict`"全部清零（`21-09-1` `e5facc8`；`21-09-2` fixture 忠实化 + RED `77ff0a5` → GREEN `73ffb3d`）。
   2. 根级空壳 `src/glibe/account.gleam`（`pub type Account { Account }`，0 字段、0 import 引用、`////` 虚构 `broker.get_account` 读者）与
@@ -184,7 +187,7 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 |---|---|---|
 | `binance/kline.gleam` | `部分采纳` | `BinanceKline` 9 变体与 `to_sourcebar` 采纳（R108 原生形状 + 构造子当值一次填 12 字段的写法保留）。`BinanceKline` 九个变体各抄 12 字段 vs 共享 record：这是 **type 形状抉择**，影响读法（`.close` vs 解包），**留作待 owner 一句话项**（21-08 已注明），本阶段**不擅自重构 664 行的 9 变体**。`BinanceRealtimeKline` 的转换函数未接线（R105 欠账）：补端到端 decode → `to_sourcebar` 映射测试（照 21-08-3 `decode_picks_the_variant_of_the_interval_test` 法）。 |
 | `binance/history.gleam`、`binance/realtime.gleam`、`binance/account.gleam` | `部分采纳` | `history` 的 `decode_klines`/`fetch_klines` 在 split-allowlist ⇒ GD 步核查参数是否可收成请求 record（`interval`/`symbol`/`limit` 多裸参数时收 `KlineRequest` 类 record —— 名字只在有出处时用，无出处则按 owner 命名习惯定并标注）。HTTP fetch 的外部依赖（R24/R84：Binance history = HTTP，realtime = WS）保持既有，不引 JS。`realtime` 目前只定义了 stream type 和 interval ms，WS 解码接线是欠账（不在纯领域核心硬塞网络循环）。 |
-| `ib/sourcebar.gleam` | `部分采纳` | 21 变体 `IbSourceBar` + `to_sourcebar` + 三参 `accumulate` 采纳（已按 R108/issue §10 收敛）。**IB 四组 SKELETON（`fetch_historical_bars`/`subscribe_realtime_bars` 及 `IbNotImplemented`/`IbBarSize`/`IbDownloadLimit` wire 辅助）** = WAE 9 的来源 ⇒ 在 provider 接线子批次里用真实 IB TWS API（owner 规则：IB 数据源知识查 `~/gits/...` IB 模块或官方文档 + 实测）填成 body，把 WAE 从 9 降到 **0**；填之前不删骨架。 |
+| `ib/sourcebar.gleam` | `部分采纳` | 21 变体 `IbSourceBar` + `to_sourcebar` + 三参 `accumulate` 采纳（已按 R108/issue §10 收敛）。**IB SKELETON（`fetch_historical_bars`/`subscribe_realtime_bars` 及 `IbBarSize`/`IbDownloadLimit` wire 辅助）** = WAE 9 中 **8 条**的来源（另 1 条是 `desk.gleam`（`broker_at`） `broker_at` miss todo）⇒ 在 provider 接线子批次里用真实 IB TWS API（owner 规则：IB 数据源知识查 `~/gits/...` IB 模块或官方文档 + 实测）填成 body，并配合 `broker_at` miss birth 归属处置，把 WAE 从 9 降到 **0**；填之前不删骨架。 |
 | `ib/account.gleam`、`binance/account.gleam` | `采纳`（字段随交易部门骨架按需增，R32） | 各 provider 账户 type 在各自文件（R85）。 |
 | `sourcebar_export.gleam`（ETF export） | `部分采纳` | R89（owner：ETF export 逐 bar 项、零 codec、出口写一次、禁 `list.map`）—— 骨架阶段**逐条对照 R89 原文核当前 `export`/`sourcebar_to_etf`/`etf_to_sourcebar` 是否还合规**；有 `list.map` 批量或多次写的违反 R89 处改掉并写 RED。 |
 
