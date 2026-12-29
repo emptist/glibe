@@ -7,19 +7,19 @@ sections are kept as history, not as the current answer.
 ## 2026-12-30（最新 — Phase 22 阶段 B 空骨架完成，停在 Checkpoint B 待 owner 审骨架）
 
 - **owner 已裁决 S1/S2（R112 + 补正，`docs/RULINGS.md`）**：type 名 `Action`（analysis phase，四构造子 `Buy/Hold/Sell/Watch`）；非 Buy/Sell 分支看上一根 action：`Buy`/`Hold` ⇒ `Hold`，否则 `Watch`，第一根 = `Watch`（不变）。
-- **R113（owner 2026-12-30 03:44 law）**：待裁决事项只写进专属 git 管理文档 `docs/PENDING_DECISIONS.md`，不在对话中提及，选项平列不预设推荐。Checkpoint B 的待裁决项已全部迁入该文档。
+- **R113 / R114（owner 2026-12-30 law）**：R113 待裁决事项只写进专属 git 管理文档 `docs/PENDING_DECISIONS.md`，不在对话中提及，选项平列不预设推荐。R114 四原则「正确、清洁、严密、高效」——能按原则与既有 owner law 定案的不问 owner（AI 自裁并记录理由），只有确实不知道的问题才留待决。据此原 Checkpoint B 自裁项与 E1 已由 AI 自裁定案（见 R114 自裁表，全部明确标为 AI 决定）；`PENDING_DECISIONS.md` 现只剩 **2 项**真正未知问题。
 - **22-04 DONE**（骨架 `src` commit `3249f64` + 形状 `test` commit `dca3146` 分开；SUMMARY `22-04-SUMMARY.md`）：
   新建 `src/glibe/action.gleam`（`Action` 四态骨架，`to_string`/`from_string` 为 `todo` 待 22-06 RED→GREEN）、
   `src/glibe/trading/price_filter.gleam`（手动价格过滤纯骨架，`check` 收 1 个 `PriceCheckRequest` record 返回两态 `PriceCheckResult`）、
   `src/glibe/trading/trading_management.gleam`（`Broker ▸ Account` 统一入口 `AccountEntry` 两变体骨架）。零实现 body、未用 `_` 静音。
 - **22-05 DONE**（`22-05-TIMEFRAME-CONTRACT.md` + S12 探针归档 `s12-probe/` + `22-05-SUMMARY.md`；`src/` 仅 3 个模块 `////` 契约指针修订，零 body/签名改动）：
   每步 settings 切片 `SmaWindowSettings`/`BollingerSettings`/`KdjSettings`/`BranchSettings`；内管拉直一条直管并命名 owner R95 的 `apply_manual_strategy`；
-  SMA 7 参函数改 `sma_mean(SmaMeanInput)` 1 参纯数学（S12 乙胜）；KDJ `KdjExtrema` record 取代 4 元 tuple；`desk_ingest` 薄路由保留（并入 `desk` 按 R50 否决），改名 `ingest_sourcebar`。
+  SMA 7 参函数改 `sma_mean(SmaMeanInput)` 1 参纯数学（S12 乙胜）；KDJ `KdjHelper` record 取代 4 元 tuple（R114 按 R103 定名）；`desk_ingest` 薄路由保留（R50/R114），改名 `ingest_sourcebar`。R114 另定：`DataBar.signal`→`action`（22-06）、`SmaSeries`→`MovingAverage` 带前缀构造子（22-08）、`kdj_d_period` 从 `IndicatorSettings` 删（22-08）。
   契约期新发现：D1（`feed` 把被 `bar_admitted` 拒掉后残留的旧 `archived_databar` 当新根返回）与 `kdj_d_period` 死字段、`desk.broker_at` 仅 1 调用方可随路由改造根除（基线 WAE 将由 9 降 8）。
 - **当前实测（2026-12-30）**：分支 `some-list-to-dict`；`src/` **30 个 `.gleam`**（新增 3 个骨架模块），`test/` **24 个 `.gleam`**；`gleam test` = **180 passed, no failures**。
   六门禁其余全 0；WAE = **18** = 基线 9 + 22-04 骨架登记的 9（逐条见 `22-04-SUMMARY.md` §3 gap list，未用 `_` 静音，Checkpoint C 前清零）；四个机制全绿；owner 7 处批注原样保留。
 - **当前停点 = Checkpoint B**：按总纲 §7 与 owner 规矩「计划与代码文档写好之后停下让 owner 看」，未过 Checkpoint B 不写新 body。
-  Checkpoint B 过审后从 **任务 22-06**（`Action` codec + 策略动作字段 + `apply_manual_strategy` RED→GREEN，测试 commit 在前）继续；22-06 起的字段处置以 owner 裁决为准。
+  Checkpoint B 过审后从 **任务 22-06**（`Action` codec + `DataBar.action` + `apply_manual_strategy` RED→GREEN，测试 commit 在前）继续；技术选型与命名已按 R112/R114 定案（见 R114 自裁表），执行时不再回问。
 
 ## 2026-12-29（Phase 22 自上而下骨架重建阶段 A 清尾与契约核查）
 

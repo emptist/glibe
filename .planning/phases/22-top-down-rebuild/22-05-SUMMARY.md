@@ -16,7 +16,7 @@
 | 同上 | 乙：独立薄路由模块（只做 gate → owning `Timeframe` 外管 → 各层自身 pair 写回） | 编译通过，0 R107 候选 | **采纳**：甲违反 R50；乙把跨三层写回收成一个薄职责，去掉 tuple 返回、重复 `interval` 参数、`broker_at` `todo`、旧 `archived_databar` 冒充新根（D1） |
 | SMA 7 参表 | 甲：3 个函数闭包收进 `SmaRule` record | 编译通过 | **否决**：把跨模块 getter/setter 闭包藏进 record，仍是包装游戏 |
 | 同上 | 乙：`sma_mean(SmaMeanInput) -> Float`（1 参纯数学、0 函数参）+ 各模块自写 `sma_*`/`m` 字段 | 编译通过，0 R107 候选 | **采纳**：R107 + owner 反抽象绕弯原话；递推公式逐行沿用现 `sma` body 不改 |
-| KDJ 极值 | `KdjExtrema`（4 字段原名）+ `KdjWindow(databar_dict, start_idx, end_idx)` | 编译通过；`fold_window`/`fold_extrema`/`batch_window` 目标签名均 ≤2 参且无 tuple | **采纳**：22-07 RED→GREEN 替换，可删 3 行 allowlist 并用变异测试验机制红 |
+| KDJ 极值 | `KdjHelper`（初稿写 `KdjExtrema`，2026-12-30 经 **R114 自裁**按 R103 明文 `Kdj ⇒ KdjHelper` 改定 `KdjHelper`；4 字段原名）+ `KdjWindow(databar_dict, start_idx, end_idx)` | 编译通过；`fold_window`/`fold_extrema`/`batch_window` 目标签名均 ≤2 参且无 tuple | **采纳**：22-07 RED→GREEN 用 `KdjHelper` 替换，可删 3 行 allowlist 并用变异测试验机制红 |
 
 ## 3. 关键发现（全部落进契约与后续 RED，没在骨架期藏掉）
 
@@ -30,7 +30,7 @@
 - 新增 4 个切片 record（放 `config.gleam`）：`SmaWindowSettings(series, window_size)`、`BollingerSettings(sma_for_bbm, window_size, bb_multiplier)`、`KdjSettings(kdj_window_size, kdj_k_period, kdj_m_period)`、`BranchSettings(branch_exit_leaf_size)`。
 - `IntervalSettings` 改为装这 8 份切片，`config.settings_for(interval) -> IntervalSettings` 签名不变（仍 total）；`IndicatorNumbers` 在 22-08 迁移后删除。
 - 内管 `databar_processing` 拉直成**一条直管**（删 `indicator` 中间包装函数，贴 R95 伪代码）：5×`calc_sma_series(SmaWindowSettings)` → `calc_bb(BollingerSettings)` → `calc_kdj(KdjSettings)` → `bar_admitted` → `leaves(BranchSettings)` → `branches(BranchSettings)` → `apply_manual_strategy`。
-- 为**防半截编译撕裂**对总纲任务边界做的一处明确调整（已在契约 §7 标注）：SMA `sma_mean`/`sma_series` 与 BB `BollingerSettings` 的切片参数替换统一放在 **22-08** 一次做；**22-07 专注 KDJ `KdjExtrema` record 化**（手算期望不改），避免 22-07 与 22-08 同时改 `IndicatorNumbers` 类型引用导致中间态编译困难。
+- 为**防半截编译撕裂**对总纲任务边界做的一处明确调整（已在契约 §7 标注）：SMA `sma_mean`/`sma_series` 与 BB `BollingerSettings` 的切片参数替换统一放在 **22-08** 一次做；**22-07 专注 KDJ `KdjHelper` record 化**（手算期望不改；名由 R114 定），避免 22-07 与 22-08 同时改 `IndicatorNumbers` 类型引用导致中间态编译困难。
 - `SPLIT-TYPE-ALLOWED.txt` 预计净减：确定删 **7 行**（`per_interval`、`calc_sma_series`、`sma`、`fold_window`、`fold_extrema`、`batch_window`、`desk_ingest:feed`）；若 B-1 选乙再删 `at_interval`/`covers_all` **2 行**（29 → 22 或 20）。`branch.next_*` 两行在 22-08 另行审查，不虚报预减数。
 
 ## 5. 门禁与机制实测（22-05 代码 `////` 修订后）
@@ -43,4 +43,4 @@
 
 ## 6. 当前停点
 
-**Checkpoint B**（22-04～22-05 已完成）。下一步动作取决于 owner 对 `22-05-TIMEFRAME-CONTRACT.md` §8 与 `22-04-SUMMARY.md` §5 确认点的答复；答完后按 22-06（RED 测试 commit → GREEN `src` commit）→ 22-07 → 22-08 → 22-09 → 22-10 顺序推进。
+**Checkpoint B**（22-04～22-05 已完成，2026-12-30 更新）。原 §8 各技术选型与命名已由 R114 按 owner「正确、清洁、严密、高效」四原则自裁定案（结论见 `docs/RULINGS.md` R114 自裁表；仅 2 个确实不知的领域未知项留在 `PENDING_DECISIONS.md`）。当前仍按总纲停在 Checkpoint B 等 owner 审骨架；过审后按 22-06（RED 测试 commit → GREEN `src` commit）→ 22-07 → 22-08 → 22-09 → 22-10 顺序推进，22-06 起的命名/选型直接照 R114 自裁表执行。

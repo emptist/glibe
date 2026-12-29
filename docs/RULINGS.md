@@ -9774,3 +9774,32 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 2. **对话禁提待决内容**：对话回复里**不列出**待裁决条目、选项、编号清单，也不写「请回 A/B」之类的索要答复语句；只允许陈述已完成的工作事实与当前阶段/停点名称（如「已停在 Checkpoint B」）。
 3. **文档内不预设推荐**：写入 `docs/PENDING_DECISIONS.md` 的各选项平列，去掉「推荐」字样；AI 的技术分析标为 AI 分析并附证据，不冒充 owner 意见；不催答复。
 4. **触发即迁**：以后任何在对话里冒出头的待决分叉，先写进 `docs/PENDING_DECISIONS.md`，对话里只字不提其内容。
+
+## R114 — **总原则：正确、清洁、严密、高效；能按原则定案的不问，只问确实不知道的**（owner 2026-12-30 03:47 law）
+
+**owner 逐字原话**（2026-12-30 03:47）：
+> 原则是：正确，清洁，严密，高效。根据原则，很多问题你都不需要问，因为你有一个推荐，需要问的是你确实不知道怎么解决的问题。
+
+**law 判据（执行规则，归属 owner）**：
+1. **四条总原则**：一切设计与处置按 **正确 · 清洁 · 严密 · 高效** 衡量（同时服从既有 owner law，不得借「四原则」推翻 owner 明文裁定）。
+2. **AI 自裁范围**：凡按四条原则与既有 owner law 已能定出明确方案（有推荐且有可核依据）的问题，**AI 直接决定并执行，不写入待决、不占用 owner 裁决**。决定及理由落 `RULINGS.md`，明确标注为 AI 自裁（不挂 owner 名字，R101.1 引用纪律）。
+3. **真正待决范围**：只有 **AI 确实不知道、缺 owner 才掌握的事实/领域规则、或两条 owner 原话冲突无法自行消解** 的问题，才写进 `docs/PENDING_DECISIONS.md`「需要你决定」节。
+4. **R113 继续生效**：即使确属待决的问题，也只写进 `PENDING_DECISIONS.md`，**不在对话中提及**；文档内选项平列、不预设推荐、不催答复。
+
+### AI 按 R114 原则的自裁记录（2026-12-30；以下全部是 AI 决定，不是 owner 原话）
+
+依据四原则与既有 owner law，对上轮误放入 `PENDING_DECISIONS.md` 的 7 项及存量 E1 自裁如下，立即从待决文档移除，按 Phase 22 对应批次执行：
+
+| 原项 | AI 自裁结论 | 依据（出处标明） |
+|---|---|---|
+| 原 B-1 `interval.all()` / settings 表 | **乙**：用 `default_sma_for_bbm(interval)` 与 `default_branch_exit_leaf_size(interval)` 两个穷尽 `case` 函数取代 `Dict` 表与运行时 `validate`；删 `interval.all()` 的生产调用、`per_interval` tuple 及 `Settings` 表完整性校验族（`at_interval`/`covers_all` 等，22-08 按编译器读者实数清理） | config 是 Gleam 源码字面值（`config.gleam:155` `default_settings()`），无外部解析；穷尽 `case` 把漏周期变成编译错误（严密），消掉运行时校验与 Dict 表（清洁），`per_interval` tuple 删除（R103） |
+| 原 B-2 `DataBar` 动作字段名 | **改名为 `action`**（`DataBar.action: Action`，22-06 迁移） | owner R112 亲定「`signal` 属 trading phase、`action` 属 analysis phase」⇒ 字段名跟语义分层走（正确）；R102 字段名是法律 |
+| 原 B-3 last action 存放 | **不加 `Timeframe` 新字段**，策略步直读 `archived_databar.action` | owner R112 S2 原话为条件句「if you need to look up dict… then add a field」；实测外管策略步在归档步前执行，`archived_databar` 已是上一根已归档 bar（O(1) 直读，R110/R93）；不存两份可漂移副本（正确、严密、高效） |
+| 原 B-4 KDJ 极值 record 名 | **`KdjHelper`**（字段 `kdj_h`/`kdj_h_idx`/`kdj_l`/`kdj_l_idx` 不变；弃用我原先偏好的 `KdjExtrema`） | R103 是 owner law，命名公式 `OriginalTypeNameHelper` 并明文点名 `Kdj ⇒ KdjHelper`（`RULINGS.md:9163-9165`）；仓内无 `pub type Kdj`（实测 `src/` 无此 type），此处挂的是 `kdj` 指标域的中间状态 helper record，依 owner 点名名执行，不另造花名（正确、服从 owner law） |
+| 原 B-5 `kdj_d_period` 死字段 | **从 `IndicatorSettings` 删除**（`IndicatorNumbers` 22-08 本就删；同步清理 `config_test.gleam` 与 fixture 的对应字段/断言） | `src/` 计算零读取（K 与 D 共用同一 alpha，`kdj.gleam:110`），保留它会让用户误以为能单独调 D 周期——假配置违反正确与严密；删除最清洁 |
+| 原 B-7 新骨架命名与 `desk_ingest` 归属 | 保留 `desk_ingest` **薄路由模块**（不并入 `desk`）；采用 `ingest_sourcebar` / `IngestRequest` / `IngestError`、`AccountEntry`、`PriceCheckRequest` / `PriceCheckResult` | R50 模块归属 law（并入 `desk` 等于让 desk 干路由 gate 的事）；名称无 `new`/`create`/`from`（R49/R90），record 具名字段（R107），读者/写者已写 `///`/`////`（清洁、严密） |
+| E1 `SmaSeries` 命名 | **改名为 `MovingAverage`**；5 个构造子按 R21 带类型前缀改为 `MovingAverageTiny` / `MovingAverageSmall` / `MovingAverageMedium` / `MovingAverageLarge` / `MovingAverageHuge`（22-08 与 settings 切片一起落地，同步改 `src`/`test` 引用；`DataBar` 的五个 `sma_*` 字段名不动） | owner 2026-12-12 原话（R99）：*"SmaSeries 不是我设计中的概念…比如其他语言中 enum 季节，你英文用什么取名"*——owner 已给「Season = 领域实义单数词」命名法，照此执行即执行 owner 规则；`MovingAverage` 比缩写 `Sma`+泛称 `Series` 更清洁达意；构造子带前缀服从 R21 |
+
+**自裁后真正保留给 owner 的 2 个未知问题**（AI 确实不知道，非技术选型，已写入 `docs/PENDING_DECISIONS.md`）：
+1. **账户余额/持仓字段与手动买卖数量比例规则**（原 CB-6）：账户 record 现 0 字段，缺数据源/券商提供的余额持仓事实与 owner 的数量比例业务规则，无法从代码或原则推出。
+2. **决策 C：`closed` 判定边界（provider 字段 vs 时钟）**：owner 2026-11-30 `closed: Option(Bool)` 原话与 R33「LIVE 纯 Desk→Desk、无 clock/poll」之间的领域边界张力，属 owner 两条裁定如何取舍，不属 AI 能自裁的技术实现。

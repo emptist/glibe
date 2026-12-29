@@ -33,10 +33,12 @@ owner `<**human:>` 批注（`timeframe.gleam` `databar_processing` 上方，原�
 
 ### 2.2 切片 types（全部放 `config.gleam`，沿用 glib 的 `…Settings` 命名法与字段原名）
 
+> **R114 自裁同步（22-08 落地时执行）**：`SmaSeries` 改名为 **`MovingAverage`**（依 owner R99「Season 式领域实义词」命名法），5 个构造子按 R21 改为 `MovingAverageTiny` / `MovingAverageSmall` / `MovingAverageMedium` / `MovingAverageLarge` / `MovingAverageHuge`；`DataBar` 的五个 `sma_*` 字段名不动。死字段 `kdj_d_period` 按 R114 自裁**从 `IndicatorSettings` 删除**（同步 `config_test.gleam` 与 `fixture.gleam`）。下表 `MovingAverage` 即指该目标类型（仓内现名仍 `SmaSeries`，22-08 统一迁移）。
+
 | type 名 | 字段（名字出处） | 唯一读者（什么步骤读它） | 构造方 |
 |---|---|---|---|
-| `SmaWindowSettings` | `series: SmaSeries`（沿用 `sma_series`/`calc_sma_series` 既有参数名）· `window_size: Int`（`series` 对应窗口的解析值） | 内管一步 SMA（`calc_sma_series` → `sma.sma_series`） | `config.settings_for` |
-| `BollingerSettings` | `sma_for_bbm: SmaSeries`、`bb_multiplier: Float`（glib `IndicatorSettings` 同名字段）· `window_size: Int`（已按 `sma_for_bbm` 解析好的窗口） | `calc_bb` → `bollinger.band`（消掉 `band` 内部再次 `case sma_for_bbm` 查窗口） | `config.settings_for` |
+| `SmaWindowSettings` | `series: MovingAverage`（目标类型名，现名 `SmaSeries`；字段名沿用 `sma_series` 参数语义）· `window_size: Int`（`series` 对应窗口的解析值） | 内管一步 SMA（`calc_sma_series` → `sma.sma_series`） | `config.settings_for` |
+| `BollingerSettings` | `sma_for_bbm: MovingAverage`（目标类型名）、`bb_multiplier: Float`（glib `IndicatorSettings` 同名字段）· `window_size: Int`（已按 `sma_for_bbm` 解析好的窗口） | `calc_bb` → `bollinger.band`（消掉 `band` 内部再次 `case sma_for_bbm` 查窗口） | `config.settings_for` |
 | `KdjSettings` | `kdj_window_size: Int`、`kdj_k_period: Int`、`kdj_m_period: Int`（全部 glib `IndicatorSettings` 原字段名；**不收死字段 `kdj_d_period`**） | `calc_kdj` → `kdj.kdj_stream` | `config.settings_for` |
 | `BranchSettings` | `branch_exit_leaf_size: Int`（沿用 `StructureSettings` 字段原名；该名有 owner 2026-09-20 命名要求，见 glib `config.gleam:138-140` 引文） | `leaves` 与 `branches`（只读这一个数的步各收自己的小 record，不收裸 Int 也不收大包） | `config.settings_for` |
 
@@ -131,23 +133,23 @@ timeframe
 
 ---
 
-## 5. 问题④：KDJ `KdjExtrema`、SMA 7 参表、`config.per_interval` tuple 与 `interval.all()`
+## 5. 问题④：KDJ `KdjHelper`、SMA 7 参表、`config.per_interval` tuple 与 `interval.all()`
 
-### 5.1 KDJ 四元 tuple → `KdjExtrema` record（22-07 正式 RED→GREEN）
+### 5.1 KDJ 四元 tuple → `KdjHelper` record（22-07 正式 RED→GREEN）
 
-- **type 名与字段**：`pub type KdjExtrema { KdjExtrema(kdj_h: Float, kdj_h_idx: Int, kdj_l: Float, kdj_l_idx: Int) }`（四个字段名全部沿用现有 `DataBar`/`kdj.gleam` 原名；构造子名 = 类型名前缀 `KdjExtrema` 符合 R21）。
-  - 命名出处说明（诚实标注）：总纲 §5.2 建议 `KdjExtrema`；R103 对「某 type 的中间状态 helper」给的命名公式是 `OriginalTypeNameHelper`（候选 `KdjHelper`）。这里它不是 K 值的 helper，而是**窗口极值及 idx 的四元状态**，`KdjExtrema` 更达意；**作为 Checkpoint B 确认项 B-4** 请 owner 一句话定 `KdjExtrema` 还是 `KdjHelper`（默认按总纲建议 `KdjExtrema`）。
+- **type 名与字段**：`pub type KdjHelper { KdjHelper(kdj_h: Float, kdj_h_idx: Int, kdj_l: Float, kdj_l_idx: Int) }`（四个字段名全部沿用现有 `DataBar`/`kdj.gleam` 原名；构造子名 = 类型名前缀 `KdjHelper` 符合 R21）。
+  - 命名出处（R114 AI 自裁）：按 R103 owner law 的命名公式 `OriginalTypeNameHelper` 与明文例子 `Kdj ⇒ KdjHelper`（`RULINGS.md:9163-9165`）定名 `KdjHelper`。仓内无 `pub type Kdj`（K/D 为 `DataBar` 字段），此 record 挂在 `kdj` 指标模块域；不另造 `KdjExtrema` 这类自造名。
 - **配套 type `KdjWindow`**：`KdjWindow(databar_dict: Dict(Int, DataBar), start_idx: Int, end_idx: Int)` —— 窗口扫描范围三要素一个 record 装（R107），`fold_window` 与 `batch_window` 共用这一个 type，不再各传 `databar_dict` / 起止下标一串裸参数。
 - **目标签名表**（全部经 S12 探针 `probe_kdj_extrema.gleam` 同形编译验证，且核对过现有函数体）：现有 `batch_window` 用 `working_databar` 的 high/low/idx 作种子、只折 `idx - size + 1 .. idx - 1` 的已归档 dict 根（`kdj.gleam:229-248`）；`fold_window` 只在 `idx..end_idx` 范围里从 `databar_dict` 取根折入累加器（`:251-270`），因此下表精确覆盖其全部输入：
 
 | 函数 / type | 目标签名 | R107 / allowlist 效果 |
 |---|---|---|
-| `KdjExtrema` | `KdjExtrema(kdj_h: Float, kdj_h_idx: Int, kdj_l: Float, kdj_l_idx: Int)` | record 取代四元 tuple；字段原名 |
+| `KdjHelper` | `KdjHelper(kdj_h: Float, kdj_h_idx: Int, kdj_l: Float, kdj_l_idx: Int)` | record 取代四元 tuple；字段原名 |
 | `KdjWindow` | `KdjWindow(databar_dict: Dict(Int, DataBar), start_idx: Int, end_idx: Int)` | record 收窗口 dict 与范围 |
-| `fold_extrema` | `fn(KdjExtrema, DataBar) -> KdjExtrema` | 2 参、返回 record ⇒ **从 `SPLIT-TYPE-ALLOWED.txt` 删行**；内部 `.0/.1/.2/.3` 全改 `.kdj_h` 等具名字段（消位置索引） |
-| `fold_window` | `fn(KdjWindow, KdjExtrema) -> KdjExtrema` | 2 参、返回 record ⇒ **删 allowlist 行**；递归步用 `KdjWindow(..window, start_idx: window.start_idx + 1)` 重建范围 record（BEAM 尾递归） |
-| `batch_window` | `fn(DataBar, KdjWindow) -> KdjExtrema` | 2 参（工作根 + `KdjWindow` 范围 record）、返回 record ⇒ **删 allowlist 行**；`start_idx`/`end_idx` 由 `rsv_extrema` 组装 `KdjWindow` 时算好（`idx - size + 1` 与 `idx - 1`，算术不变） |
-| `rsv_extrema` | `fn(DataBar, Option(DataBar), Dict(Int, DataBar), KdjSettings) -> KdjExtrema` | 4 参全有用（工作根 / 上一根缓存 / dict / `KdjSettings`）；内部按 `settings.kdj_window_size` 组装 `KdjWindow` 后调 `batch_window(working_databar, window)`；返回 record 消掉 tuple 违规，allowlist 保留一行注明非拆骨理由 |
+| `fold_extrema` | `fn(KdjHelper, DataBar) -> KdjHelper` | 2 参、返回 record ⇒ **从 `SPLIT-TYPE-ALLOWED.txt` 删行**；内部 `.0/.1/.2/.3` 全改 `.kdj_h` 等具名字段（消位置索引） |
+| `fold_window` | `fn(KdjWindow, KdjHelper) -> KdjHelper` | 2 参、返回 record ⇒ **删 allowlist 行**；递归步用 `KdjWindow(..window, start_idx: window.start_idx + 1)` 重建范围 record（BEAM 尾递归） |
+| `batch_window` | `fn(DataBar, KdjWindow) -> KdjHelper` | 2 参（工作根 + `KdjWindow` 范围 record）、返回 record ⇒ **删 allowlist 行**；`start_idx`/`end_idx` 由 `rsv_extrema` 组装 `KdjWindow` 时算好（`idx - size + 1` 与 `idx - 1`，算术不变） |
+| `rsv_extrema` | `fn(DataBar, Option(DataBar), Dict(Int, DataBar), KdjSettings) -> KdjHelper` | 4 参全有用（工作根 / 上一根缓存 / dict / `KdjSettings`）；内部按 `settings.kdj_window_size` 组装 `KdjWindow` 后调 `batch_window(working_databar, window)`；返回 record 消掉 tuple 违规，allowlist 保留一行注明非拆骨理由 |
 | `kdj_stream` | `fn(DataBar, Option(DataBar), Dict(Int, DataBar), KdjSettings) -> DataBar` | 4 参（工作根、上一根、离场根 class B dict、`KdjSettings` 切片）；allowlist 保留一行并注明 class B/C 理由；**全模块 `#(Float, Int, Float, Int)` 出现次数 = 0** |
 
   按此最小方案，KDJ 净删 allowlist 行 **3 行**（`fold_window`、`fold_extrema`、`batch_window`），保留 2 行（`rsv_extrema`、`kdj_stream`）均去掉 tuple 返回并注明非拆骨理由；22-07 用变异测试证明允许清单机制对删行后的违规真会红。
@@ -163,24 +165,24 @@ timeframe
   - KDJ 的 M（`kdj.gleam` 内）：KDJ **自己**用 `settings.kdj_m_period` 构造 `SmaMeanInput`（`arriving: k`、`previous_mean` 取 `archived_databar.m`、`leaving` 取离场根 `k`），调 `sma.sma_mean(input)` 后由 KDJ 自己写 `DataBar(..computed_databar, m: mean)` —— 不再把 `fn(b) { b.k }` / `fn(databar, value) { DataBar(..databar, m: value) }` 两个 setter/getter 闭包跨模块塞进 `sma.sma`。
   - **allowlist 效果**：`src/glibe/sma.gleam:sma` 一行随 `sma` 旧函数删除而**删掉**（`sma_series` 一行保留并更新理由说明）。调用点参数从 7 个降到 `sma_mean` 1 个 record。
 
-### 5.3 `config.per_interval` tuple 与 `interval.all()` 处置（Checkpoint B 决策项 B-1）
+### 5.3 `config.per_interval` tuple 与 `interval.all()` 处置（R114 已自裁采用方案乙）
 
-- `config.per_interval` 返回 `#(SmaSeries, Int)`（`config.gleam:184`），把 `sma_for_bbm`（指标中心线归属）与 `branch_exit_leaf_size`（branch 结构归属）塞进一个无名二元组 ⇒ **R103 严禁无名数字/参数 tuple 的同类病**，允许清单里 `src/glibe/config.gleam:per_interval` 应删。即使下方 B-1 选甲，也把它拆成两个各归其主的总 `case` 函数（见下），**两种方案都保证 `per_interval` 删除、tuple 归零**。
+- `config.per_interval` 返回 `#(SmaSeries, Int)`（`config.gleam:184`），把 `sma_for_bbm`（指标中心线归属）与 `branch_exit_leaf_size`（branch 结构归属）塞进一个无名二元组 ⇒ **R103 严禁无名数字/参数 tuple 的同类病**，允许清单里 `src/glibe/config.gleam:per_interval` 应删。按 R114 自裁方案乙，拆成两个各自穷尽 `case` 的总函数并彻底取代 Dict 表，`per_interval` 与 tuple 一并归零。
 - owner `<**human:>`（`interval.gleam` `all()` 上方，原样保留）：*"这里的 Interval 明显是一个多变体type呀，也就是其他语言的enum，为什么使用方要用到他的list？这不是头上长头吗？"*
 - 实测 `interval.all()` 在 `src/` 的全部读者（4 处调用、2 个目的）：
   - `config.default_settings` 两处 `list.map(interval.all(), ...)`：用列表去拼 `Dict(Interval, SmaSeries)` 和 `Dict(Interval, Int)`；
   - `config.at_interval`（:281）和 `config.covers_all`（:313）两处 `list.filter(interval.all(), ...)`：给 `Dict(Interval, X)` 表查缺键/列已有键（运行时校验 `Settings` 的两张 Dict 表齐不齐，配 `SettingsError`/`validate`/`Result`）。
   - 测试读者：`test/config_test.gleam:18-19`（断言 `list.length(interval.all()) == 9` 并遍历）。
 
-**两个方案（交 Checkpoint B owner 一句话选）**：
-- **方案乙（推荐 —— 总 `case` 函数，让编译器穷尽代替运行时查表校验）**：
+**R114 自裁已选定方案乙**（原方案甲「保留 Dict 表仅拆 tuple」落选，仅留作背景；22-08 直接按乙执行）：
+- **方案乙（采用 —— 总 `case` 函数，让编译器穷尽代替运行时查表校验；R114 AI 自裁）**：
   把两个随周期变化的值各写成一个总函数（Gleam 源码即配置，用户改配置就是改 `config.gleam` 字面值，`config.gleam:1` 自述 *"Gleam IS the config: no external data file, no parser"*）：
-  - `pub fn default_sma_for_bbm(interval: Interval) -> SmaSeries`（穷尽 9 臂：`SmaMedium` ×7、`SmaSmall` 周、`SmaTiny` 月 —— 数值照抄现 `per_interval` 一字不改）；
+  - `pub fn default_sma_for_bbm(interval: Interval) -> MovingAverage`（穷尽 9 臂：现 `SmaMedium` ×7 ⇒ `MovingAverageMedium` ×7、`SmaSmall` 周 ⇒ `MovingAverageSmall` 周、`SmaTiny` 月 ⇒ `MovingAverageTiny` 月 —— 窗口选择规则照抄现 `per_interval` 一字不改）；
   - `pub fn default_branch_exit_leaf_size(interval: Interval) -> Int`（穷尽 9 臂：日级及以下 `40`、周 `8`、月 `2` —— 照抄现值）。
   - 两个函数都是穷尽 `case`：**第 10 个周期或漏写一个周期 = 编译错误**，`Dict(Interval, …)` 表、`interval.all()` 生产读者、`at_interval`/`present`/`covers_all`/`validate`、`SettingsError` 缺表/缺键错误**全部失去存在必要**。
   - `interval.all()` 生产读者归零 ⇒ 可删除 `all()`（或仅保留在测试辅助中列 9 个值做 codec 往返 —— 测试里直接写字面列表即可，不必占 `src/` 公共 API）。owner `<**human:>` 批注原文按纪律移存进 `interval.gleam` `////` 注明闭环，不丢失。
   - 连带简化（22-08 落地）：`Settings` 若只剩 `IndicatorSettings` 常量字段（去掉两张 Dict 表），`StructureSettings`（只包那一张 Dict）与 `for_interval`/`for_interval_default`/`default_settings`/`SettingsError` 等一并按编译器报错面收敛；**受影响旧测试**：`test/config_test.gleam` 与 `test/glibe/settings_ownership_test.gleam` 中钉 `Settings` Dict 表、`validate` 缺表 `IncompleteTable`/`UnknownInterval` 错误的断言整段替换为新契约测试（钉 `default_sma_for_bbm`/`default_branch_exit_leaf_size` 在 9 个周期上的原数值 —— **9 组数值一个不改**，删的是「表可能缺 key」这一伪前提测试）。allowlist 再删 `config.gleam:at_interval`、`config.gleam:covers_all` 两行。
-- **方案甲（保守 —— 保留 `Settings` 的 `Dict(Interval, …)` 用户表）**：若 owner 想让使用者在不改函数 `case` 的情况下增删某周期配置项，就保留 Dict 表和 `validate` 完整性校验，此时 `interval.all()` 的**唯一存在理由**就是「构造/校验以 `Interval` 为键的完整表所需的闭集枚举」（在 `///` 写明，不给普通 pipe 步传 list），只把 `per_interval` 拆成上面两个总函数（默认表仍可用 `list.map(interval.all(), …)` 或穷尽 9 键 Dict 字面构造）。`per_interval` 行照样从 allowlist 删掉。
+- **方案甲（落选背景记录，R114 已不采用）**：保留 `Settings` 的 `Dict(Interval, …)` 用户表与 `validate` 完整性校验、仅拆 `per_interval` tuple 的保守路线；因 config 本就是 Gleam 源码字面值、穷尽 `case` 可在编译期保证 9 周期齐全，运行时 `validate` 属多余机制，故按「正确、清洁、严密、高效」四原则未选。
 
 ---
 
@@ -190,12 +192,12 @@ timeframe
 
 | 变动 | 条目 | 触发批次 |
 |---|---|---|
-| **删除** | `src/glibe/config.gleam:per_interval` | 22-08（B-1 甲/乙都删） |
+| **删除** | `src/glibe/config.gleam:per_interval` | 22-08（方案乙必删） |
 | **删除** | `src/glibe/timeframe.gleam:calc_sma_series` | 22-08（2 参切片签名） |
 | **删除** | `src/glibe/sma.gleam:sma` | 22-07/22-08（旧 7 参函数被 1 参 `sma_mean` 取代；`sma_series` 行保留并注明 class B 理由） |
 | **删除** | `src/glibe/kdj.gleam:fold_window`、`fold_extrema`、`batch_window`（3 行） | 22-07（record 参数/返回后全部 ≤2 参且无 tuple） |
 | **删除** | `src/glibe/desk_ingest.gleam:feed` | 22-08（改名 `ingest_sourcebar` 2 参无 tuple） |
-| **删除（仅 B-1 选乙）** | `src/glibe/config.gleam:at_interval`、`src/glibe/config.gleam:covers_all`（2 行） | 22-08 |
+| **删除（R114 已定方案乙）** | `src/glibe/config.gleam:at_interval`、`src/glibe/config.gleam:covers_all`（2 行） | 22-08 |
 | 保留但更新理由说明 | `bollinger.gleam:band`、`sma.gleam:sma_series`、`kdj.gleam:kdj_stream`、`kdj.gleam:rsv_extrema` | 参数来自不同来源（工作根 / 上一根 Option / class B 离场根 Dict / KdjSettings 切片），不是把一个 record 拆开再拼回；在注释里写明 |
 
 合计：确定删 **7 行**（29 → 22 或 20），KDJ 中 `#(Float, Int, Float, Int)` 归零；`branch.gleam:next_yang_branch` / `next_yin_branch` 两行的 6 参 + `#(Option, Option)` 返回值在 22-08 顺手审查（方向：参数收成 `branch` 自己的小上下文 record、返回值改带名字段的 record 并遵守 §1 `branch` 不反向 import `Timeframe`），若一并做掉 allowlist 再减 2 行（以 22-08 实测为准，不在本文预先报死）。
@@ -221,9 +223,9 @@ timeframe
 - **需同步构造字段的旧测试**（只改字段名/默认值，不改手算期望）：`22-04-PLAN.md` §2 已列全（`glibe_test`、`domain_steps_test`、`move_test`、`timeframe_steps_test`、`archived_databar_test`、`settings_ownership_test`、`leaf_test`、`branch_test`）；`domain_steps_test.gleam:415` 的 `quiet_bar == SignalNoSignal` 按 R112 补正改为 `Watch`（第一根/无 Buy-Hold 前提）；`sourcebar` 出生断言由 `SignalNoSignal` 改为 `Watch`。
 - 同时 `DEAD-CODE-ALLOWED.txt` 中 `action` 的 `to_string` 在 22-06 GREEN 后被生产代码使用即可从清单移除（`check-dead-code.sh` 只查未登记的新候选、不报多余旧条目 —— 顺手删行保持清单干净）。
 
-### 批次 22-07（KDJ `KdjExtrema` + SMA 参数表契约落地）
-- **取代函数签名**：`fold_window`/`fold_extrema`/`batch_window`/`rsv_extrema` 返回 `KdjExtrema`；`sma.sma`（7 参）由 `sma_mean(SmaMeanInput)` + `sma.sma_series` 切片参数取代；`bollinger.band` 的 `settings` 参数类型由 `IndicatorNumbers` 改为 `BollingerSettings`（或保持 `BollingerSettings` 由 22-08 内管一起切 —— 为避免 22-07 与 22-08 互相卡编译，**统一切片参数替换放在 22-08 一次做，22-07 只做 KDJ `KdjExtrema` record 化**，手算测试期望值一个数字不改）。
-  - 修正任务切分依赖（防半截编译）：22-07 范围 = **KDJ `KdjExtrema` record 替换 4 元 tuple**（KDJ 内部函数 + `kdj_step_test.gleam` 输入构造方式同步、期望不变）；SMA `sma_mean`/`sma_series` 与 BB `BollingerSettings` 切片随 22-08 内管统一替换落地，避免两个批次同时改 `IndicatorNumbers` 类型签名造成中间态编译撕裂。此调整写进 SUMMARY 并报备 Checkpoint B。
+### 批次 22-07（KDJ `KdjHelper` + SMA 参数表契约落地）
+- **取代函数签名**：`fold_window`/`fold_extrema`/`batch_window`/`rsv_extrema` 返回 `KdjHelper`；`sma.sma`（7 参）由 `sma_mean(SmaMeanInput)` + `sma.sma_series` 切片参数取代；`bollinger.band` 的 `settings` 参数类型由 `IndicatorNumbers` 改为 `BollingerSettings`（或保持 `BollingerSettings` 由 22-08 内管一起切 —— 为避免 22-07 与 22-08 互相卡编译，**统一切片参数替换放在 22-08 一次做，22-07 只做 KDJ `KdjHelper` record 化**，手算测试期望值一个数字不改）。
+  - 修正任务切分依赖（防半截编译）：22-07 范围 = **KDJ `KdjHelper` record 替换 4 元 tuple**（KDJ 内部函数 + `kdj_step_test.gleam` 输入构造方式同步、期望不变）；SMA `sma_mean`/`sma_series` 与 BB `BollingerSettings` 切片随 22-08 内管统一替换落地，避免两个批次同时改 `IndicatorNumbers` 类型签名造成中间态编译撕裂。此调整写进 SUMMARY 并报备 Checkpoint B。
 - 机制验收：跑 `check-split-types.sh`；把 `fold_extrema` 改回 3 参或返回 tuple 做变异测试，`rm -rf build/dev` 后证明机制/测试红（注意主项目禁 `rm -rf build` 是禁删整个 `build` 目录 —— 按 MEMORY 铁律**永不 `rm -rf build`**，改用 `rm -rf build/dev` 仅限 dev 子目录且确有必要时；GDLTDD 文档写的是 `build/dev`，遵守 MEMORY 全局约定不做 `build` 整删，变异测试用直接 `gleam test`/`bash scripts/check-split-types.sh` 不依赖删 build）。
 
 ### 批次 22-08（内管切片 + `databar_processing` 直管 + `desk_ingest` 薄路由）
@@ -231,7 +233,7 @@ timeframe
   - `databar_processing` 直管端到端：同一串 fixture bar 在新旧直管下手算指标结果一致（沿用现有 `domain_steps_test`/`timeframe_steps_test` 手算期望）；
   - `databar_processing` 步骤类型形状测试：`List(fn(Timeframe, BranchSettings) -> Timeframe)` 等显式类型绑定；
   - `ingest_sourcebar` 路由测试：① gate 拒绝 ⇒ `Error(IngestErrorGateRejected(_))` 且 Desk 原样未变、无空 holder 残留；② `bar_admitted` 拒绝（七带乱序 bar）⇒ `Error(IngestErrorBarNotAdmitted)`，**不返回旧 `archived_databar` 冒充新根**（修 D1 的 RED）；③ 正常连续 3 根 ⇒ 三层 Dict 用各自身份钥匙读回、`idx` 连续、`Desk -> Desk` 纯值更新；④ `missing_broker` 只在 key 缺失时使用（已有 `Broker` 时原 `accounts`/`instruments` 不被种子值覆盖）。
-- **删除清单**：`desk_ingest.feed`（被 `ingest_sourcebar` 取代）、`desk.broker_at`（0 调用方 + miss `todo`，连带删 `desk.gleam` `////` 与 `broker.gleam`/`instrument.gleam` `////` 里提 `broker_at` 的活叙述 —— 只改说明注释）、`timeframe.indicator` 包装函数、`IndicatorNumbers` type、`config.per_interval`、（若 B-1 乙）`interval.all()` 与 Dict 完整性校验一族函数。
+- **删除清单**：`desk_ingest.feed`（被 `ingest_sourcebar` 取代）、`desk.broker_at`（0 调用方 + miss `todo`，连带删 `desk.gleam` `////` 与 `broker.gleam`/`instrument.gleam` `////` 里提 `broker_at` 的活叙述 —— 只改说明注释）、`timeframe.indicator` 包装函数、`IndicatorNumbers` type、`config.per_interval`、`interval.all()` 与 Dict 完整性校验一族函数（R114 已定乙）。
 - 更新 `docs/SPLIT-TYPE-ALLOWED.txt`（删已合规行）与 `docs/DEAD-CODE-ALLOWED.txt`（清已接通条目），更新 `.planning/GDLTDD.md` 的 WAE 基线数字（`broker_at` 消除后基线 9 → **8**，全在 IB 文件，待 22-11c 归零）。
 
 ---
@@ -246,7 +248,7 @@ timeframe
    - 乙：`default_sma_for_bbm` / `default_branch_exit_leaf_size` 两个穷尽 `case` 函数取代 `Dict` 表与 `validate`，删 `all()` 在 `src` 的存在。config 是 Gleam 源码字面值，漏周期可在编译期报错，消掉 `at_interval`/`covers_all` 与 `SettingsError` 校验族（AI 分析依据，非 owner 原话）。
 2. **`DataBar` 策略动作字段名**：甲 = 改 `action`（与 R112 analysis/trading 分层和 R102 字段名一致）；乙 = 保留字段名 `signal` 只改类型为 `Action`。
 3. **last action 存放**：直读 `Timeframe.archived_databar.action`（AI 实测管道顺序下它是上一根已归档 bar、O(1) 字段直读、不触发 S2「需查 dict 才加字段」条件句）与在 `Timeframe` 上另加 last action 字段两案。
-4. **KDJ 极值 record 名**：`KdjExtrema`（直述内容物）与 `KdjHelper`（R103 `OriginalTypeNameHelper` 命名公式）。
+4. **KDJ 极值 record 名**：已由 R114 AI 自裁定名 **`KdjHelper`**（依据 R103 明文公式与 `Kdj ⇒ KdjHelper` 例子）。
 5. **`kdj_d_period` 字段范围**：已从 `KdjSettings` 排除（`src/` 计算零读取）；是否连同 `IndicatorSettings` 字段及 `config_test.gleam:36`、测试 fixture 一并删除。
 6. **交易部门账户字段缺口（事实记录）**：`BinanceAccount`/`IBAccount` 当前 0 字段，owner 数量规则（`glib/docs/RULINGS.md:2718`「现价购买 spy 半仓」）需要余额/持仓字段与比例参数。字段给出前，22-10 的手动价格过滤 `price_filter.check` RED→GREEN 不依赖账户字段可先做；`Buy`/`Sell` 改账户持仓的 body 待字段确定后填，不编数字假绿。
 7. **骨架归属与命名背景**：`Action` 裸构造子 `Buy/Hold/Sell/Watch` 为 R112 已定；`desk_ingest` 薄路由与并入 `desk` 两案的归属依据见 §4（AI 分析引用 R50）；`ingest_sourcebar` / `IngestRequest` / `IngestError` / `AccountEntry` / `PriceCheckRequest` / `PriceCheckResult` 均非 owner 英文逐字（R47 读者/写者已写在各 `///`/`////`）。

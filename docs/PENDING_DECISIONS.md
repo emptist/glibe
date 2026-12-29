@@ -13,89 +13,43 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2026-12-30（决策区当前 **9 项**：Checkpoint B 骨架确认 7 项 · 决策 C `closed` 判定 · 决策 E1 `SmaSeries` 改名。
-> 按 **R113**（owner 2026-12-30 03:44 原话）：待裁决事项只写在本文件，不在对话中提及，选项平列不预设推荐。
-> **S1 / S2 已由 owner 2026-12-29 22:17 / 22:27 裁决关闭 ⇒ 见 R112 及补正**。）
+> 最后更新：2026-12-30（决策区当前 **2 项**，均为 AI 按 **R114**「正确、清洁、严密、高效」原则**确实不知道**的问题：
+> ① 账户余额/持仓字段与手动买卖数量比例规则；② 决策 C `closed` 判定边界。
+> 其余能按原则与既有 owner law 定案的项已由 AI 自裁，结论与理由见 `docs/RULINGS.md` R114 自裁表。
+> 按 **R113**：待决事项只写在本文件，不在对话中提及；选项平列不预设推荐，不催答复。）
 
 ---
 
 ## 需要你决定（只看这一节）
 
-> **当前 9 项** —— **Checkpoint B（CB-1～CB-7）7 项** · **决策 E1** · **决策 C**。
-> 全部选项平列；各方案利弊的技术证据在括号内如实附上（属 AI 分析，供参考，不构成预设结论）。
-> 背景契约全文：`.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md`（Phase 22 停在 Checkpoint B 审骨架阶段，owner 审完前不写新 body）。
+> **当前 2 项** —— 以下两项均属缺领域事实或 owner 两条裁定间的边界取舍，AI 无法自行推出，故保留给 owner。
 
-### Checkpoint B — 骨架设计确认（CB-1～CB-7，合并 22-04 与 22-05 契约）
+### 1. 交易部门账户余额/持仓字段与手动买卖数量比例规则（原 Checkpoint B-6）
 
-**CB-1 `interval.all()` 与 settings 表存废**（背景：目前 settings 放在 `Dict(Interval, …)` 表里，`all()` 的 4 处 `src/` 调用全部用于构造 Dict 表与校验「表不缺 key」；`config.per_interval` 返回 `#(SmaSeries, Int)` tuple，违反 R103，两种方案都删它）：
-- **甲**：保留 `Dict(Interval, …)` 用户 settings 表与 `interval.all()`，只把 `per_interval` tuple 拆成两个各自独立的函数。
-- **乙**：用两个穷尽 `case` 函数（`default_sma_for_bbm`、`default_branch_exit_leaf_size`）取代 `Dict` 表与运行时 `validate`，删掉 `interval.all()` 的生产调用与 `Settings` 校验族（依据：config 本来就是 Gleam 源码字面值，漏周期可由编译器穷尽 `case` 直接报错，无需运行时 `validate`）。
+**缺什么事实**（AI 无法从代码或原则推出）：
+- `BinanceAccount` / `IBAccount` 目前是 0 字段空 record（`src/glibe/binance/account.gleam` 与 `src/glibe/ib/account.gleam`，按 R85 账户挂各 provider 自己的 record）。
+- 系统既有 owner 数量规则原话（`glib/docs/RULINGS.md:2718`）：*"现价购买 spy 半仓，系统会自行计算"*。要算出买卖数量，账户上必须有可用的资金/持仓数据，并知道比例如何给定。
 
-**CB-2 `DataBar` 上存策略动作的字段名**（背景：R112 已定 type 名为 `Action`；现字段为 `DataBar.signal: Signal`）：
-- **甲**：字段改名为 `action`（类型 `Action`），与 R112「action 属 analysis phase、signal 属 trading phase」及 R102「字段名是法律」一致。
-- **乙**：保留字段名 `signal`，只把字段类型改为 `Action`。
+**需要 owner 给定的内容**：
+1. 各 provider 账户 record 上承载余额与持仓的字段（例如可用资金、持仓数量等字段名与类型；以及这些数据从哪条更新路径写入——目前未定义）。
+2. 手动买卖时的数量/比例规则：买入是否沿用「半仓」（0.5 可用资金）？卖出比例怎么定？手动指定比例用什么类型表达（例如 `Float` 比例值，还是闭集比例类型）。
 
-**CB-3 last action 的存放位置**（背景：R112 S2 原话是条件句「if you need to look up dict to find the last action then add a field to timeframe to avoid it」；实测外管顺序为 `databar_processing（含策略步）` 在前、`working_databar_archived` 在后，故策略步执行时 `Timeframe.archived_databar` 已是上一根已归档 bar）：
-- **甲**：不加 `Timeframe` 新字段，策略步直接读 `Timeframe.archived_databar.action`（AI 实测 O(1) 字段直读、无需查 dict，故 S2 条件句未触发；R93 给 `archived_databar` 的原话也含「策略分析」）。
-- **乙**：仍在 `Timeframe` 上新增专门的 last action 字段并在每次策略步同步更新。
-
-**CB-4 KDJ 极值中间状态的 record 名**（背景：取代 `fold_window` / `fold_extrema` / `batch_window` 的 `#(Float, Int, Float, Int)` 四元 tuple；字段为 `kdj_h` / `kdj_h_idx` / `kdj_l` / `kdj_l_idx`）：
-- **甲**：命名 `KdjExtrema`（直接说清装的是 KDJ 窗口极值）。
-- **乙**：命名 `KdjHelper`（按 R103 `OriginalTypeNameHelper` 公式套 `Kdj` 得到）。
-
-**CB-5 死配置字段 `kdj_d_period` 是否从 `IndicatorSettings` 删除**（背景：`src/` 计算中零读取——`kdj.gleam:110` 注释记录 K 与 D 用同一 alpha，故它已从新 `KdjSettings` 切片排除；删整个 config 字段会同步改动 `config_test.gleam:36` 与测试 fixture）：
-- **甲**：从 `IndicatorSettings` 一并删除 `kdj_d_period`，同步改两处测试 fixture/断言。
-- **乙**：保留 `IndicatorSettings.kdj_d_period` 字段不动（仅不进 `KdjSettings` 切片）。
-
-**CB-6 交易部门账户余额/持仓字段与手动数量比例规则**（背景：`BinanceAccount` / `IBAccount` 目前是 0 字段空 record；owner 既有原话 `glib/docs/RULINGS.md:2718`「现价购买 spy 半仓，系统会自行计算」要算数量必须有账户余额/持仓字段和比例来源）：
-- 待 owner 给定两项内容：
-  1. 账户 record 上要加哪些余额/持仓字段（各 provider 自己的 account record，按 R85）；
-  2. 手动下单比例用什么类型/参数表达（例如 `Float` 比例值，或闭集比例类型）。
-- （执行安排说明，不需裁决：在字段给出前，22-10 可先完成纯价格过滤 `price_filter.check` 的 RED→GREEN；`Buy`/`Sell` 改账户持仓的 body 待字段定了再填，不编数字假绿。）
-
-**CB-7 22-04/22-05 新引入的非 owner 英文逐字命名与 `desk_ingest` 模块归属**（AI 已标注为非 owner 逐字、按中文规则命名，R47 读者/写者已写在 `////`/`///`）：
-- 命名清单：`AccountEntry`、`PriceCheckRequest` / `PriceCheckResult`、`ingest_sourcebar` / `IngestRequest` / `IngestError`。
-- `desk_ingest` 归属两案：
-  - **甲（薄路由）**：保留独立 `desk_ingest` 模块，提供 `ingest_sourcebar`（gate 在 holder 诞生前，AI 认为并入 `desk` 违反 R50「一个模块只做自己那层归属的事」）。
-  - **乙（并入 desk）**：把 `ingest_sourcebar` 路由并入 `src/glibe/desk.gleam`，`desk_ingest` 模块在 22-08 处置时退役。
+**执行安排（AI 自定，不需要裁决）**：在字段给出前，任务 22-10 先做纯价格过滤 `price_filter.check` 的 RED→GREEN（不依赖账户字段）；`Buy`/`Sell` 修改账户持仓的 body 留到字段与规则给出后填，不编数字假绿。
 
 ---
 
-> 以下 **决策 E1**、**决策 C** 为此前已在册的待决项。
+### 2. 决策 C — `closed` 判定：provider 交付 `closed`，还是用时钟？
 
-### 已裁定存档（不在待决计数内）— S1 / S2（2026-12-29 22:17 + 22:27 补正，全文 R112）
-- **S1**：type 名 = **`Action`**（不是 `Signal`）。owner 逐字理由：*"signal属于 trading phase, this is analysis phase, action is telling what action will the strategy will take"*。四态构造子 = `Buy / Hold / Sell / Watch`（裸构造子，无 `Signal` 前缀）。
-- **S2（以 22:27 补正为准）**：上一根 action ∈ {`Buy`, `Hold`} ⇒ `Hold`；否则（`Sell`/`Watch`）⇒ `Watch`；第一根 = `Watch`。R112 正文另记有「如需查 dict 则加 Timeframe 字段」的条件句，是否加字段见上方 CB-3。
-
----
-
-### 决策 E — ✅ 归属已定，只剩 E1 **类型名改不改**（2026-12-29 按代码实况重写）
-
-**已定、不需再答**（owner 2026-12-12 逐字：*"你不要试图减少移动平均线。"*）：
-五个构造子一个不少；`sma_of` / `set_sma_of` / `size_of` / `sma_value` **早已删除**；
-BB 中轨选哪条线已在 `bollinger.gleam:93-105` 内联 `case settings.sma_for_bbm`（E2 归属已落）。
-
-**E1 唯一待问**：`config.gleam:61` 的 type 名 `SmaSeries`（五个构造子 `SmaTiny` … `SmaHuge`）
-是否改名？owner 曾授权改（嫌 `sma` 缩写看不出意图），候选：
-- **方案甲（owner 当时的季节式命名）**：`MovingAverage`，构造子 `Tiny`/`Small`/`Medium`/`Large`/`Huge`；
-- **方案乙**：**保持 `SmaSeries` 不改**（它与 `DataBar` 的五个 `sma_*` 字段同名前缀，全仓一致）。
-
-⇒ **owner 回一个字母（甲 / 乙）即可**，改完顺带清掉 `config.per_interval` 的 `#(SmaSeries, Int)` 类型标注名。
-
----
-
-### 决策 C — closed 判定：provider 交付 `closed`，还是用时钟？
-
-| | 形态 | owner 依据 |
+| 选项 | 形态 | owner 依据 |
 |---|---|---|
-| **glib（冻结）** | `timestamp.compare(clock.now(), sourcebar.period_end(sourcebar))` —— **用时钟**判这根 bar 走完没有；独立的 `glib/clock.gleam` | glib `timeframe.gleam:260-261`（owner 认可的实现）；R33 之外的既成设计 |
-| **glibe（当前）** | 靠 provider 交付的 `closed: Option(Bool)` —— Binance 全 `Some(True)`、IB 全 `None`（"该数据源不告知"） | owner 2026-11-30 逐字：*"标准SourceBar 仅需一个 closed: option(Boolean) field, 即可提取数据源这类信息"* |
+| **甲：用时钟在边界判定**（glib 方式） | 比较当前时钟与该周期结束时刻判断这根 bar 是否走完（`timestamp.compare(clock.now(), period_end)`） | glib `timeframe.gleam:260-261` 的实现；时钟只作边界判定（这根 bar 走完没有），不作轮询驱动源（AI 对 R33 边界的推断，非 owner 原话） |
+| **乙：靠 provider 交付的 `closed` 字段** | `SourceBar.closed: Option(Bool)`，由数据源告知是否走完；不告知的源（如 IB 现给 `None`）另需处理 | owner 2026-11-30 逐字：*"标准SourceBar 仅需一个 closed: option(Boolean) field, 即可提取数据源这类信息"* |
 
-**我为什么分析不明白**：**两条 owner 裁决在这里有张力** ——
-`closed` 字段是 owner 亲自定的（2026-11-30），而**"LIVE 是纯 Desk→Desk、无 actor /
-clock / poll"（R33，2026-12-03）** 则排除了在系统里读时钟。glib 用时钟却不违反 R33，
-因为 glib 的时钟是**边界判定**（这根 bar 走完没有），不是**驱动源**（不是轮询）。
-**这个区别是我推的，不是 owner 说的** —— 所以我不自己拍。
+**为什么 AI 不自己拍**：这两条都有 owner 原话支撑，且相互有张力——owner 2026-11-30 亲定了 `closed` 字段，而 R33（2026-12-03）定了「LIVE 是纯 Desk→Desk、无 actor / clock / poll」。同时若选乙，IB `closed = None` 的 bar 如何判定走完需要 owner 明确边界语义。属「确实不知道怎么解决的问题」。
+
+---
+
+## 已撤销与历史记录（不需要决定）
 
 ### 已撤销（2026-12-09）— 我登记的「决策 A：细周期合成的派发归 instrument 还是留 provider」
 

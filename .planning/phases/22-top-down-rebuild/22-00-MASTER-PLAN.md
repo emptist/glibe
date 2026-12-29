@@ -175,7 +175,7 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 | `indicator.gleam`（七带排序 `single_bar_test`） | `采纳` | UC-60 / R12 地板相关测量验收，有独立 `BarError` 闭集与文本函数；仅核对 `BarError` 名称与 `///` 出处是否齐全。 |
 | `sma.gleam`（`sma_series` + `sma`） | `部分采纳`（保留递推 body，契约骨架复核参数表） | `sma.sma` 当前 7 个参数（含 `raw_of` / `mean_of` / `set_mean` 三个函数），在 `SPLIT-TYPE-ALLOWED.txt` 登记了两条。owner 2026-12-25 逐字："参数设计应该使用完整 type records…如果为了抽象出一种方法而搞数字游戏，那不如不要抽象"。GD 步做 **S12 双骨架小实验**：方案甲（保持函数参数组合抽象，因它确实有两个用户：5 条 SMA 与 KDJ 的 M）vs 方案乙（按 glib 形态给每线一个薄函数、共用 record 状态的递推函数）。用编译器和调用点签名简洁度定案，写进 SUMMARY；**不允许默默留 7 参数字典不管**。 |
 | `bollinger.gleam`（`SigmaState`、`band`） | `采纳` body，`band` 签名在 R107 允许清单内做一次复核 | 实测 `SigmaState` record 已有、`band` 返回更新后的 `DataBar`（**不是 tuple**，早期记录里的"7 元 tuple / sigma_value 裸数字"已被后来的批次解决）。`band` 4 参（`working_databar` / `archived_databar` / `databar_dict` / `settings`）在允许清单：骨架阶段核 `databar_dict` 是否只用于离场根（class B 合法）—— 若是则保留并在注释写明允许清单原因；若还有上一根用途一并清掉。 |
-| `kdj.gleam`（`kdj_stream` 与内部窗口函数） | `部分采纳`（21-08-5 B1 **在本阶段完成**） | body 已读 `archived_databar`（R110 合规）、有 `rsv` 写回与一次递归极值。**明病**：`#(Float, Int, Float, Int)` 四元 tuple 在 `:178 / :233 / :255 / :272` 反复拆装（`kdj_h, kdj_h_idx, kdj_l, kdj_l_idx`）⇒ 违反 **R103「严禁数字 tuple」** 与 **R107**（KDJ 极值是同一个概念状态）。骨架步定义一个 record（命名按 R103 helper 规则：`Kdj` 对应的中间状态 ⇒ 候选 `KdjExtrema` 或 `KdjHelper` —— 因它不是 `Kdj` type 本身的 helper 而是极值状态，`KdjExtrema` 更达意；名字写进 `///` 后经 GD 步确认，四个字段名直接复用 owner 变量名 `kdj_h` `kdj_h_idx` `kdj_l` `kdj_l_idx`）。替换后**更新 `SPLIT-TYPE-ALLOWED.txt`**（删 `fold_extrema`/`fold_window`/`batch_window`/`rsv_extrema`/`kdj_stream` 中不再违规的条目）并用变异测试证明机制会红。`batch_window` 的 class C 窗口重扫逻辑本身保留（摊销 O(1) 需要）。 |
+| `kdj.gleam`（`kdj_stream` 与内部窗口函数） | `部分采纳`（21-08-5 B1 **在本阶段完成**） | body 已读 `archived_databar`（R110 合规）、有 `rsv` 写回与一次递归极值。**明病**：`#(Float, Int, Float, Int)` 四元 tuple 在 `:178 / :233 / :255 / :272` 反复拆装（`kdj_h, kdj_h_idx, kdj_l, kdj_l_idx`）⇒ 违反 **R103「严禁数字 tuple」** 与 **R107**（KDJ 极值是同一个概念状态）。骨架步定义一个 record（命名已由 R114 AI 自裁按 R103 owner law 定为 **`KdjHelper`**，遵 `Kdj ⇒ KdjHelper` 明文公式；四个字段名直接复用 `kdj_h` `kdj_h_idx` `kdj_l` `kdj_l_idx`）。替换后**更新 `SPLIT-TYPE-ALLOWED.txt`**（删 `fold_extrema`/`fold_window`/`batch_window`/`rsv_extrema`/`kdj_stream` 中不再违规的条目）并用变异测试证明机制会红。`batch_window` 的 class C 窗口重扫逻辑本身保留（摊销 O(1) 需要）。 |
 | `leaf.gleam`（`DataLeaf { YinLeaf \| YangLeaf }`、`born_*`、`next_*`、`leaf_size`、`leaf_cma`、`leaf_depth`） | `部分采纳` | 类型与生长/死亡/重生的数学核心（对照 frozen glib 已核）采纳。`leaf_cma` 4 参/元组问题在允许清单内 GD 步复核。`leaf_depth` 属 owner 12-16 说的"本来有应用、重写漏了读者"欠账 ⇒ **不删**，在骨架阶段把它接到真正的策略/形态读者（GD 步从 glib 冻结 `src/` 查它的调用方是谁，抄回归属层）。数值形态（份额 vs 差值）若 RULINGS 无逐字则记入待问。 |
 | `branch.gleam`（`DataBranch { YinBranch \| YangBranch }`、`next_yin/yang_branch`、`branch_size`、`recognised_*`） | `部分采纳` | type 与四 bar（`start`/`enter`/`end`/`exit`）采纳（R11：`enter_bar`/`exit_bar` 即手动进出）。`next_yin_branch`/`next_yang_branch` 在 split-allowlist：骨架步核是否把两个以上 branch 字段拆成参数传（R107）→ 改收 record。`lower_case_type_name` / `start_end_move` / `enter_exit_move`：前者的**字符串 type 名用途**与后两者的**真实策略/分析读者**在 GD 步查 glib 冻结源与 owner 原话 —— `lower_case_type_name` 若只服务于 UI/字符串标签而无领域读者，标清读者归属；move 计算 `Move` record 保留。 |
 | `move.gleam`（`Move` + `move_between`） | `采纳` | 纯 record + 两端点计算，`move_between` 名符合 `x_to_y`/动词规则。 |
@@ -271,7 +271,7 @@ bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scr
     ① `databar_processing` 与各步 settings 切片形状（消 owner"大包 / 裸 Int"批注所指的中间地带 —— 切片 type 名与归属按 R50/R107 定）；
     ② `leaves`/`branches`/`strategy` 管道签名统一形状（R40/R95）与 `apply_manual_strategy` 归位；
     ③ `desk_ingest.feed` 归属裁定（收进 `desk` 还是独立薄模块，用双骨架实验 S12 判定并把过程写进 SUMMARY）；
-    ④ KDJ `KdjExtrema`（4 字段用 `kdj_h`/`kdj_h_idx`/`kdj_l`/`kdj_l_idx` 原名）与 `sma.sma` 7 参表的 S12 骨架实验结论、`config.per_interval` tuple 处置。
+    ④ KDJ `KdjHelper`（4 字段用 `kdj_h`/`kdj_h_idx`/`kdj_l`/`kdj_l_idx` 原名）与 `sma.sma` 7 参表的 S12 骨架实验结论、`config.per_interval` tuple 处置。
   - 验收：契约稿每个名字标出处；无数字 tuple；`databar_processing` 主体只调度不算术、内管不归档（R95）；`sourcebar_to_databar` 分工不重复。
   - 依赖：22-04 类型命名确定（`Signal`/`Action` 名字直接影响 `strategy` 签名）。文件：`22-05-…md` + 契约涉及模块的 `////` 修订 ≤4 个。尺寸 M。
 
@@ -280,14 +280,14 @@ bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scr
 
 ### 阶段 C：RED → 自顶向下 GREEN（逐层填体，同步处置旧实现）
 
-- **任务 22-06：Signal 四态与 `strategy` 的 RED + GREEN（含 `signal.gleam` 与 `DataBar.signal`）**（M，3–4 文件）
-  - 做什么：RED —— 写四态类型形状测试 + `strategy` 在识别/退出/其它状态下的行为 RED（手算/逐字规则映射，映射未定的分支只测类型形状直到 owner 给规则）；
-    删被 3 态前提取代的旧 `strategy` 测试（在 SUMMARY 列清单）；先提交测试 commit。GREEN —— 改 `signal.gleam` / `DataBar.signal` / `timeframe.strategy` body，同步 `to_string`/`from_string`；提交实现 commit。
-  - 验收：`gleam test` 先红后绿（两轮数字都记录在 SUMMARY）；`Signal`/`Action` 闭集穷尽 `case`（无 `_` 兜底）；`config_test`/`sourcebar_export` 等编译引用同步且不改变手算期望。
+- **任务 22-06：`Action` 四态与 `apply_manual_strategy` 的 RED + GREEN**（M，3–4 文件）
+  - 做什么：RED —— 写 `action.gleam` 四态 codec 与形状测试 + `apply_manual_strategy` 行为 RED（含 owner R112 补正：上一根 ∈ {`Buy`,`Hold`} ⇒ `Hold`，否则 `Watch`，首根 `Watch`；last action 按 R114 自裁直读 `archived_databar.action`）；
+    删被四态取代的旧三态 `signal`/`strategy` 测试（在 SUMMARY 列清单）；先提交测试 commit。GREEN —— 落地 `action.gleam` body、按 R114 自裁把 `DataBar.signal` 迁移为 `DataBar.action: Action`、策略步按 R95 命名 `apply_manual_strategy`（删除旧 `trading/signal.gleam` 与私有包装，同步全部引用与 `signal`→`action` codec 读者）；提交实现 commit。
+  - 验收：`gleam test` 先红后绿（两轮数字都记录在 SUMMARY）；`Action` 闭集穷尽 `case`（无 `_` 兜底）；受影响旧测试编译引用同步且不改变无关手算期望。
   - 依赖：Checkpoint B（22-02/22-04 的词）。文件：`src` 3 个 + `test` 2 个以内（分两 commit）。尺寸 M。
 
 - **任务 22-07：KDJ 四元 tuple → record（B1 正式落地）+ SMA/BB 签名骨架定案落地**（M，4–5 文件）
-  - 做什么：RED —— KDJ 既有手算测试改走新接口（期望值一个数字不改）+ 新增"极值 record 连续两 bar 递推正确"测试 → 先红；GREEN —— `KdjExtrema` record 替换四处 `#(Float, Int, Float, Int)`，
+  - 做什么：RED —— KDJ 既有手算测试改走新接口（期望值一个数字不改）+ 新增"极值 record 连续两 bar 递推正确"测试 → 先红；GREEN —— `KdjHelper` record 替换四处 `#(Float, Int, Float, Int)`，
     清 `SPLIT-TYPE-ALLOWED.txt` 对应条目并跑 `check-split-types.sh`（若脚本没抓出删掉 allowlist 的违规，做变异测试验机制有效，必要时增强脚本）；SMA `sma` 参数表按 22-05 实验定案改。
   - 验收：`gleam test` 全绿；`#(Float, Int, Float, Int)` 在 `kdj.gleam` 中 **0 出现**；`SPLIT-TYPE-ALLOWED.txt` 行数严格减少；split 机制变异测试红证据在 SUMMARY。
   - 依赖：22-05。文件：`src` 2–3 个 + `test` 2 个以内。尺寸 M。
