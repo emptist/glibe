@@ -51,7 +51,10 @@ gleam build --warnings-as-errors       # 目标 0；当前基线 = 9（见下）
 （此前交接/总纲写「9 条全在 IB 文件」系漏数 `desk.gleam` `broker_at` 的那条 Todo；汇总数字 9 与 4+5 构成不变。）
 规则：
 - **基线不是"期望"**：R48 禁止把 warning 归类为"骨架预期"后不再看；骨架阶段的 Todo 必须逐条读（每条 todo 是一个未填 body），
-  填一个 body 消一条；非 IB SKELETON 的新 warning **一条都不允许新增**。
+  填一个 body 消一条；非 IB SKELETON 的新 warning **一条都不允许无登记新增**。
+  **Phase 22 骨架阶段显式例外口径（总纲 22-04 任务卡批准）**：新骨架 `todo` 会产生成对的 `Todo found` + `Unused function argument`，
+  允许临时超过 9，但**每一条必须逐条写进该批 `*-SUMMARY.md` 的 gap list（file:line + 对应批次），严禁 `_` 批量静音**；
+  行为 GREEN 阶段只减不增，到 Checkpoint C 后非基线骨架 warning 清零。当前跟踪：22-04 骨架登记 9 条 ⇒ 实测 WAE = 18（见 `22-04-SUMMARY.md` §3）。
 - **既有 9 条在 IB 骨架填完前允许存在**（与 issue §4/§9 的口径一致，修正本文件此前"WAE 必须立即 0"与基线 9 的矛盾）；
   当 IB SKELETON 填完、`desk.gleam` `broker_at` miss birth 处置完且 Phase 22 骨架全部落成 body 后，WAE 回到 **0**。
 - 计数陷阱：`grep -cE "^(error|warning):"` 会把汇总行 `error: 9 warnings generated.` 多算 1 ⇒ 看编译器汇总行的数字。

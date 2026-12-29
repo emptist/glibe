@@ -337,6 +337,8 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   - 进度：**22-01 DONE 2026-12-29**（`a5b28b3`，`scripts/check-provider-boundary.sh`，4 处变异全验红，`22-01-SUMMARY.md`）；
     **22-02 DONE 2026-12-29**（`7b07553`，`22-02-SIGNAL-CONTRACT.md`：辨声出 AI 代码块与 owner 逐字、核回价格过滤 2026-11-01 原话、新增待裁决 S1/S2）；
     **22-03 DONE 2026-12-29**（STATE 加 2026-12-29 最新节、DEVELOPER_GUIDE/desk.gleam `////` 去掉已移走空目录与假「无 todo」陈述、WAE 9 准确构成核正为 IB 8 条 + `desk.gleam` `broker_at` 1 条）。
+    **S1/S2 已于 2026-12-29 22:17 / 22:27 由 owner 裁决（R112 + 补正）**：type `Action`（analysis phase），上一根 `Buy/Hold` ⇒ `Hold` 否则 `Watch`，首根 `Watch`；PENDING_DECISIONS 只剩 C、E1。
+    **22-04 DONE 2026-12-30**（骨架 `src` `3249f64` + 形状 `test` `dca3146` 分开 commit；`22-04-PLAN.md` / `22-04-SUMMARY.md`；180 passed，4 机制绿，新增 9 条骨架 WAE 全部逐条入 gap list 未用 `_` 静音，当前 WAE 18 随骨架登记跟踪到 Checkpoint C 归 0）。
   - 任务序列：~~22-01 守门机制~~ → ~~22-02 信号/价格规则原话核查~~ → ~~22-03 清理收尾核验~~ →
     Checkpoint A → 22-04 交易/信号四态空骨架 → 22-05 Timeframe/指标/KDJ 契约 → Checkpoint B（请 owner 看骨架）→
     22-06 四态 GREEN → 22-07 KDJ 四元组 record 化 → 22-08 内管管道/desk_ingest → 22-09 leaf/branch 读者归位 →
