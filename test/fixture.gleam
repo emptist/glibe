@@ -30,7 +30,7 @@
 
 import gleam/dict
 import gleam/list
-import gleam/option.{type Option, None}
+import gleam/option.{type Option, None, Some}
 import glibe/api/interval.{IntervalOneMinute}
 import glibe/api/symbol
 import glibe/broker
@@ -53,18 +53,31 @@ import glibe/timeframe
 ///
 /// The record is written **here, directly** — no `new`, no wrapper that hides
 /// the constructor (owner 2026-11-23).
+///
+/// R110 (owner 2026-12-29): `archived_databar` IS the last archived bar, i.e.
+/// the settled bar at `working_databar.idx - 1` (or `None` when there is no
+/// such bar). The fixture writes that field the way production's archive step
+/// writes it, so tests do not lean on a `databar_dict` lookup to recover a
+/// record the Timeframe already holds.
 pub fn timeframe_with(
   working_databar: Option(DataBar),
   settled_databars: List(DataBar),
 ) -> timeframe.Timeframe {
+  let archived_databar = case working_databar {
+    None -> None
+    Some(working) ->
+      case list.find(settled_databars, fn(bar) { bar.idx == working.idx - 1 }) {
+        Ok(bar) -> Some(bar)
+        Error(_) -> None
+      }
+  }
   timeframe.Timeframe(
     growing_target_sourcebar: None,
     sourcebar_list: [],
     working_databar: working_databar,
-    // R93 §3: the last archived bar. This fixture builds a timeframe with a
-    // given working bar and a given history; the archive step is what holds
-    // a bar, so an empty history means nothing has been archived yet.
-    archived_databar: None,
+    // R93 §3: the last archived bar — the same value the dict holds at that
+    // key (written together in one update, R110).
+    archived_databar: archived_databar,
     databar_dict: dict.from_list(
       list.map(settled_databars, fn(databar) { #(databar.idx, databar) }),
     ),

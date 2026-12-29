@@ -137,3 +137,28 @@ pub fn the_series_is_computed_by_one_entrance_test() {
   ) -> DataBar = sma.sma_series
   Nil
 }
+
+/// R110 (owner 2026-12-29, verbatim): *"and when you need the previous databar
+/// indicators when the next working_databar is working, you just use
+/// archived_databar to get it with 0 cost."*
+///
+/// When `archived_databar` is `None`, the previous bar IS absent — a record at
+/// `idx - 1` sitting in `databar_dict` must NOT be read in its place.
+pub fn previous_bar_comes_from_archived_databar_not_from_dict_test() {
+  let settings =
+    IndicatorNumbers(..tiny_window_of_two(), sma_tiny_window_size: 5)
+  // working idx = 3 ⇒ held = 3 < window = 5; no leaving bar at idx - window.
+  let working = a_bar(3, 100.0)
+  // Dict holds an idx - 1 = 2 bar with close 20.0 — a trap: reading it would
+  // give (3 * 20 + 100) / 4 = 40.0. With no previous bar the mean is the
+  // bar's own value (100.0).
+  let out =
+    sma.sma_series(
+      working,
+      None,
+      dict.from_list([#(2, a_bar(2, 20.0))]),
+      settings,
+      SmaTiny,
+    )
+  assert out.sma_tiny == 100.0 as "archived_databar is None: no previous bar exists"
+}

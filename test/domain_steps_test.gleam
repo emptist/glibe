@@ -193,6 +193,29 @@ pub fn leaves_settle_and_reborn_on_death_test() {
   Nil
 }
 
+/// R110 (owner 2026-12-29): the previous bar IS `archived_databar` — when that
+/// field is `None`, `leaves` must not dig `working_databar.idx - 1` out of
+/// `databar_dict` to stand in for it. Here the dict DOES hold idx 2 (a trap:
+/// its close 99.0 would make the 101.0 bar kill the leaf), but the field says
+/// nothing has been archived ⇒ nothing settles, the growing leaf is carried.
+pub fn leaves_reads_previous_bar_only_from_archived_databar_test() {
+  let start = databar_at(1, 100.0)
+  let in_dict = databar_at(2, 99.0)
+  let growing_yin = leaf.YinLeaf(start, None, databar_at(3, 98.0))
+  let working_databar = databar_at(3, 101.0)
+  let timeframe =
+    timeframe.Timeframe(
+      ..tf_working(working_databar, [in_dict]),
+      archived_databar: None,
+      growing_yin_leaf: Some(growing_yin),
+    )
+  let out = timeframe.leaves(timeframe, settings(3))
+  assert out.yin_leaf_settled == None as "no archived bar: nothing settles"
+  let assert Some(carried) = out.growing_yin_leaf
+  assert carried == growing_yin as "growing leaf carried unchanged"
+  Nil
+}
+
 /// R68 + owner 2026-12-05: a settled leaf of size >= 2 is recorded in the
 /// complete dict keyed by its start_bar, and if it reached branch_exit_leaf_size
 /// also in the significant dict. Size-2 leaf with threshold 3: complete only.
