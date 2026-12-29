@@ -9736,3 +9736,18 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
    ② 未采用 GDLTDD ⇒ 文档里的 owner 设计与 AI 写的代码常脱节、命名混乱。
 3. **引用纪律**：读 glib 时**文档与代码对照读**，核到 owner 原话或对应实现，不因一边写了就盲信另一边；
    谱系表述统一为：`Smalltalk（源已失）→ seib(CoffeeScript) →（侧支 ibOptions=Python+Pandas）→ glib（冻结的参照快照：代码/.planning/docs 均可对照引用）→ glibe（唯一主线，Gleam+BEAM）`。
+
+## R112 — **四态 type 名 = `Action`（analysis phase）；Hold/Watch 由 last action 决定，last action 存 `Timeframe` 字段免查 dict**（owner 2026-12-29 22:17 law）
+
+**owner 逐字原话**（2026-12-29 22:17 会话回复，未经删改）：
+> 剩下8积分，你记下我的回答：S1， Action （signal属于 trading phase, this is analysis phase, action is telling what action will the strategy will take) S2. if the last action is buy, hold, if the last action is not buy, watch. if you need to look up dict to find the last action then add a field to timeframe to avoid it.
+
+**判据拆解（22-04 实现直接照此，不再问）**：
+1. **S1 命名**：type 名 = **`Action`**，不是 `Signal`。理由（owner 给定）：`Signal` 属于 **trading phase**；当前策略产生动作这层属于 **analysis phase**，`Action` 表示 strategy 将采取什么动作。四态闭集 = `Buy / Hold / Sell / Watch`（`docs/conversation_wechat.md:5579` 字面，与 R21 关系：owner 本次明确点名裸名 `Buy/Hold/Sell/Watch` 语境下的 `Action` 方案，22-04 落地时构造子写 `Buy/Hold/Sell/Watch`；不恢复 `SignalNoSignal`/`Call`/`Put`）。不建第二个同义 type。
+2. **S2 规则**（同时回答「策略非 Buy 非 Sell 分支」与「需要 last action 时的取值」）：
+   - `last action == Buy` ⇒ **`Hold`**；
+   - `last action != Buy` ⇒ **`Watch`**。
+3. **免查 dict（R110 同律）**：找 last action **不许查 `databar_dict`**；owner 指示在 **`Timeframe` 加一个字段**保存 last action（每次算出 action 时同步更新该字段，下一根直接读字段）。
+4. **22-04 待核对的连带点（标为推断，不冒充 owner 原话）**：`DataBar` 上现存的 `signal: Signal` 字段按 S1 分层理由应同步审视改名/改型为 `action: Action`（owner 本次原话未逐字说改 `DataBar` 字段名，22-04 改 type 时按编译器报错面一并核对并说明）；新 bar 出生时 last action 的初值（尚无上一根 Action 时的起点）若代码中无既有值可依，不得暗猜 `Hold`——需在 22-04 RED 里显式钉住并注明依据（初始尚无 buy ⇒ 按 S2 字面非 buy 即 `Watch`，或若 owner 另有指定从其指定）。
+
+**状态**：`PENDING_DECISIONS.md` 中 S1、S2 关闭；待决区只剩 **C**（`closed` 判定）与 **E1**（`SmaSeries` 改名）。

@@ -13,9 +13,8 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2026-12-29（决策区当前 **4 项**：决策 C `closed` 判定 · 决策 E1 `SmaSeries` 改名 ·
-> 决策 S1 Signal 四态 type 名与构造子拼写 · 决策 S2 `Hold`/`Watch` 产生条件。
-> S1/S2 由 2026-12-29 Phase 22 原话核查新增。原「当前 3 项 / 5 项」的说法早已过时：
+> 最后更新：2026-12-29 晚（决策区当前 **2 项**：决策 C `closed` 判定 · 决策 E1 `SmaSeries` 改名。
+> **S1 / S2 已由 owner 2026-12-29 22:17 裁决关闭 ⇒ 见 R112**，原话存档在下方「已裁定」区。原「当前 3 项 / 5 项」的说法早已过时：
 > 决策 B 于 2026-12-11 裁决（R95）、决策 D 于 2026-12-29 关闭，决策 E2 归属已在代码落地。）
 > 原「决策 1 — IB 合成入口」**整条撤销**：owner 2026-11-30 批注逐字裁定
 > 「你的问题完全不存在事实」——那不是待裁决分叉，是我把"转化"篡改成"合成"、
@@ -25,37 +24,12 @@
 
 ## 需要你决定（只看这一节）
 
-> **当前 4 项** —— **决策 C** `closed` 判定 · **决策 E1** `SmaSeries` 改名 ·
-> **决策 S1** 四态 type 名与构造子拼写 · **决策 S2** `Hold`/`Watch` 产生条件。
-> **这四项或两边都有 owner 依据，或 owner 原话真缺一条映射规则，我不自己拍板。**
+> **当前 2 项** —— **决策 C** `closed` 判定 · **决策 E1** `SmaSeries` 改名。
+> ~~S1 / S2~~ 已于 2026-12-29 22:17 由 owner 裁决，全文见 **R112**（`docs/RULINGS.md`）。
 
-### 决策 S1 — 四态 Signal 的 type 名与构造子拼写（新增 2026-12-29，22-02 核查）
-
-**已定的部分**：四态闭集 = `Buy / Hold / Sell / Watch`（owner 逐字 `docs/conversation_wechat.md:5579`）；
-`Action` 与 `Signal` 是同一物（owner 逐字 `:6375` *"Action itself is the same as Signal, but a different name"*），
-代码里**只建一个 type**，不建 `Action` + `Signal` 两套；不恢复 `Call`/`Put`（R94）。
-
-**只差一句话**：代码里这个 type 叫什么、四个构造子怎么拼？
-- 甲：type **`Signal`**，构造子 **`SignalBuy` / `SignalHold` / `SignalSell` / `SignalWatch`**（沿用现状 `Signal` 名 + R21 类型名前缀规则）；
-- 乙：type **`Action`**，构造子 **`Buy` / `Hold` / `Sell` / `Watch`**（L5579 `Action { Buy Hold Sell Watch }` 字面，`Buy` 等不带前缀）。
-
-⇒ **回一个名字（如 `Signal` 或 `Action`）即可**（也可直接写出你要的四个构造子拼写）。
-
----
-
-### 决策 S2 — `Hold` 与 `Watch` 各在什么条件下产生？（新增 2026-12-29，22-02 核查）
-
-**为什么非问不可**：owner 原话给了四个值的名字（L5579），但**没给 `Hold` 与 `Watch` 的区分规则**；
-两者的语义区分表（`Hold = 继续持有当前判断`、`Watch = 暂不交易等待确认`）只出现在对方 AI 总结里
-（`docs/conversation_wechat.md:5824-5833`、`:6312-6319`），不是 owner 裁决。
-现在 `strategy` 的 `manual_signal`（`src/glibe/timeframe.gleam:796`）是三分支：
-识别到 yang → `Buy`，yang 退出 → `Sell`，**其余 → 旧第三态 `SignalNoSignal`**（四态里已无此位）；
-bar 出生时 `signal` 字段默认值现在填的也是 `SignalNoSignal`（`src/glibe/api/sourcebar.gleam:315`）。
-（glib 冻结代码里这两处都填了 `SignalHold`，但那是 44-01 批次 AI 写的实现，不是 owner 原话。）
-
-**请给一句规则**：① 策略「非 Buy 也非 Sell」时（即现在 `manual_signal` 的第三分支）写 **`Hold`** 还是 **`Watch`**？
-② 新 bar 出生时 `signal` 默认值写 **`Hold`** 还是 **`Watch`**？
-（若两者永远同值、没有区分条件，直接说「第三分支和默认值都用 X」即可。）
+### 已裁定存档 — S1 / S2（2026-12-29 22:17，全文 R112）
+- **S1**：type 名 = **`Action`**（不是 `Signal`）。owner 逐字理由：*"signal属于 trading phase, this is analysis phase, action is telling what action will the strategy will take"*。四态构造子 = `Buy / Hold / Sell / Watch`（裸构造子，无 `Signal` 前缀，L5579 字面 + 本次选 `Action`）。
+- **S2**：**last action 是 `Buy` ⇒ `Hold`；last action 不是 `Buy` ⇒ `Watch`**。为免查 dict 找 last action，owner 授权/指示：**在 `Timeframe` 上加一个字段存 last action**（与 R110「record/字段取代查表」同向）。
 
 ---
 
