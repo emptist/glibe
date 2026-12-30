@@ -9803,3 +9803,29 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 **自裁后真正保留给 owner 的 2 个未知问题**（AI 确实不知道，非技术选型，已写入 `docs/PENDING_DECISIONS.md`）：
 1. **账户余额/持仓字段与手动买卖数量比例规则**（原 CB-6）：账户 record 现 0 字段，缺数据源/券商提供的余额持仓事实与 owner 的数量比例业务规则，无法从代码或原则推出。
 2. **决策 C：`closed` 判定边界（provider 字段 vs 时钟）**：owner 2026-11-30 `closed: Option(Bool)` 原话与 R33「LIVE 纯 Desk→Desk、无 clock/poll」之间的领域边界张力，属 owner 两条裁定如何取舍，不属 AI 能自裁的技术实现。
+
+## R115 — **交易严格按 broker API（反过早抽象）；SourceBar 完结先看 provider API（系统时钟是最后办法）**（owner 2026-12-31 00:29 law）
+
+**owner 逐字原话**（2026-12-31 00:29，完整两段未删节）：
+> 交易模块与分析模块不同的是，所有交易行为都必须是严格按照broker的API去做的，因此：
+> 1）不要试图抽象出一套普遍使用的types，即使可能，也是以后的事情，而且要有意义才去做抽象，这不是OOP
+> 2）具体需要什么，要看broker的API，我之前项目都是基于IB的多，现在要以Binance为主，你可以参考seib 以及 ibOptions 是如何设计的，去体会真正的交易模块，最起码需要哪些东西，然后去研究Binance要完成手工和自动交易，相应地需要实现哪些types，这是一个分析和设计工作，需要等积分足够时做，现在记录下思路和方法文档即可。
+> 对于数据分析模块，数据源的sourcebar是否已经完成，已经说过多次，要根据provider的API来做，不是凭空想象的。有的数据源自带校验或标识，有的则完全没有，有的要靠自己去拼装，所以问用什么方法判断，这个问题不是一个正确的问题，要首先去研究数据源。而采用系统时钟与数据源提供的自定义sourcebar上的时间进行比较，是最后的办法。
+
+### R115.1 交易模块 law（归属 owner）
+1. **一切交易行为严格按 broker 的 API 做**：交易 type 的字段、订单参数、回报与账户/持仓形状，来源必须是**目标 broker 的真实 API**，不是凭空设计的通用模型。
+2. **禁止过早抽象出一套普遍使用的 trading types**：即使技术上可能，也是以后的事；**必须有意义才抽象**——owner 明确定性 **"这不是 OOP"**（不靠基类/统一接口式包装抹平各 broker 差异）。各 broker 各自建自己的 type（与 R85 Account 挂各 provider、R86 Broker=provider 身份、R108 provider 原生 type 反映各自实际一致）。
+3. **主次与参考**：此前项目以 IB 为主，**现在以 Binance 为主**；设计 Binance 交易模块前，先参考 **seib** 与 **ibOptions** 的真实交易实现，体会一个真正的交易模块最起码需要什么，再研究 Binance 完成**手工交易与自动交易**各自需要哪些 types。
+4. **节奏（owner 明示）**：这是**分析与设计工作**，**等积分足够时再做**；本次只把**思路和方法写进文档**（方法文档：`.planning/phases/22-top-down-rebuild/22-TRADING-RESEARCH-METHOD.md`；主计划任务卡 22-13）。研究完成前不写交易 body。
+
+### R115.2 数据源 sourcebar 完结判定 law（归属 owner）
+1. **sourcebar 是否已经完成，首先根据 provider 的 API 来做**，不是凭空想象；**已经说过多次**（与 owner 2026-11-30 已定原话一致：`closed: Option(Bool)` 取自源、有的源无明确字段则为 `None`；以及 owner 同日 1hour bar 未闭合反复推送的例子：*"不是小周期合成大周期问题，他已经是1hour bar，可是没有完成"*，存档见 R93 §2.3.1 / `docs/PENDING_DECISIONS.md` 决策 A 撤销记录）。
+2. **三类来源分别处理**：① 数据源自带校验或标识（用源自己的完结标识/校验信息）；② 有的完全没有（源不提供完结标志，需按该源数据特性与拼装规则处理）；③ 有的要靠自己去拼装（由小周期合成大周期或滚动拼装时，拼装过程本身决定何时完结）。
+3. **「用什么统一方法判断 closed」不是一个正确的问题** ⇒ **撤掉原决策 C 的甲乙二选一提问**；正确做法 = **先研究各数据源 API**，逐源定完结机制。
+4. **系统时钟与 sourcebar 时间比较 = 最后的办法（last resort）**：优先级最低，仅在源标识与拼装机制都无法判定时才用；且只作边界比较、不变成时钟驱动/轮询（与 R33 一致）。
+
+### 本条 law 对既有 AI 记录与计划的覆盖（AI 执行注记，不挂 owner 名字）
+- **R114 自裁表「原 B-7」部分覆盖**：`AccountEntry`（`AccountEntryStrategy`/`AccountEntryManual` 把自动与手动意图包进同一个通用账户入口 record）属于本次 owner 否定的「先抽象普遍 types」倾向。立即处理口径：**`account_entry_applied` 骨架 body 暂停填写**，任务 22-10 验收标准「自动路径与手动路径共用同一账户入口类型」**作废**；`trading_management.gleam` 与 `AccountEntry` 的最终去留/替换由任务 22-13（Binance 交易研究）按 broker API 结果裁定，处置前移 `deprecated/` 或替换均须留痕。
+- **保留不受 R115.1 否定的部分**：`price_filter.gleam` 是手动下单前的价格偏离把关（owner 2026-11-01 原话：buy 看 `yangleaf_cma`、sell 看 `yin_leaf_cma`、容差 `0.2% +/-`、发现问题语音确认否则静默执行），它不是跨 broker 交易抽象，也不产生订单类型；纯 `price_filter.check` 可在 Checkpoint B 通过后做 RED→GREEN（交易对接部分另等 22-13）。
+- **决策 C 从 `docs/PENDING_DECISIONS.md` 撤题**（问题本身提错，见 R115.2 第 3 条）；账户余额/持仓字段名问题也**不再问 owner 凭空给字段**——字段来自 Binance API 研究（22-13），只有研究后仍查不到的纯业务规则（如特定比例数值）才允许再登记待决。因此 `PENDING_DECISIONS.md`「需要你决定」**收敛为 0 项**。
+- **当前源码实测事实（2026-12-31 只读核查，留作后续批次 RED 起点，本次不改代码）**：`SourceBar.closed` 字段在 `src/` 内**读取点为 0**（只有构造写入）；`timeframe.sourcebar_gate`（`src/glibe/timeframe.gleam:278`，上方挂有 owner 批注 `<**human: this function isnot fixed yet**>`）body 只调 `sourcebar.validate(sourcebar)`（仅校验 OHLC/成交量数值范围，`src/glibe/api/sourcebar.gleam:270`），未检查 `closed`——与其 `///` 文档「未走完的被忽略」不符。Binance WS `kline.is_closed`（官方 `x` 字段）已映射为 `closed = Some(is_closed)`（`src/glibe/binance/kline.gleam:554`），`Some(False)` 的未成根若不经拦截直达 gate 会被放行 ⇒ 列入方法文档 `22-SOURCEBAR-CLOSED-METHOD.md` 的必修 RED 场景。

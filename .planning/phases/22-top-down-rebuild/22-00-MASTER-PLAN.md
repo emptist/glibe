@@ -179,7 +179,9 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 | `leaf.gleam`（`DataLeaf { YinLeaf \| YangLeaf }`、`born_*`、`next_*`、`leaf_size`、`leaf_cma`、`leaf_depth`） | `部分采纳` | 类型与生长/死亡/重生的数学核心（对照 frozen glib 已核）采纳。`leaf_cma` 4 参/元组问题在允许清单内 GD 步复核。`leaf_depth` 属 owner 12-16 说的"本来有应用、重写漏了读者"欠账 ⇒ **不删**，在骨架阶段把它接到真正的策略/形态读者（GD 步从 glib 冻结 `src/` 查它的调用方是谁，抄回归属层）。数值形态（份额 vs 差值）若 RULINGS 无逐字则记入待问。 |
 | `branch.gleam`（`DataBranch { YinBranch \| YangBranch }`、`next_yin/yang_branch`、`branch_size`、`recognised_*`） | `部分采纳` | type 与四 bar（`start`/`enter`/`end`/`exit`）采纳（R11：`enter_bar`/`exit_bar` 即手动进出）。`next_yin_branch`/`next_yang_branch` 在 split-allowlist：骨架步核是否把两个以上 branch 字段拆成参数传（R107）→ 改收 record。`lower_case_type_name` / `start_end_move` / `enter_exit_move`：前者的**字符串 type 名用途**与后两者的**真实策略/分析读者**在 GD 步查 glib 冻结源与 owner 原话 —— `lower_case_type_name` 若只服务于 UI/字符串标签而无领域读者，标清读者归属；move 计算 `Move` record 保留。 |
 | `move.gleam`（`Move` + `move_between`） | `采纳` | 纯 record + 两端点计算，`move_between` 名符合 `x_to_y`/动词规则。 |
-| `trading/signal.gleam` | `局部替换` 或 `替换`（待任务 22-02 契约核查） | 3 态 → owner 四态 `Buy/Hold/Sell/Watch`；`Signal` 名与构造子前缀（`SignalBuy` vs `Buy` —— R21 全名构造子规则与 owner `Action { Buy … }` 原文需对齐核查！Gleam 全局命名空间允许不同 type 下同名构造子但惯例前缀消歧；**以 owner 原文构造子拼写与 R21 原文裁定**，写进 22-02 契约卡）。`to_string`/`from_string` 同步。 |
+| `trading/signal.gleam` | `局部替换` 或 `替换`（待任务 22-02 契约核查） | 3 态 → owner 四态 `Buy/Hold/Sell/Watch`；`Signal` 名与构造子前缀（`SignalBuy` vs `Buy` —— R21 全名构造子规则与 owner `Action { Buy … }` 原文需对齐核查！Gleam 全局命名空间允许不同 type 下同名构造子但惯例前缀消歧；**以 owner 原文构造子拼写与 R21 原文裁定**，写进 22-02 契约卡）。`to_string`/`from_string` 同步。（22-06 按 R114/R112 替换为 `action.gleam` 四态 `Action` 并删除本文件。） |
+| `trading/price_filter.gleam`（22-04 新建骨架） | `部分采纳`（保留纯价格把关函数，22-10 修订版填体） | owner 2026-11-01 手动价格过滤原话：buy 看 `yangleaf_cma`、sell 看 `yin_leaf_cma`、容差 `0.2% +/-`（`default_tolerance = 0.002`）、两态结果（语音确认/静默）。它是下单前检查、不是跨 broker 订单抽象，符合 R115.1；产出如何接 Binance 下单由任务 22-13 研究结果决定。 |
+| `trading/trading_management.gleam`（22-04 新建骨架，`AccountEntry`/`account_entry_applied`） | `待 22-13 裁定`（候选：`替换` 或 `移入 deprecated/`；**暂停填 body**） | **R115.1（owner 2026-12-31 law）**：交易行为严格按 broker API，禁止预先抽象一套普遍 trading types（「这不是 OOP」）。`AccountEntry` 把自动/手动意图包成统一入口 record，正属需按 Binance API 与 seib/ibOptions 实证重审的过早抽象。账户/持仓字段来自任务 22-13 对 Binance API 的研究（`binance/account.gleam` 同步按 R85 承载真实 Binance 字段），不再问 owner 凭空给字段名。 |
 
 ### 5.3 provider 边界与出口层
 
@@ -210,7 +212,7 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 | `src/glibe/kdj.gleam:18-24` | KDJ 对比 glib 四点：① 没用 `archived_databar` ② `rsv` 要存 bar ③ 极值一次递归 ④ 其他指标是否同病 | ①②③④**均已在代码层做到**（21-06/R96/R110 系列；本轮又把最后两条 A 类 fallback 清了）；`////` 旧描述已修 | 批注保留；KDJ 四元 tuple 化 record 时把闭环事实写进该模块 `///`（非 owner 引文区），SUMMARY 汇报闭环 |
 | `src/glibe/api/interval.gleam:70` | `Interval` 是多变量闭集 type，为何让用户用它的 list（头上长头） | `all()` 仍在（读者：config 完整性校验 + 往返测试） | 任务 22-05/配置骨架里核读者并收敛（§5.1 `interval` 行），批注保留 |
 | `src/glibe/instrument.gleam:1-7` | instrument 里引用了数据源内部 sourcebar 类型，要求单报 issue 评估 | 违规引用已清（现仅 import `dict`/`option`/`interval`/`timeframe`），有历史 issue `docs/ISSUE-2026-11-30-sourcebar-conversion-audit.md` | 22-01 加 **provider import 禁入门机制**（内层永不 import `ib`/`binance` 模块），把"机制防复发"证据写进 SUMMARY；批注保留 |
-| `src/glibe/timeframe.gleam` `sourcebar_gate` 上方 | "this function isnot fixed yet" | 现为 `sourcebar.validate(sourcebar)`（R95 形态） | 骨架阶段在 GD 契约里把 gate 的输入/输出/拒绝类型/副作用（零副作用）钉死后，批注原样保留 |
+| `src/glibe/timeframe.gleam` `sourcebar_gate` 上方 | "this function isnot fixed yet" | 现为 `sourcebar.validate(sourcebar)`（只查 OHLC/量范围，R95 形态）；实测全 `src/` 对 `SourceBar.closed` 的字段读取为 **0**，`Some(False)` 未成根会漏过；`///` 却写「未走完的被忽略」 | **任务 22-14**（按 R115.2 逐源研究完结判据、系统时钟仅最后办法）写 RED（含 Binance WS `Some(False)` 拦截与合成边界）→ GREEN，使 body 与 `///` 一致；方法与实测见 `22-SOURCEBAR-CLOSED-METHOD.md`；批注原样保留至 owner 确认 |
 | `src/glibe/timeframe.gleam` `databar_processing` 上方 `///` 与函数体 `//` 共两处 | ① 不该接 `IntervalSettings` 大包 ② 有 `sourcebar_list` 可知 interval、settings 里若多人用为何发大包 | ① 签名已不接 `IntervalSettings`（改内部派生 `settings.indicators` 与两个 `Int`）；② 内管派生 settings 处仍有把整份 `IndicatorNumbers` 传给 `indicator`/`calc_bb`/`calc_kdj`、把 `branch_exit_leaf_size: Int` 传给 `leaves`/`branches` 的做法 | 22-05 按 R95/R40/R107 裁定"每步收整 record 还是收 settings 小 record / 自己的 settings type"（**注意 R107 收 record 与批注"别发大包"的张力 —— 解法是各步收它自己归属的 settings 切片 type，不收 `IndicatorNumbers` 全包也不收裸 Int**，具体 type 名在 GD 步用出处命名），批注保留 |
 
 ---
@@ -303,12 +305,23 @@ bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scr
   - 验收：`check-dead-code.sh` 允许清单不增反降；`leaf_depth`/`start_end_move`/`enter_exit_move` 每个都有真实调用点与断言测试。
   - 依赖：22-08。文件：`leaf.gleam`、`branch.gleam`、对应测试 1–2 个。尺寸 M。
 
-- **任务 22-10：交易部门 body GREEN —— 手动价格把关（先拦住）与信号转交易管理骨架填体**（M，3–5 文件）
-  - 做什么：对 22-04 的交易部门骨架写行为 RED（放行/拦截/拒收，规则只用 22-02 查到的 owner 原话；owner 未给数值的地方用显式参数传入，不在 body 里编数字阈值），先提交测试 commit；再填 body GREEN，提交实现 commit。
-  - 验收：手动价格把关在交易路径最前段（被拦的命令不会到账户执行 —— 用测试断言账户状态未变）；自动路径与手动路径共用同一账户入口类型；无 `Timeframe` 新增手动字段（S7）。
-  - 依赖：22-06（信号类型定稿）+ 22-04。文件：`src` 交易部门 2–3 个 + `test` 1–2 个。尺寸 M。
+- **任务 22-10：手动价格把关纯函数 RED→GREEN（2026-12-31 按 R115.1 修订，原「通用账户入口」范围拆出）**（S–M，2–3 文件）
+  - 做什么：仅对 `price_filter.gleam` 的 `price_filter.check` 写行为 RED（buy 偏离 `reference_cma` 超 `0.2%` 容差 ⇒ 语音确认态；容差内 ⇒ 静默态；sell 同理；规则只用 22-02 查到的 owner 2026-11-01 原话，容差用 `PriceCheckRequest.tolerance` 显式字段），测试 commit 在前，GREEN 实现 commit 在后。
+  - 验收：`price_filter.check` 为纯函数、返回 `PriceCheckSilent` / `PriceCheckVoiceConfirmation` 两态；无 `_` 静音参数（消除 `22-04-SUMMARY` 中 `price_filter` 对应骨架 WAE gap）；不在本任务向 broker 发单或改账户余额。
+  - **R115.1 修订（原验收作废）**：原验收「自动路径与手动路径共用同一账户入口类型」与填 `account_entry_applied` body **作废**——owner 明禁预先抽象一套普遍 trading types（「这不是 OOP」）。`AccountEntry` 与 `account_entry_applied` 骨架保持 `todo` 不填，去留（替换/移 `deprecated/`）由 **任务 22-13** 裁定；`AccountEntry` 未退役前对应 WAE gap 仍在 `DEBT-REGISTER.md` 如实挂账，Checkpoint C 的非基线 WAE 清零口径只统计已裁定落地的骨架（或随 22-13 退役一并清零，在 22-13 PLAN 写死，禁止编假 body 凑清零）。
+  - 依赖：22-06（`Action` 定稿）+ 22-04。文件：`trading/price_filter.gleam` + `test` 1–2 个。尺寸 S–M。
 
-> **Checkpoint C（22-06～22-10）**：分析 + 交易两条路径的纯领域闭环全部 body 落地，手算测试与端到端 `SourceBar -> Desk` 测试全绿。
+> **Checkpoint C（按 R115 修订）**：分析路径（22-06～22-09）+ 手动价格把关纯函数（22-10 修订版）的纯领域闭环 body 落地、手算与端到端 `SourceBar -> Desk` 测试全绿；**broker 下单/账户持仓 GREEN 不在 Checkpoint C 内强行闭环**，由 22-13 Binance 交易研究及其后续 GDLTDD 批次完成（owner 2026-12-31 定：研究等积分足够时做）。另：**任务 22-14**（sourcebar 完结判定按 provider API 落地）闭环 `sourcebar_gate` owner 批注，不依赖 22-13。
+
+- **任务 22-13：Binance 手工与自动交易 types 研究与设计**（**纯分析设计任务；owner 2026-12-31 明示「等积分足够时做」，现在不写码**；研究本身 L，拆卡执行时子任务 ≤5 文件）
+  - 做什么：严格按 `22-TRADING-RESEARCH-METHOD.md` 五步法执行——① 读 seib（`/Users/jk/gits/hub/tools_ib/seib`，重点 `src/ib_placeOrders.coffee`、`clientAccount.coffee`、`asecurityPosition.coffee`、`tradesignal.coffee`、`ibtests/placeOrders.coffee` 等）与 ibOptions（`/Users/jk/gits/hub/ibOptions`，`simple_auto_trading.py`/`ibstrategy.py`/`mystrategy.py`/`trading_group.py` 等）画真实交易链路表（带 `文件:行号`）；② 对照 Binance 官方 Spot REST + User Data Stream 现行 API 文档逐环节映射字段/限频/精度/回报；③ 裁定 `AccountEntry`/`trading_management.gleam`/`BinanceAccount` 处置与 `Action`→Binance 下单的归属层；④ S12 式临时探针验证 types+签名；⑤ 写 `22-13-PLAN.md` 与类型骨架方案后**停下交 owner 审**。
+  - 红线：禁止跨 broker 通用 `Order`/`AccountEntry` 抽象（非 OOP）；type 字段必须来自 Binance API 或 owner 原话；先参考后定 Binance 交易 modules，Binance 为主而非 IB 为主；研究文档写清现货 `/api/v3` 与合约范围核查结论；测试不发真实下单。
+  - 依赖：无代码前置（只读研究），但**必须等 owner 给足积分/明确启动令**。文件：研究阶段只产 `.planning` 文档（≤3 个），后续编码另拆子卡。尺寸：研究本身按子步分次 commit。
+
+- **任务 22-14：SourceBar 完结判定按 provider API 落地 + `sourcebar_gate` 修复（R115.2，闭环批注 `timeframe.gleam:277`）**（M，拆 2 子批各 ≤5 文件）
+  - 做什么：按 `22-SOURCEBAR-CLOSED-METHOD.md` 执行——先建五条通道「完结事实卡」（Binance WS kline `k.x`、Binance REST `close_time`+交易所 server time、IB `realTimeBars` 无完结字段靠 5s 合成/拼装、IB 历史尾根、ETF 历史回放）并引官方文档；RED 覆盖 `Some(False)` 拦截、`None` 明确规则、IB 5s 合成边界根不丢不重（含 `IntervalOneDay/Week/Month` 裸 `True` 与 `accumulate` 边界复位核查）、末位手段时钟比较的临界测试；GREEN 落地各源完结判据与 gate 拦截，使 `closed` 有真实读者且 body 与 `///` 一致。
+  - 优先级铁律：源自带标识/校验 > 拼装/合成机制完结 > **系统时钟与 sourcebar 时间比较（仅最后办法，且不作 poll/actor 驱动，守 R33）**。
+  - 依赖：可与 22-06～22-09 顺序协调（若与 22-08 同改 `timeframe.gleam`/`desk_ingest.gleam` 则排在 22-08 后避免冲突；**建议在 22-08 后立即做**，防止内管改完后带着未完结漏根测端到端）；**不依赖 22-13**。文件：`api/sourcebar.gleam`（如需拒绝变体）、`timeframe.gleam`（gate）、`binance/kline.gleam` 或 `ib/sourcebar.gleam`（源侧判据，按事实卡归属定）+ 对应 `test/`（每子批合计 ≤5 文件）。尺寸 M。
 
 ### 阶段 D：provider SKELETON 收尾、出口核规与终检（独立里程碑，不与领域改动混 commit）
 

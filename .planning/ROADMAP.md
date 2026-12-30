@@ -340,7 +340,8 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     **S1/S2 已于 2026-12-29 22:17 / 22:27 由 owner 裁决（R112 + 补正）**：type `Action`（analysis phase），上一根 `Buy/Hold` ⇒ `Hold` 否则 `Watch`，首根 `Watch`；PENDING_DECISIONS 只剩 C、E1。
     **22-04 DONE 2026-12-30**（骨架 `src` `3249f64` + 形状 `test` `dca3146` 分开 commit；`22-04-PLAN.md` / `22-04-SUMMARY.md`；180 passed，4 机制绿，新增 9 条骨架 WAE 全部逐条入 gap list 未用 `_` 静音，当前 WAE 18 随骨架登记跟踪到 Checkpoint C 归 0）。
     **22-05 DONE 2026-12-30**（`22-05-TIMEFRAME-CONTRACT.md` + S12 编译探针归档 `s12-probe/` + `22-05-SUMMARY.md`；`src/` 仅 3 个模块 `////` 指针修订；settings 四切片、内管拉直 `apply_manual_strategy`、`sma_mean` 方案乙、`KdjHelper`（R114 定名）、`desk_ingest` 薄路由保留（R114））。
-    **当前停在 Checkpoint B**：等 owner 审骨架并答 `22-05-TIMEFRAME-CONTRACT.md` §8（B-1～B-7）后进 22-06。
+    **当前停在 Checkpoint B**：等 owner 审骨架后进 22-06。技术选型与命名已由 owner R113/R114 定为 AI 自裁（见 R114 自裁表），不再逐题问。
+    **R115 修订（owner 2026-12-31 00:29 law，`docs/RULINGS.md`）**：① 交易严格按 broker API、禁预抽象通用 trading types（非 OOP）、Binance 为主、先参考 seib（`~/gits/hub/tools_ib/seib`）与 ibOptions（`~/gits/hub/ibOptions`）；Binance 手工/自动交易 types 研究属分析设计工作，**等积分足够时做**（任务 **22-13**，方法文档 `22-TRADING-RESEARCH-METHOD.md`），本次只记方法。22-10 原「统一 `AccountEntry` 入口」范围作废，`AccountEntry`/`account_entry_applied` 暂停填体待 22-13 裁定。② sourcebar 完结先看 provider API（自带标识 / 无标识 / 需自拼装），时钟比较仅最后办法；原决策 C 撤题，新增任务 **22-14** 修 `sourcebar_gate` 与 `closed` 0 读者缺口（方法文档 `22-SOURCEBAR-CLOSED-METHOD.md`）。
   - 任务序列：~~22-01 守门机制~~ → ~~22-02 信号/价格规则原话核查~~ → ~~22-03 清理收尾核验~~ →
     Checkpoint A → 22-04 交易/信号四态空骨架 → 22-05 Timeframe/指标/KDJ 契约 → Checkpoint B（请 owner 看骨架）→
     22-06 四态 GREEN → 22-07 KDJ 四元组 record 化 → 22-08 内管管道/desk_ingest → 22-09 leaf/branch 读者归位 →

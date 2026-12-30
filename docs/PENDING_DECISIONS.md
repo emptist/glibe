@@ -13,43 +13,24 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2026-12-30（决策区当前 **2 项**，均为 AI 按 **R114**「正确、清洁、严密、高效」原则**确实不知道**的问题：
-> ① 账户余额/持仓字段与手动买卖数量比例规则；② 决策 C `closed` 判定边界。
-> 其余能按原则与既有 owner law 定案的项已由 AI 自裁，结论与理由见 `docs/RULINGS.md` R114 自裁表。
-> 按 **R113**：待决事项只写在本文件，不在对话中提及；选项平列不预设推荐，不催答复。）
+> 最后更新：2026-12-31 00:30（决策区当前 **0 项**。
+> 按 **R115**（owner 2026-12-31 00:29 law）：①「closed 用什么统一方法判断」本身不是正确问题——先研究各 provider API，系统时钟比较只是最后办法，原决策 C 撤题；②账户/交易 types 按 broker（Binance 为主）API 与 seib/ibOptions 研究确定，不再让 owner 凭空报账户字段，转入任务 22-13（积分足够时做）。
+> 按 **R113/R114**：待决事项只写在本文件，不在对话中提及；只有研究后仍确实不知道的业务规则才回此处登记。）
 
 ---
 
 ## 需要你决定（只看这一节）
 
-> **当前 2 项** —— 以下两项均属缺领域事实或 owner 两条裁定间的边界取舍，AI 无法自行推出，故保留给 owner。
-
-### 1. 交易部门账户余额/持仓字段与手动买卖数量比例规则（原 Checkpoint B-6）
-
-**缺什么事实**（AI 无法从代码或原则推出）：
-- `BinanceAccount` / `IBAccount` 目前是 0 字段空 record（`src/glibe/binance/account.gleam` 与 `src/glibe/ib/account.gleam`，按 R85 账户挂各 provider 自己的 record）。
-- 系统既有 owner 数量规则原话（`glib/docs/RULINGS.md:2718`）：*"现价购买 spy 半仓，系统会自行计算"*。要算出买卖数量，账户上必须有可用的资金/持仓数据，并知道比例如何给定。
-
-**需要 owner 给定的内容**：
-1. 各 provider 账户 record 上承载余额与持仓的字段（例如可用资金、持仓数量等字段名与类型；以及这些数据从哪条更新路径写入——目前未定义）。
-2. 手动买卖时的数量/比例规则：买入是否沿用「半仓」（0.5 可用资金）？卖出比例怎么定？手动指定比例用什么类型表达（例如 `Float` 比例值，还是闭集比例类型）。
-
-**执行安排（AI 自定，不需要裁决）**：在字段给出前，任务 22-10 先做纯价格过滤 `price_filter.check` 的 RED→GREEN（不依赖账户字段）；`Buy`/`Sell` 修改账户持仓的 body 留到字段与规则给出后填，不编数字假绿。
-
----
-
-### 2. 决策 C — `closed` 判定：provider 交付 `closed`，还是用时钟？
-
-| 选项 | 形态 | owner 依据 |
-|---|---|---|
-| **甲：用时钟在边界判定**（glib 方式） | 比较当前时钟与该周期结束时刻判断这根 bar 是否走完（`timestamp.compare(clock.now(), period_end)`） | glib `timeframe.gleam:260-261` 的实现；时钟只作边界判定（这根 bar 走完没有），不作轮询驱动源（AI 对 R33 边界的推断，非 owner 原话） |
-| **乙：靠 provider 交付的 `closed` 字段** | `SourceBar.closed: Option(Bool)`，由数据源告知是否走完；不告知的源（如 IB 现给 `None`）另需处理 | owner 2026-11-30 逐字：*"标准SourceBar 仅需一个 closed: option(Boolean) field, 即可提取数据源这类信息"* |
-
-**为什么 AI 不自己拍**：这两条都有 owner 原话支撑，且相互有张力——owner 2026-11-30 亲定了 `closed` 字段，而 R33（2026-12-03）定了「LIVE 是纯 Desk→Desk、无 actor / clock / poll」。同时若选乙，IB `closed = None` 的 bar 如何判定走完需要 owner 明确边界语义。属「确实不知道怎么解决的问题」。
+> **当前 0 项。** 暂无需要 owner 裁决的待决事项。
 
 ---
 
 ## 已撤销与历史记录（不需要决定）
+
+### 已撤题/转研究（2026-12-31，R115）— 原账户字段项与原决策 C
+
+- **原决策 C（provider `closed` vs 系统时钟二选一）— 撤题**：owner 逐字指出 *"问用什么方法判断，这个问题不是一个正确的问题，要首先去研究数据源"*，且系统时钟与 sourcebar 时间比较只是**最后的办法**。结论写入 **R115.2**，逐源研究方法见 `.planning/phases/22-top-down-rebuild/22-SOURCEBAR-CLOSED-METHOD.md`。
+- **原账户余额/持仓字段项 — 转为 Binance API 研究，不问 owner 报字段**：owner R115.1 明确交易 types 严格按 broker API 来、以 Binance 为主、先参考 seib 与 ibOptions，等积分足够时做研究（任务 22-13，方法文档 `.planning/phases/22-top-down-rebuild/22-TRADING-RESEARCH-METHOD.md`）。数量比例若研究后仍有非 API 能定的业务歧义，再按 R113/R114 回本节登记。
 
 ### 已撤销（2026-12-09）— 我登记的「决策 A：细周期合成的派发归 instrument 还是留 provider」
 

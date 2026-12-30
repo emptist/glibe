@@ -4,10 +4,18 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2026-12-30（最新 — Phase 22 阶段 B 空骨架完成，停在 Checkpoint B 待 owner 审骨架）
+## 2026-12-31（最新 — R115 交易按 broker API 与 sourcebar 完结按 provider API 两条 law 落盘；纯方法文档批次）
+
+- **R115（owner 2026-12-31 00:29 law，`docs/RULINGS.md`）**：① 交易严格按 broker API；不预抽象普遍 trading types（不是 OOP，有意义才抽象且是以后的事）；Binance 为主（非 IB 为主），先参考 seib 与 ibOptions 体会真实交易模块；研究 Binance 手工与自动交易所需 types 是分析设计工作，**等积分足够时做**，本次只记思路与方法文档。② sourcebar 是否完结先看 provider API（自带校验/标识、完全没有、靠自己拼装三类），「统一用什么方法判断」不是正确问题；**系统时钟与 sourcebar 时间比较是最后办法**。
+- **落盘文档（本批零 `src`/`test` 改动）**：R115 全文入 `docs/RULINGS.md`；新建 `.planning/phases/22-top-down-rebuild/22-TRADING-RESEARCH-METHOD.md`（任务 **22-13**）与 `.planning/phases/22-top-down-rebuild/22-SOURCEBAR-CLOSED-METHOD.md`（任务 **22-14**）；总纲 §5 处置表、§6 `sourcebar_gate` 批注闭环方式、§7 任务 22-10 修订与 22-13/22-14 新任务卡、Checkpoint C 口径已同步。
+- **R115 对 R114 自裁的部分覆盖**：`AccountEntry`/`account_entry_applied` 暂停填体（原「自动与手动共用同一账户入口类型」验收作废），去留待 22-13；`price_filter.check` 纯把关保留，22-10 修订为只做它的 RED→GREEN。决策 C 撤题、账户字段转 Binance API 研究 ⇒ 待裁决文档「需要你决定」现 **0 项**（R113/R114 纪律继续生效，对话不提待决项）。
+- **实测代码发现（只读核查，未修）**：全 `src/` 对 `SourceBar.closed` 的字段读取 = **0**；`sourcebar_gate`（`timeframe.gleam:278`）只调 `validate`（不查 `closed`），与其 `///`「未走完被忽略」不符；Binance WS `is_closed=false` 会映射成 `closed=Some(False)`（`kline.gleam:554`），在 glibe 无 live feed 丢弃层的情况下会漏进内管 ⇒ 已列为任务 22-14 首批 RED。
+- **当前状态与停点**：分支 `some-list-to-dict`，`180 passed` / WAE 18 / 四机制绿 / owner 7 处批注未动（本批 docs-only，未重跑测试）。仍停在 **Checkpoint B**（等 owner 审骨架放行后进分析批次 22-06）；22-13 另受「积分足够才启动」约束；22-14 可在 Checkpoint B 过审后与 22-08 协调先后（建议 22-08 后做）排入。
+
+## 2026-12-30（Phase 22 阶段 B 空骨架完成，停在 Checkpoint B）
 
 - **owner 已裁决 S1/S2（R112 + 补正，`docs/RULINGS.md`）**：type 名 `Action`（analysis phase，四构造子 `Buy/Hold/Sell/Watch`）；非 Buy/Sell 分支看上一根 action：`Buy`/`Hold` ⇒ `Hold`，否则 `Watch`，第一根 = `Watch`（不变）。
-- **R113 / R114（owner 2026-12-30 law）**：R113 待裁决事项只写进专属 git 管理文档 `docs/PENDING_DECISIONS.md`，不在对话中提及，选项平列不预设推荐。R114 四原则「正确、清洁、严密、高效」——能按原则与既有 owner law 定案的不问 owner（AI 自裁并记录理由），只有确实不知道的问题才留待决。据此原 Checkpoint B 自裁项与 E1 已由 AI 自裁定案（见 R114 自裁表，全部明确标为 AI 决定）；`PENDING_DECISIONS.md` 现只剩 **2 项**真正未知问题。
+- **R113 / R114（owner 2026-12-30 law）**：R113 待裁决事项只写进专属 git 管理文档 `docs/PENDING_DECISIONS.md`，不在对话中提及，选项平列不预设推荐。R114 四原则「正确、清洁、严密、高效」——能按原则与既有 owner law 定案的不问 owner（AI 自裁并记录理由），只有确实不知道的问题才留待决。据此原 Checkpoint B 自裁项与 E1 已由 AI 自裁定案（见 R114 自裁表，全部明确标为 AI 决定）；待裁决文档当日剩 **2 项**（次日 2026-12-31 已由 R115 撤题/转研究清零，见上节）。
 - **22-04 DONE**（骨架 `src` commit `3249f64` + 形状 `test` commit `dca3146` 分开；SUMMARY `22-04-SUMMARY.md`）：
   新建 `src/glibe/action.gleam`（`Action` 四态骨架，`to_string`/`from_string` 为 `todo` 待 22-06 RED→GREEN）、
   `src/glibe/trading/price_filter.gleam`（手动价格过滤纯骨架，`check` 收 1 个 `PriceCheckRequest` record 返回两态 `PriceCheckResult`）、
