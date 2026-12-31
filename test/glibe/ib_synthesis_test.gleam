@@ -170,8 +170,9 @@ pub fn four_hour_period_test() {
     )
 }
 
-/// The boundary closes the period: the grown bar is emitted whole and the
-/// growing value goes back to None.
+/// The boundary closes the period AND starts the next one (22-14b contract):
+/// the grown bar is emitted whole and the arriving boundary bar becomes the
+/// new `growing` bucket (it is the next period's first 5s bar, not discarded).
 pub fn the_period_closes_on_its_boundary_test() {
   let #(_, growing) =
     sourcebar.accumulate(None, arriving_bar(ts0), IntervalOneHour)
@@ -183,13 +184,22 @@ pub fn the_period_closes_on_its_boundary_test() {
   let #(closed, growing) =
     sourcebar.accumulate(Some(grown), arriving_bar(ts0 + 3600), IntervalOneHour)
   assert closed == Some(grown)
-  assert growing == None
+  assert growing
+    == Some(IbSourceBarOneHour(
+      time: timestamp.from_unix_seconds(ts0 + 3600),
+      open: 10.5,
+      high: 12.0,
+      low: 10.0,
+      close: 11.0,
+      volume: 200,
+      wap: 10.7,
+      count: 2,
+    ))
 }
 
 /// The one-minute grid: the five-second feed closes a one-minute period on
-/// the MINUTE boundary — NOT on every arrival (R27 / R29). The old `True`
-/// made every five-second bar close a one-minute bar, so the synthesis
-/// produced twelve one-minute bars a minute.
+/// the MINUTE boundary — NOT on every arrival (R27 / R29). The minute bar
+/// closes on the `ts0 + 60` arrival, which itself opens the next 1m bucket.
 pub fn the_one_minute_period_closes_on_the_minute_test() {
   let #(_, growing) =
     sourcebar.accumulate(None, arriving_bar(ts0), IntervalOneMinute)
@@ -200,7 +210,17 @@ pub fn the_one_minute_period_closes_on_the_minute_test() {
   let #(closed, growing) =
     sourcebar.accumulate(Some(grown), arriving_bar(ts0 + 60), IntervalOneMinute)
   assert closed == Some(grown)
-  assert growing == None
+  assert growing
+    == Some(IbSourceBarOneMinute(
+      time: timestamp.from_unix_seconds(ts0 + 60),
+      open: 10.5,
+      high: 12.0,
+      low: 10.0,
+      close: 11.0,
+      volume: 200,
+      wap: 10.7,
+      count: 2,
+    ))
 }
 
 /// Five-second bar at `offset` seconds from `ts0` (`offset` a multiple of 5).
