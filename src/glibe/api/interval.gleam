@@ -39,8 +39,9 @@
 //// `docs/RULINGS.md` (2026-11-15 执行注记).
 ////
 //// R19 status: bodies filled — `to_string(..)` / `from_string(..)` (the
-//// `Interval` codec pair) and `sourcebar_closed(..)` (the unix grid test,
-//// R27 / R29). No `todo` remains here.
+//// `Interval` codec pair) and `sourcebar_closed(..)` (the UTC unix-second
+//// grid predicate for all nine intervals, R27 / R29; exchange-session and
+//// DST alignment stays R29 market-calendar debt). No `todo` remains here.
 ////
 //// OWNER ANNOTATION (verbatim, closed in 22-08): originally above `all()`;
 //// that list is gone from `src/` (per-interval values come from total `case`
@@ -127,25 +128,36 @@ pub fn from_string(name: String) -> Result(Interval, Nil) {
 /// close; there is no other word for either. This is NOT
 /// `timeframe.working_databar_archived(..)`: that bar was already closed
 /// before it entered the system, and `archived` names the end of the work
-/// THIS system assigned to it (R39). No calendar, no offset, no system
-/// clock.
+/// THIS system assigned to it (R39). Pure UTC calendar grid, no offset, no
+/// system clock. Market-session/DST calendar alignment stays R29 debt.
 pub fn sourcebar_closed(interval: Interval, timestamp: Timestamp) -> Bool {
   let #(seconds, _nanoseconds) =
     timestamp.to_unix_seconds_and_nanoseconds(timestamp)
   case interval {
-    // The synthesis feeds IB's five-second bars, so a one-minute period
-    // closes on the MINUTE boundary — the same unix-second modulo the finer
-    // grids use (R27 / R29). Daily, weekly and monthly keep their historical
-    // `True` — the UTC/market-calendar grid for them is explicit deferred
-    // debt (R29 / plan 04-02), not invented here.
     IntervalOneMinute -> seconds % 60 == 0
     IntervalThreeMinute -> seconds % 180 == 0
     IntervalFifteenMinute -> seconds % 900 == 0
     IntervalThirtyMinute -> seconds % 1800 == 0
     IntervalOneHour -> seconds % 3600 == 0
     IntervalFourHour -> seconds % 14_400 == 0
-    IntervalOneDay -> True
-    IntervalOneWeek -> True
-    IntervalOneMonth -> True
+    IntervalOneDay -> seconds % 86_400 == 0
+    IntervalOneWeek -> { seconds + 259_200 } % 604_800 == 0
+    IntervalOneMonth -> is_first_day_of_month_utc(seconds)
   }
+}
+
+/// Whether the unix-second instant falls on 00:00:00 UTC of the 1st day of a
+/// month in the proleptic Gregorian calendar. Pure integer O(1) arithmetic
+/// (Hinnant's `civil_from_days` decomposition, 1970-01-01 civil offset
+/// 719_468 days); exact for leap February (29 days) and 30/31-day months.
+fn is_first_day_of_month_utc(seconds: Int) -> Bool {
+  let days = seconds / 86_400
+  let z = days + 719_468
+  let era = z / 146_097
+  let doe = z - era * 146_097
+  let yoe = { doe - doe / 1460 + doe / 36_524 - doe / 146_096 } / 365
+  let doy = doe - { 365 * yoe + yoe / 4 - yoe / 100 }
+  let mp = { 5 * doy + 2 } / 153
+  let day = doy - { 153 * mp + 2 } / 5 + 1
+  day == 1
 }

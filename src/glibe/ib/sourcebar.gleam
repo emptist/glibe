@@ -69,6 +69,24 @@
 //// 数据源都有明确的特别字段来判别，对于没有特别字段的，当然这个option就是
 //// 没有啦". So `to_sourcebar(..)` fills `closed: None` — never a fabricated Bool.
 ////
+//// CLOSURE BOUNDARY CONTRACT (22-14, R115.2; `timeframe.sourcebar_gate` accepts
+//// `None` and refuses only `Some(False)` because `None` = flag absent):
+//// - `reqRealTimeBars` delivers one COMPLETED 5s bar per push (official doc
+////   https://www.interactivebrokers.com/docs/tws-api/doc/md/5-second-bars).
+////   Only `accumulate` output from a boundary arrival is a completed target
+////   period (`accumulate` emits on the next bucket's first 5s bar and keeps
+////   that bar as the new growing bucket).
+//// - `reqHistoricalData` with `keepUpToDate = false` delivers a one-time batch
+////   terminated by `historicalDataEnd` (official doc
+////   https://interactivebrokers.github.io/tws-api/historical_bars.html). With
+////   `keepUpToDate = true`, `historicalDataUpdate` delivers *"updates of the
+////   most recent partial five-second bar"* — UNFINISHED snapshots. Because
+////   `to_sourcebar` cannot mark IB `closed` as `Some(False)` honestly, adapters
+////   wired in 22-11c MUST NOT feed `historicalDataUpdate` partial snapshots
+////   straight into `ingest_sourcebar`: they must compose/accumulate them to
+////   period completion in provider space first (or carry explicit unclosed
+////   marking when that adapter contract is designed).
+////
 //// TRANSFORM vs COMPOSE — two DIFFERENT jobs, never merged (owner 2026-11-30):
 //// - "转化" (transform) = `to_sourcebar(..)` below: ONE just-arrived `IbSourceBar`
 ////   variant becomes the matching standard `SourceBar` variant, immediately,
@@ -506,7 +524,10 @@ pub fn to_sourcebar(ib_sourcebar: IbSourceBar) -> Result(SourceBar, Nil) {
 // MERGES into it: the first open is kept, the high is the largest, the low
 // is the smallest, the close is the latest, the volume is the sum, and
 // wap / count are the latest. An arrival ON the boundary CLOSES the period:
-// the whole grown bar is emitted and the growing value goes back to None.
+// the whole grown bar is emitted AND the arriving boundary bar opens the
+// next period's growing value (it is the next period's FIRST five-second
+// bar — `time` is the bar's start per TWS `realtimeBar`, so dropping it or
+// resetting growing to `None` loses the next bucket's open and first 5s).
 //
 // Gleam cannot build a variant generically — a constructor takes its fields
 // one by one — so each of the nine system periods has its own branch below.
@@ -526,7 +547,10 @@ pub fn accumulate(
       case
         interval.sourcebar_closed(target_interval, arriving_ib_sourcebar.time)
       {
-        True -> #(Some(growing_ib_sourcebar), None)
+        True -> #(
+          Some(growing_ib_sourcebar),
+          Some(first_ib_sourcebar(arriving_ib_sourcebar, target_interval)),
+        )
         False -> #(
           None,
           Some(merged_ib_sourcebar(
