@@ -16,6 +16,7 @@ import glibe/api/sourcebar.{
 }
 import glibe/api/symbol
 import glibe/binance/account as baccount
+import glibe/binance/kline
 import glibe/broker.{type Broker, BinanceBroker, IBBroker}
 import glibe/desk.{type Desk, Desk}
 import glibe/desk_ingest
@@ -212,4 +213,129 @@ pub fn ingest_sourcebar_does_not_overwrite_existing_broker_accounts_test() {
   let assert BinanceBroker(instruments: _, accounts: accounts) = found_broker
   assert dict.size(accounts) == 1
   assert dict.get(accounts, account_key) == Ok(baccount.BinanceAccount)
+}
+
+fn ws_one_minute_kline(
+  offset_seconds: Int,
+  is_closed: Bool,
+  close: Float,
+) -> kline.BinanceRealtimeKline {
+  kline.BinanceRealtimeKlineOneMinute(
+    open_time: timestamp.from_unix_seconds(1_499_040_000 + offset_seconds),
+    close_time: timestamp.from_unix_seconds(1_499_040_059 + offset_seconds),
+    symbol: "BTCUSDT",
+    first_trade_id: 1,
+    last_trade_id: 2,
+    open: close -. 1.0,
+    high: close +. 1.0,
+    low: close -. 2.0,
+    close: close,
+    volume: 10.0,
+    number_of_trades: 2,
+    is_closed: is_closed,
+    quote_asset_volume: 100.0,
+    taker_buy_base_asset_volume: 5.0,
+    taker_buy_quote_asset_volume: 50.0,
+    ignore: "0",
+  )
+}
+
+/// R115.2 / card ① (Binance official `k.x` = "Is this kline closed?"):
+/// `sourcebar_gate` refuses `closed == Some(False)` with its OWN typed
+/// rejection constructor, NOT `Unqualified` (the OHLCV numbers below ARE
+/// valid — price checker `validate` alone accepts this bar).
+pub fn sourcebar_gate_rejects_explicitly_unclosed_some_false_test() {
+  let forming =
+    SourceBarOneMinute(
+      timestamp: timestamp.from_unix_seconds(1_499_040_000),
+      open: 100.0,
+      high: 102.0,
+      low: 99.0,
+      close: 101.0,
+      volume: 100,
+      closed: Some(False),
+    )
+  // Numeric price check passes — proving it is `closed` that refuses it.
+  assert sourcebar.validate(forming) == Ok(forming)
+  assert timeframe.sourcebar_gate(forming)
+    == Error(sourcebar.SourceBarRejectionNotClosed)
+}
+
+/// `None` means "provider API has no closed flag" (IB, owner 2026-11-30),
+/// NOT "unclosed": gate accepts `None` and `Some(True)` when OHLCV qualifies.
+pub fn sourcebar_gate_accepts_some_true_and_none_test() {
+  let base =
+    SourceBarOneMinute(
+      timestamp: timestamp.from_unix_seconds(1_499_040_000),
+      open: 100.0,
+      high: 102.0,
+      low: 99.0,
+      close: 101.0,
+      volume: 100,
+      closed: Some(True),
+    )
+  assert timeframe.sourcebar_gate(base) == Ok(base)
+  let no_flag = SourceBarOneMinute(..base, closed: None)
+  assert timeframe.sourcebar_gate(no_flag) == Ok(no_flag)
+}
+
+/// Closed-set pin: `SourceBarRejectionNotClosed` is distinct from
+/// `SourceBarRejectionUnqualified` and both arms are matched exhaustively.
+pub fn sourcebar_gate_not_closed_and_unqualified_are_distinct_test() {
+  assert sourcebar.SourceBarRejectionNotClosed
+    != sourcebar.SourceBarRejectionUnqualified
+  let reasons = [
+    sourcebar.SourceBarRejectionNotClosed,
+    sourcebar.SourceBarRejectionUnqualified,
+  ]
+  list.each(reasons, fn(r) {
+    let tag = case r {
+      sourcebar.SourceBarRejectionNotClosed -> "not-closed"
+      sourcebar.SourceBarRejectionUnqualified -> "unqualified"
+    }
+    assert tag != ""
+  })
+  Nil
+}
+
+/// Method doc card ① gap end-to-end: glibe has no separate live-feed drop
+/// layer (frozen glib `live.gleam` dropped unclosed klines). A Binance WS
+/// kline with `is_closed = False` (`closed = Some(False)`) must NOT pass
+/// `ingest_sourcebar`: typed gate error, no new dict entry, no `archived`
+/// advance, no `sourcebar_list` record — the next closed bar lands at idx 1.
+pub fn ingest_sourcebar_blocks_binance_ws_forming_kline_end_to_end_test() {
+  let assert Ok(closed_first) =
+    kline.realtime_kline_to_sourcebar(ws_one_minute_kline(0, True, 101.0))
+  let assert Ok(desk1) =
+    desk_ingest.ingest_sourcebar(
+      Desk(dict.new()),
+      request_with(seed_broker(), closed_first),
+    )
+  assert dict.size(timeframe_of(desk1).databar_dict) == 1
+
+  let assert Ok(forming_ws) =
+    kline.realtime_kline_to_sourcebar(ws_one_minute_kline(60, False, 109.0))
+  assert forming_ws.closed == Some(False)
+  let outcome =
+    desk_ingest.ingest_sourcebar(desk1, request_with(seed_broker(), forming_ws))
+  let assert Error(rejection) = outcome
+    as "Binance WS forming kline must be rejected, never ingested"
+  assert rejection
+    == desk_ingest.IngestErrorGateRejected(
+      sourcebar.SourceBarRejectionNotClosed,
+    )
+
+  // After the refusal, the next CLOSED bar archives at idx 1 with no gap or
+  // ghost entry at idx 2 and `sourcebar_list` records only closed bars.
+  let assert Ok(third_ws) =
+    kline.realtime_kline_to_sourcebar(ws_one_minute_kline(120, True, 103.0))
+  let assert Ok(desk2) =
+    desk_ingest.ingest_sourcebar(desk1, request_with(seed_broker(), third_ws))
+  let tf2 = timeframe_of(desk2)
+  assert dict.size(tf2.databar_dict) == 2
+  assert list.length(tf2.sourcebar_list) == 2
+  let assert Some(archived) = tf2.archived_databar
+  assert archived.idx == 1
+  assert archived.close == 103.0
+  assert dict.get(tf2.databar_dict, 2) == Error(Nil)
 }
