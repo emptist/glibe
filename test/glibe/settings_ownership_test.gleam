@@ -33,25 +33,27 @@ pub fn main() {
 pub fn settings_ownership_shape_test() {
   let _line: fn(timeframe.Timeframe) -> timeframe.Timeframe =
     timeframe.databar_processing
-  let _indicator: fn(timeframe.Timeframe, config.IndicatorNumbers) ->
-    timeframe.Timeframe = timeframe.indicator
-  let _leaves: fn(timeframe.Timeframe, Int) -> timeframe.Timeframe =
-    timeframe.leaves
-  let _branches: fn(timeframe.Timeframe, Int) -> timeframe.Timeframe =
-    timeframe.branches
+  let _sma_step: fn(timeframe.Timeframe, config.SmaWindowSettings) ->
+    timeframe.Timeframe = timeframe.calc_sma_series
+  let _bb: fn(timeframe.Timeframe, config.BollingerSettings) ->
+    timeframe.Timeframe = timeframe.calc_bb
+  let _kdj: fn(timeframe.Timeframe, config.KdjSettings) -> timeframe.Timeframe =
+    timeframe.calc_kdj
+  let _branch_steps: List(
+    fn(timeframe.Timeframe, config.BranchSettings) -> timeframe.Timeframe,
+  ) = [timeframe.leaves, timeframe.branches]
   Nil
 }
 
-/// A closed Interval maps TOTALly to one interval's numbers. No Result, no
+/// A closed Interval maps TOTALly to one interval's slices. No Result, no
 /// default-on-miss: the closed set says which nine answers exist.
 pub fn settings_for_interval_is_total_test() {
   let one_hour = config.settings_for(interval.IntervalOneHour)
-  let assert Ok(from_table) =
-    config.for_interval_default(interval.IntervalOneHour)
-  assert one_hour == from_table
+  assert one_hour.bollinger.sma_for_bbm == config.MovingAverageMedium
+  assert one_hour.branch.branch_exit_leaf_size == 40
   let one_week = config.settings_for(interval.IntervalOneWeek)
-  assert one_week.indicators.sma_for_bbm == config.SmaSmall
-  assert one_week.branch_exit_leaf_size == 8
+  assert one_week.bollinger.sma_for_bbm == config.MovingAverageSmall
+  assert one_week.branch.branch_exit_leaf_size == 8
   Nil
 }
 

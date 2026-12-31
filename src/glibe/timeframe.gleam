@@ -128,8 +128,8 @@ import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/bollinger
 import glibe/branch.{type DataBranch}
 import glibe/config.{
-  type IndicatorNumbers, type SmaSeries, SmaHuge, SmaLarge, SmaMedium, SmaSmall,
-  SmaTiny,
+  type BollingerSettings, type BranchSettings, type KdjSettings,
+  type SmaWindowSettings,
 }
 import glibe/databar.{type DataBar}
 import glibe/indicator
@@ -371,10 +371,16 @@ pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
     Ok(qualified) -> {
       let settings = config.settings_for(sourcebar.interval(qualified))
       timeframe
-      |> indicator(settings.indicators)
+      |> calc_sma_series(settings.sma_tiny)
+      |> calc_sma_series(settings.sma_small)
+      |> calc_sma_series(settings.sma_medium)
+      |> calc_sma_series(settings.sma_large)
+      |> calc_sma_series(settings.sma_huge)
+      |> calc_bb(settings.bollinger)
+      |> calc_kdj(settings.kdj)
       |> bar_admitted
-      |> leaves(settings.branch_exit_leaf_size)
-      |> branches(settings.branch_exit_leaf_size)
+      |> leaves(settings.branch)
+      |> branches(settings.branch)
       |> apply_manual_strategy
     }
   }
@@ -422,38 +428,11 @@ pub fn bar_admitted(timeframe: Timeframe) -> Timeframe {
   }
 }
 
-/// The `indicator` working — an INNER PIPE (owner 2026-12-08: *"管道中套管道"*).
-/// It is the form-only grouping of the technical-indicator computation: its
-/// body is one step per indicator, and each step calls the pure function in
-/// its own module (sma / bollinger / kdj), passing only the values it needs.
-/// There is NO `compute_bar` black box — that was the "混杂庞杂 function" the
-/// owner ruled out. Every step takes and returns a `Timeframe`, so the whole
-/// indicator set can be read as one classic Gleam pipe and each step is a
-/// self-contained computation that could run on its own process.
-pub fn indicator(
-  timeframe: Timeframe,
-  settings: IndicatorNumbers,
-) -> Timeframe {
-  timeframe
-  |> calc_sma_series(settings, SmaTiny)
-  |> calc_sma_series(settings, SmaSmall)
-  |> calc_sma_series(settings, SmaMedium)
-  |> calc_sma_series(settings, SmaLarge)
-  |> calc_sma_series(settings, SmaHuge)
-  |> calc_bb(settings)
-  |> calc_kdj(settings)
-}
-
-/// The Bollinger step: the band and the σ state, written onto the bar in
-/// hand. Owner 2026-12-12 (verbatim): *"其实不就是 config里面用enum设置了bbm用什么吗？
-/// 这种复杂不是说你的代码多高深，是说多么冗余… 需要那么横跨多个module各种imports
-/// 然后得到一个就在鼻子底下的数值？"* and *"因为你计算布林线的过程就是用的
-/// working_databar.sma_xxxxxx 结果所以根本不可能那么的啰嗦和隐蔽"*.
-/// ⇒ the whole step is ONE call into the module that owns the band
-/// (`bollinger.band(..)`): it reads the centre off the bar, keeps the σ state
-/// in O(1), and hands back the finished bar. No `sma.sma_of` / `sma.size_of`
-/// round trip across modules (both are gone; R99 / R99.1).
-pub fn calc_bb(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
+/// The Bollinger step: a thin adapter calling `bollinger.band(..)` in the
+/// module that owns the band, handing it ONLY the `BollingerSettings` slice
+/// (contract `22-05-TIMEFRAME-CONTRACT.md` §2/§3). `working_databar` is in the
+/// field; `None` is a no-op.
+pub fn calc_bb(timeframe: Timeframe, settings: BollingerSettings) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) ->
@@ -469,8 +448,9 @@ pub fn calc_bb(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
   }
 }
 
-/// The KDJ step: a thin adapter calling `kdj.kdj_stream(..)` in its own module.
-pub fn calc_kdj(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
+/// The KDJ step: a thin adapter calling `kdj.kdj_stream(..)` in its own module,
+/// handing it ONLY the `KdjSettings` slice. `None` is a no-op.
+pub fn calc_kdj(timeframe: Timeframe, settings: KdjSettings) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) ->
@@ -486,14 +466,14 @@ pub fn calc_kdj(timeframe: Timeframe, settings: IndicatorNumbers) -> Timeframe {
   }
 }
 
-/// ONE step per series — the thin adapter in the `indicator` inner pipe: it
-/// has the `Timeframe`, and hands the bar, the previous bar, the settled bars
-/// and the settings to `sma.sma_series(..)` — the module that owns the series'
-/// field and the O(1) recurrence (glib `sma.gleam:94`).
-fn calc_sma_series(
+/// ONE step per SMA series: hands the bar in hand, the previous bar
+/// (`archived_databar` field), the settled dict (class B leaving bar only)
+/// and the `SmaWindowSettings` slice to `sma.sma_series` — the module that owns
+/// the five `sma_*` fields. `series` lives inside the slice (`settings.series`).
+/// Subject first, returns the same `Timeframe` (R40 / R41).
+pub fn calc_sma_series(
   timeframe: Timeframe,
-  settings: IndicatorNumbers,
-  series: SmaSeries,
+  settings: SmaWindowSettings,
 ) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
@@ -505,7 +485,6 @@ fn calc_sma_series(
           timeframe.archived_databar,
           timeframe.databar_dict,
           settings,
-          series,
         )),
       )
   }
@@ -518,7 +497,7 @@ fn calc_sma_series(
 /// lists are research records, NOT a mechanism: `branches(..)` reads the settled
 /// FIELD, never a list. `settings` is a pipe-call argument (R40-A / R46): the
 /// significance threshold is the branch's own number, never a Timeframe field.
-pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
+pub fn leaves(timeframe: Timeframe, settings: BranchSettings) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) -> {
@@ -602,14 +581,14 @@ pub fn leaves(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
         insert_if_significant(
           yin_leaf_settled,
           working_databar,
-          branch_exit_leaf_size,
+          settings.branch_exit_leaf_size,
           timeframe.signif_yin_leaf_dict,
         )
       let signif_yang_leaf_dict =
         insert_if_significant(
           yang_leaf_settled,
           working_databar,
-          branch_exit_leaf_size,
+          settings.branch_exit_leaf_size,
           timeframe.signif_yang_leaf_dict,
         )
       // R40/R42: settled leaves are FIELDS, not a tuple handed to branches;
@@ -674,7 +653,7 @@ fn insert_if_significant(
 /// OWN closing count, glib `config.gleam:259-274`) to hand to
 /// `branch.next_yang_branch(..)` / `next_yin_branch(..)`. It arrives as a pipe-call
 /// argument (R40-A / R50), never as a `Timeframe` field (R46).
-pub fn branches(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
+pub fn branches(timeframe: Timeframe, settings: BranchSettings) -> Timeframe {
   case timeframe.working_databar {
     None -> timeframe
     Some(working_databar) -> {
@@ -711,7 +690,7 @@ pub fn branches(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
             yin_leaf_settled,
             growing_yin_leaf,
             yang_recognised,
-            branch_exit_leaf_size,
+            settings.branch_exit_leaf_size,
           )
         None -> #(None, timeframe.growing_yang_branch)
       }
@@ -723,7 +702,7 @@ pub fn branches(timeframe: Timeframe, branch_exit_leaf_size: Int) -> Timeframe {
             yang_leaf_settled,
             growing_yang_leaf,
             yin_recognised,
-            branch_exit_leaf_size,
+            settings.branch_exit_leaf_size,
           )
         None -> #(None, timeframe.growing_yin_branch)
       }

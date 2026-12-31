@@ -30,6 +30,7 @@ import gleeunit
 import glibe/action.{type Action}
 import glibe/api/sourcebar
 import glibe/branch
+import glibe/config
 import glibe/databar.{type DataBar, DataBar}
 import glibe/indicator
 import glibe/leaf
@@ -88,8 +89,8 @@ fn tf_working(
   fixture.timeframe_with(Some(working_databar), settled)
 }
 
-fn settings(branch_exit_leaf_size: Int) -> Int {
-  branch_exit_leaf_size
+fn settings(branch_exit_leaf_size: Int) -> config.BranchSettings {
+  config.BranchSettings(branch_exit_leaf_size: branch_exit_leaf_size)
 }
 
 // --- branch_size / start_end_move (Option contract) ---------------------------

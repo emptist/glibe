@@ -40,7 +40,10 @@ import glibe/binance/account as baccount
 import glibe/binance/kline.{type BinanceKline}
 import glibe/branch
 import glibe/broker.{type Broker}
-import glibe/config.{type IndicatorNumbers}
+import glibe/config.{
+  type BollingerSettings, type BranchSettings, type KdjSettings,
+  type SmaWindowSettings,
+}
 import glibe/databar.{type DataBar}
 import glibe/desk.{type Desk}
 import glibe/id.{type AccountId, type BrokerId, string_to_broker_id}
@@ -59,9 +62,12 @@ pub fn main() {
 /// never a Timeframe field (R46) and never the whole bag. A step that takes a
 /// bar, or returns anything but `Timeframe`, fails to compile here.
 pub fn pipeline_steps_shape_test() {
-  let _indicator: fn(Timeframe, IndicatorNumbers) -> Timeframe =
-    timeframe.indicator
-  let _with_int: List(fn(Timeframe, Int) -> Timeframe) = [
+  let _sma_step: fn(Timeframe, SmaWindowSettings) -> Timeframe =
+    timeframe.calc_sma_series
+  let _bb_step: fn(Timeframe, BollingerSettings) -> Timeframe =
+    timeframe.calc_bb
+  let _kdj_step: fn(Timeframe, KdjSettings) -> Timeframe = timeframe.calc_kdj
+  let _branch_steps: List(fn(Timeframe, BranchSettings) -> Timeframe) = [
     timeframe.leaves,
     timeframe.branches,
   ]

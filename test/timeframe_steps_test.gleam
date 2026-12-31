@@ -30,19 +30,53 @@ pub fn main() {
 /// window; small/large/huge are large, so a single settled bar drives every
 /// series through the warm-up branch. `sma_for_bbm` is parameterised so a test
 /// can prove the SELECTED centre is used — never a hard-coded `sma_medium`.
-fn settings() -> config.IndicatorNumbers {
-  settings_for_bbm(config.SmaMedium)
+fn settings() -> config.IntervalSettings {
+  settings_for_bbm(config.MovingAverageMedium)
 }
 
-fn settings_for_bbm(series: config.SmaSeries) -> config.IndicatorNumbers {
-  // The eleven fields live in `test/fixture.gleam`; this test changes only the
-  // two windows it needs to be hand-computable, plus the width it was written
-  // with.
-  config.IndicatorNumbers(
-    ..fixture.indicator_numbers_with_centre(series),
-    sma_tiny_window_size: 2,
-    sma_medium_window_size: 2,
-    bb_multiplier: 1.99,
+fn settings_for_bbm(series: config.MovingAverage) -> config.IntervalSettings {
+  // Small hand-computable windows for tiny/medium (2); small/large/huge keep
+  // their production windows so warm-up holds for a single settled bar.
+  // Built directly from slice constructors — no `settings_for` call needed.
+  let bb_window = case series {
+    config.MovingAverageTiny -> 2
+    config.MovingAverageSmall -> 70
+    config.MovingAverageMedium -> 2
+    config.MovingAverageLarge -> 252
+    config.MovingAverageHuge -> 504
+  }
+  config.IntervalSettings(
+    sma_tiny: config.SmaWindowSettings(
+      series: config.MovingAverageTiny,
+      window_size: 2,
+    ),
+    sma_small: config.SmaWindowSettings(
+      series: config.MovingAverageSmall,
+      window_size: 70,
+    ),
+    sma_medium: config.SmaWindowSettings(
+      series: config.MovingAverageMedium,
+      window_size: 2,
+    ),
+    sma_large: config.SmaWindowSettings(
+      series: config.MovingAverageLarge,
+      window_size: 252,
+    ),
+    sma_huge: config.SmaWindowSettings(
+      series: config.MovingAverageHuge,
+      window_size: 504,
+    ),
+    bollinger: config.BollingerSettings(
+      sma_for_bbm: series,
+      bb_multiplier: 1.99,
+      window_size: bb_window,
+    ),
+    kdj: config.KdjSettings(
+      kdj_window_size: 7,
+      kdj_k_period: 3,
+      kdj_m_period: 10,
+    ),
+    branch: config.BranchSettings(branch_exit_leaf_size: 40),
   )
 }
 
@@ -104,11 +138,27 @@ fn computed(timeframe: timeframe.Timeframe) -> DataBar {
   computed_with(timeframe, settings())
 }
 
+fn indicator_steps(
+  timeframe: timeframe.Timeframe,
+  s: config.IntervalSettings,
+) -> timeframe.Timeframe {
+  // The seven inner indicator steps of `databar_processing`'s straight pipe
+  // (contract §3.2: no `indicator` wrapper function between them).
+  timeframe
+  |> timeframe.calc_sma_series(s.sma_tiny)
+  |> timeframe.calc_sma_series(s.sma_small)
+  |> timeframe.calc_sma_series(s.sma_medium)
+  |> timeframe.calc_sma_series(s.sma_large)
+  |> timeframe.calc_sma_series(s.sma_huge)
+  |> timeframe.calc_bb(s.bollinger)
+  |> timeframe.calc_kdj(s.kdj)
+}
+
 fn computed_with(
   timeframe: timeframe.Timeframe,
-  s: config.IndicatorNumbers,
+  s: config.IntervalSettings,
 ) -> DataBar {
-  let out = timeframe.indicator(timeframe, s)
+  let out = indicator_steps(timeframe, s)
   let assert option.Some(bar) = out.working_databar
   bar
 }
@@ -172,7 +222,7 @@ pub fn indicator_preserves_identity_and_list_test() {
   let previous_databar = databar_at(0, 20.0, 21.0, 19.0, 20.0)
   let working_databar = databar_at(1, 30.0, 35.0, 25.0, 0.0)
   let timeframe = with_working(working_databar, [previous_databar])
-  let out = timeframe.indicator(timeframe, settings())
+  let out = indicator_steps(timeframe, settings())
   assert dict.get(out.databar_dict, previous_databar.idx)
     == Ok(previous_databar)
   let assert option.Some(result) = out.working_databar
@@ -261,13 +311,13 @@ pub fn indicator_bb_m_uses_selected_sma_series_test() {
   let small =
     computed_with(
       with_working(working_databar, [previous_databar]),
-      settings_for_bbm(config.SmaSmall),
+      settings_for_bbm(config.MovingAverageSmall),
     )
   assert small.bb_m == 25.0
   let large =
     computed_with(
       with_working(working_databar, [previous_databar]),
-      settings_for_bbm(config.SmaLarge),
+      settings_for_bbm(config.MovingAverageLarge),
     )
   assert large.bb_m == 35.0
   Nil

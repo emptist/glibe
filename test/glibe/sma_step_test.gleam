@@ -23,14 +23,13 @@
 ////     bar 2: one held, none left → (1·10 + 20) / 2                   ⇒ 15
 ////     bar 3: full window → (2·15 + 30 − 10) / 2                      ⇒ 25
 
-import fixture
 import gleam/dict
 import gleam/option.{type Option, None, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/api/sourcebar.{SourceBarOneMinute}
 import glibe/config.{
-  type IndicatorNumbers, type SmaSeries, IndicatorNumbers, SmaMedium, SmaTiny,
+  type SmaWindowSettings, MovingAverageTiny, SmaWindowSettings,
 }
 import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
@@ -56,19 +55,15 @@ fn a_bar(idx: Int, close: Float) -> DataBar {
 
 /// The indicator numbers with the TINY window at 2 (so the means are
 /// hand-computable) — ONE field changed, not eleven copied.
-fn tiny_window_of_two() -> IndicatorNumbers {
-  IndicatorNumbers(
-    ..fixture.indicator_numbers_with_centre(SmaMedium),
-    sma_tiny_window_size: 2,
-  )
+fn tiny_window_of_two() -> SmaWindowSettings {
+  SmaWindowSettings(series: MovingAverageTiny, window_size: 2)
 }
 
 /// The three means, hand-computed: 10, then 15, then 25.
 pub fn the_hand_computed_means_land_on_the_bar_test() {
   let settings = tiny_window_of_two()
 
-  let first =
-    sma.sma_series(a_bar(0, 10.0), None, dict.new(), settings, SmaTiny)
+  let first = sma.sma_series(a_bar(0, 10.0), None, dict.new(), settings)
   assert first.sma_tiny == 10.0 as "nothing settled: the mean is the bar itself"
 
   let second =
@@ -77,7 +72,6 @@ pub fn the_hand_computed_means_land_on_the_bar_test() {
       Some(first),
       dict.from_list([#(0, first)]),
       settings,
-      SmaTiny,
     )
   assert second.sma_tiny == 15.0 as "one bar held, none left: (1·10 + 20) / 2"
 
@@ -87,7 +81,6 @@ pub fn the_hand_computed_means_land_on_the_bar_test() {
       Some(second),
       dict.from_list([#(0, first), #(1, second)]),
       settings,
-      SmaTiny,
     )
   assert third.sma_tiny == 25.0
     as "full window: the bar that left is subtracted, (2·15 + 30 − 10) / 2"
@@ -98,7 +91,7 @@ pub fn each_series_writes_its_own_field_test() {
   let settings = tiny_window_of_two()
   let bar = a_bar(0, 10.0)
 
-  let tiny = sma.sma_series(bar, None, dict.new(), settings, SmaTiny)
+  let tiny = sma.sma_series(bar, None, dict.new(), settings)
   assert tiny.sma_tiny == 10.0
   assert tiny.sma_small == 0.0
   assert tiny.sma_medium == 0.0
@@ -119,7 +112,6 @@ pub fn the_previous_bar_is_handed_in_test() {
       Some(previous),
       dict.from_list([#(0, previous)]),
       settings,
-      SmaTiny,
     )
   assert computed.sma_tiny == 60.0
     as "(1·100 + 20) / 2 — the previous bar's carried mean is what continues"
@@ -132,8 +124,7 @@ pub fn the_series_is_computed_by_one_entrance_test() {
     DataBar,
     Option(DataBar),
     dict.Dict(Int, DataBar),
-    IndicatorNumbers,
-    SmaSeries,
+    SmaWindowSettings,
   ) -> DataBar = sma.sma_series
   Nil
 }
@@ -145,8 +136,7 @@ pub fn the_series_is_computed_by_one_entrance_test() {
 /// When `archived_databar` is `None`, the previous bar IS absent — a record at
 /// `idx - 1` sitting in `databar_dict` must NOT be read in its place.
 pub fn previous_bar_comes_from_archived_databar_not_from_dict_test() {
-  let settings =
-    IndicatorNumbers(..tiny_window_of_two(), sma_tiny_window_size: 5)
+  let settings = SmaWindowSettings(..tiny_window_of_two(), window_size: 5)
   // working idx = 3 ⇒ held = 3 < window = 5; no leaving bar at idx - window.
   let working = a_bar(3, 100.0)
   // Dict holds an idx - 1 = 2 bar with close 20.0 — a trap: reading it would
@@ -158,7 +148,6 @@ pub fn previous_bar_comes_from_archived_databar_not_from_dict_test() {
       None,
       dict.from_list([#(2, a_bar(2, 20.0))]),
       settings,
-      SmaTiny,
     )
   assert out.sma_tiny == 100.0
     as "archived_databar is None: no previous bar exists"

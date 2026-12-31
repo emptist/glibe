@@ -1,156 +1,94 @@
 //// The moving averages — the five SMA series and the O(1) recurrence they run.
 ////
-//// WHY IT IS ONE MODULE (glib `sma.gleam` owns exactly the same thing: the
-//// series' FIELDS and the recurrence): frozen glib has `sma.gleam` as a
-//// separate file, and NAMING.md 1.19 / 1.20 (one class, one module) plus R50
-//// (one module, one ownership relation) put the five series' fields here,
-//// with the recurrence they share.
+//// WHY IT IS ONE MODULE (glib `sma.gleam` owns the series' fields and the
+//// recurrence they run): R50 (one module, one ownership relation) puts the
+//// five series' fields here, with the recurrence they share.
 ////
-//// WHAT IT LOOKS LIKE NOW (owner 2026-12-25, verbatim): *"参数设计应该使用完整
-//// type records，不应该拆成数字，如果为了抽象出一种方法而搞数字游戏，那不如不要
-//// 抽象"*. The abstraction has TWO users — the five SMA series and KDJ's M — so
-//// it stays; what goes is the number game. The recurrence takes the RECORDS
-//// themselves — the bar in hand, the previous bar, the settled bars — and hands
-//// back the FINISHED bar.
-////
-//// glib's shape, with the carrier changed (list → dict, the previous bar
-//// handed in — owner 2026-12-11, R94 §1.1):
-////   glib `sma.gleam:60`  `sma(working, databar_list, size, raw_of, mean_of,
-////                          set_mean) -> DataBar`   ← the recurrence
-////   glib `sma.gleam:94`  `sma_series(working, databar_list, settings, name)`
-////                                                     ← one series, wired up
-//// glib's name→field TRANSLATION (`sma_of` / `set_sma_of` / `size_of`) is NOT
-//// copied: owner 2026-12-12, verbatim: *"我不可能说 sma_of, set_sma_of 这种烂名字"*
-//// ⇒ the series' field and window are spelled out HERE, in the one place that
-//// uses them.
+//// SHAPE (contract `22-05-TIMEFRAME-CONTRACT.md` §5.2, plan `22-08-PLAN.md` §1.3):
+//// the pure Float recurrence is ONE 1-record function `sma_mean` with zero
+//// closure parameters, and each module reads and writes its OWN `DataBar`
+//// fields (`sma_series` writes the five `sma_*` fields; `kdj` writes `m` from
+//// `k`). No `raw_of` / `mean_of` / `set_mean` closures cross modules.
 
 import gleam/dict.{type Dict}
-import gleam/int
 import gleam/option.{type Option, None, Some}
 import glibe/config.{
-  type IndicatorNumbers, type SmaSeries, SmaHuge, SmaLarge, SmaMedium, SmaSmall,
-  SmaTiny,
+  type SmaWindowSettings, MovingAverageHuge, MovingAverageLarge,
+  MovingAverageMedium, MovingAverageSmall, MovingAverageTiny,
 }
 import glibe/databar.{type DataBar, DataBar}
 
-/// ONE series — the moving average of the closes, written onto THAT series'
-/// field (glib `sma.gleam:94`, the translation spelled out instead of hidden
-/// behind `sma_of` / `set_sma_of` / `size_of`).
+/// The five inputs to one O(1) moving-average step, carried as ONE record
+/// (R107). `held` is the working bar's own `idx` (continuous from 0, so it IS
+/// the count of settled bars — no `dict.size(..)` O(n) walk). `previous_mean`
+/// comes off `archived_databar` (`None` when there is no previous bar).
+/// `leaving` is `Some` when the window's far-end bar is present in the dict.
+pub type SmaMeanInput {
+  SmaMeanInput(
+    window_size: Int,
+    held: Int,
+    previous_mean: Option(Float),
+    arriving: Float,
+    leaving: Option(Float),
+  )
+}
+
+/// The O(1) moving average of the closes for ONE series (`settings.series`),
+/// written onto THAT series' `sma_*` field on the bar in hand.
 ///
 ///   `working_databar`  — the bar being worked;
-///   `archived_databar` — the PREVIOUS bar, carrying that series' mean;
-///   `databar_dict`     — the settled bars, keyed by idx: the bar that LEAVES
-///                        the window is further back than the previous bar;
-///   `settings`         — the indicator numbers, whole: this series' window;
-///   `series`           — WHICH series this is (`config.sma_for_bbm` names it).
+///   `archived_databar` — the PREVIOUS bar held by the archive step (R110);
+///   `databar_dict`     — settled bars by idx, read ONLY for the bar leaving
+///                        the window (class B — further back than previous);
+///   `settings`         — `SmaWindowSettings` slice (`series` + `window_size`).
+///
+/// WRITES: only `settings.series`' own `sma_*` field on `working_databar`.
 pub fn sma_series(
   working_databar: DataBar,
   archived_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
-  settings: IndicatorNumbers,
-  series: SmaSeries,
+  settings: SmaWindowSettings,
 ) -> DataBar {
-  let mean_of = fn(databar: DataBar) -> Float {
-    case series {
-      SmaTiny -> databar.sma_tiny
-      SmaSmall -> databar.sma_small
-      SmaMedium -> databar.sma_medium
-      SmaLarge -> databar.sma_large
-      SmaHuge -> databar.sma_huge
-    }
-  }
-  let set_mean = fn(databar: DataBar, value: Float) -> DataBar {
-    case series {
-      SmaTiny -> DataBar(..databar, sma_tiny: value)
-      SmaSmall -> DataBar(..databar, sma_small: value)
-      SmaMedium -> DataBar(..databar, sma_medium: value)
-      SmaLarge -> DataBar(..databar, sma_large: value)
-      SmaHuge -> DataBar(..databar, sma_huge: value)
-    }
-  }
-  let window = case series {
-    SmaTiny -> settings.sma_tiny_window_size
-    SmaSmall -> settings.sma_small_window_size
-    SmaMedium -> settings.sma_medium_window_size
-    SmaLarge -> settings.sma_large_window_size
-    SmaHuge -> settings.sma_huge_window_size
-  }
-  sma(
-    working_databar,
-    archived_databar,
-    databar_dict,
-    window,
-    fn(databar) { databar.close },
-    mean_of,
-    set_mean,
-  )
-}
-
-/// THE RECURRENCE — glib `sma.gleam:60-67`, with the carrier changed: the
-/// settled bars are a `Dict` keyed by idx (not a list), and the previous bar is
-/// HANDED IN (owner 2026-12-11, R94 §1.1).
-///
-/// The mean is the O(1) sliding one: add the arriving value, subtract the one
-/// that left the window — never the mean of an array (UC-64). Three branches,
-/// and the numbers do not move when the carriers change:
-///   no previous bar  → the arriving value IS the mean;
-///   warm-up          → (held * previous_mean + arriving) / (held + 1);
-///   full window      → (window * previous_mean + arriving - leaving) / window.
-///
-///   `raw_of`    — reads the value to average off a bar (the close for the
-///                 five series, K for KDJ's M);
-///   `mean_of`   — reads the carried mean off a settled bar;
-///   `set_mean`  — writes the new mean onto the bar in hand.
-pub fn sma(
-  working_databar: DataBar,
-  archived_databar: Option(DataBar),
-  databar_dict: Dict(Int, DataBar),
-  window: Int,
-  raw_of: fn(DataBar) -> Float,
-  mean_of: fn(DataBar) -> Float,
-  set_mean: fn(DataBar, Float) -> DataBar,
-) -> DataBar {
-  let arriving = raw_of(working_databar)
-  // The previous bar comes in as an ARGUMENT (owner 2026-12-09, R94 §1.1): it
-  // is the bar the archive step HELD, and it carries the mean this bar
-  // continues from. R110 (owner 2026-12-29): read it off that record with 0
-  // cost; `None` means no previous bar exists — never looked up in the dict.
+  let window = settings.window_size
   let previous_mean = case archived_databar {
-    Some(previous) -> Some(mean_of(previous))
+    Some(previous) ->
+      Some(case settings.series {
+        MovingAverageTiny -> previous.sma_tiny
+        MovingAverageSmall -> previous.sma_small
+        MovingAverageMedium -> previous.sma_medium
+        MovingAverageLarge -> previous.sma_large
+        MovingAverageHuge -> previous.sma_huge
+      })
     None -> None
   }
-  // Owner 2026-12-13: the number of settled bars is the working bar's own
-  // ordinal (`working_databar.idx`) — the ordinal is continuous from 0, so it
-  // IS the count. A `dict.size(..)` CALL would be O(n) where this is O(1), and
-  // it would make the caller compute a number the module can derive itself.
-  let held = working_databar.idx
-  // The bar LEAVING the window is read from the dict: it is further back than
-  // the previous bar, and the window's own definition needs it (R93 §3.1.1
-  // class B — R94 §2: "not a defect").
   let leaving = case dict.get(databar_dict, working_databar.idx - window) {
-    Ok(old) -> Some(raw_of(old))
+    Ok(old) -> Some(old.close)
     Error(_) -> None
   }
-  let value = case previous_mean {
-    // Nothing settled: the mean is this bar's own value.
-    None -> arriving
-    Some(previous) ->
-      case held >= window {
-        // Fewer settled than the span: divide by the bars held, no leaving.
-        False -> {
-          let divisor = int.to_float(held)
-          { divisor *. previous +. arriving } /. { divisor +. 1.0 }
-        }
-        // Full window: add arriving, subtract the bar that left.
-        True -> {
-          let divisor = int.to_float(window)
-          let leaving_value = case leaving {
-            Some(value) -> value
-            None -> previous
-          }
-          { divisor *. previous +. arriving -. leaving_value } /. divisor
-        }
-      }
+  let value =
+    sma_mean(SmaMeanInput(
+      window_size: window,
+      held: working_databar.idx,
+      previous_mean: previous_mean,
+      arriving: working_databar.close,
+      leaving: leaving,
+    ))
+  case settings.series {
+    MovingAverageTiny -> DataBar(..working_databar, sma_tiny: value)
+    MovingAverageSmall -> DataBar(..working_databar, sma_small: value)
+    MovingAverageMedium -> DataBar(..working_databar, sma_medium: value)
+    MovingAverageLarge -> DataBar(..working_databar, sma_large: value)
+    MovingAverageHuge -> DataBar(..working_databar, sma_huge: value)
   }
-  set_mean(working_databar, value)
+}
+
+/// THE RECURRENCE — pure Float arithmetic over `SmaMeanInput`, no record
+/// unpacking outside it and no closures. Three branches (unchanged formula):
+///   `previous_mean` None → `arriving`;
+///   `held < window_size` (warm-up) → `(held*prev + arriving)/(held + 1)`;
+///   full window → `(window*prev + arriving - leaving)/window` (`leaving=None`
+///   falls back to `previous`, identical to the old body).
+/// READS: every field of `input`. WRITES: returns one `Float` mean.
+pub fn sma_mean(input: SmaMeanInput) -> Float {
+  todo as "22-08 sma_mean pure recurrence pending RED"
 }

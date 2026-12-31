@@ -38,9 +38,15 @@
 //// computation assigned to it is done. Owner's verbatim words are in
 //// `docs/RULINGS.md` (2026-11-15 执行注记).
 ////
-//// R19 status: 4 bodies filled — `all` / `to_string(..)` / `from_string(..)` (the
+//// R19 status: bodies filled — `to_string(..)` / `from_string(..)` (the
 //// `Interval` codec pair) and `sourcebar_closed(..)` (the unix grid test,
 //// R27 / R29). No `todo` remains here.
+////
+//// OWNER ANNOTATION (verbatim, closed in 22-08): originally above `all()`;
+//// that list is gone from `src/` (per-interval values come from total `case`
+//// functions in `config.gleam` and literal lists in tests), owner text kept
+//// verbatim and unmodified:
+//// <**human: 这里的 Interval 明显是一个多变体type呀，也就是其他语言的enum，为什么使用方要用到他的list？这不是头上长头吗？**>
 
 import gleam/time/timestamp.{type Timestamp}
 
@@ -65,26 +71,6 @@ pub type Interval {
   IntervalOneWeek
   /// One month.
   IntervalOneMonth
-}
-
-/// <**human: 这里的 Interval 明显是一个多变体type呀，也就是其他语言的enum，为什么使用方要用到他的list？这不是头上长头吗？**>
-/// The closed set of all nine intervals, in `Interval`'s constructor order.
-/// This list is the one assertion about the system's interval set (glib
-/// `interval.gleam:84-86`); config's completeness check and the round-trip test
-/// read it. Adding a constructor makes `to_string(..)` / `from_string(..)` / `sourcebar_closed(..)`
-/// fail to compile until every arm names it, which is what keeps this list honest.
-pub fn all() -> List(Interval) {
-  [
-    IntervalOneMinute,
-    IntervalThreeMinute,
-    IntervalFifteenMinute,
-    IntervalThirtyMinute,
-    IntervalOneHour,
-    IntervalFourHour,
-    IntervalOneDay,
-    IntervalOneWeek,
-    IntervalOneMonth,
-  ]
 }
 
 /// The exchange wire spelling. Boundary data, never a constructor name.

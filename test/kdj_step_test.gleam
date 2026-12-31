@@ -13,14 +13,13 @@
 //// assertion goes through `kdj.kdj_stream` — the one entrance that must
 //// survive — and the numbers are hand-checkable.
 
-import fixture
 import gleam/dict
 import gleam/float
 import gleam/option.{None, Some}
 import gleam/time/timestamp
 import gleeunit
 import glibe/api/sourcebar
-import glibe/config.{type IndicatorNumbers, SmaMedium}
+import glibe/config.{type KdjSettings, KdjSettings}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/kdj
 
@@ -50,11 +49,10 @@ fn a_bar(
   sourcebar.to_databar(qualified, idx)
 }
 
-/// The indicator numbers — the eleven fields live in `test/fixture.gleam`, the
-/// one place that list lives (owner 2026-12-12: the duplication in the test
-/// tree is a real defect).
-fn indicator_numbers() -> IndicatorNumbers {
-  fixture.indicator_numbers_with_centre(SmaMedium)
+/// The KDJ settings slice (production values: window 7, K/D period 3, M period
+/// 10 — `kdj` reads only these three fields).
+fn kdj_settings() -> KdjSettings {
+  KdjSettings(kdj_window_size: 7, kdj_k_period: 3, kdj_m_period: 10)
 }
 
 /// A flat window — the bar in hand is its own whole window (there is no
@@ -69,7 +67,7 @@ pub fn a_flat_window_gives_the_neutral_fifty_test() {
       a_bar(0, 10.0, 10.0, 10.0, 10.0),
       None,
       dict.new(),
-      indicator_numbers(),
+      kdj_settings(),
     )
   assert computed_databar.rsv == 50.0
   assert computed_databar.k == 50.0
@@ -94,7 +92,7 @@ pub fn a_nearly_flat_window_still_divides_test() {
       a_bar(0, 10.0, 10.00005, 10.0, 10.0000125),
       None,
       dict.new(),
-      indicator_numbers(),
+      kdj_settings(),
     )
   assert float.loosely_equals(computed_databar.rsv, 25.0, 0.0001)
 }
@@ -110,7 +108,7 @@ pub fn the_oscillator_follows_the_formula_test() {
       a_bar(0, 10.0, 12.0, 9.0, 11.0),
       None,
       dict.new(),
-      indicator_numbers(),
+      kdj_settings(),
     )
   assert float.loosely_equals(computed_databar.rsv, 66.66666666666667, 0.0001)
   assert float.loosely_equals(computed_databar.k, 55.55555555555556, 0.0001)
@@ -140,7 +138,7 @@ pub fn the_archived_bar_carries_the_recurrence_test() {
       a_bar(1, 10.0, 12.0, 9.0, 11.0),
       Some(archived_databar),
       dict.new(),
-      indicator_numbers(),
+      kdj_settings(),
     )
   // RSV is unchanged (the window is this bar alone); K = (2/3)·40 + (1/3)·RSV
   // with RSV = 66.666… ⇒ 48.888…
@@ -157,7 +155,7 @@ pub fn the_window_extrema_land_on_the_bar_test() {
       a_bar(3, 10.0, 12.0, 9.0, 11.0),
       None,
       dict.new(),
-      indicator_numbers(),
+      kdj_settings(),
     )
   assert computed_databar.kdj_h == 12.0
   assert computed_databar.kdj_l == 9.0
@@ -219,7 +217,7 @@ pub fn kdj_rescan_after_extreme_leaves_hand_calculated_test() {
       a_bar(7, 14.0, 16.0, 12.0, 14.0),
       Some(archived_databar),
       bars,
-      indicator_numbers(),
+      kdj_settings(),
     )
   assert computed_databar.kdj_h == 25.0
   assert computed_databar.kdj_h_idx == 3
@@ -267,7 +265,7 @@ pub fn kdj_rescan_excludes_leaving_bar_test() {
       a_bar(7, 14.0, 20.0, 12.0, 15.0),
       Some(archived_databar),
       bars,
-      indicator_numbers(),
+      kdj_settings(),
     )
   assert computed_databar.kdj_h == 23.0
   assert computed_databar.kdj_h_idx == 6
@@ -309,7 +307,7 @@ pub fn kdj_rescan_tie_keeps_earliest_idx_test() {
       a_bar(7, 15.0, 20.0, 12.0, 17.0),
       Some(archived_databar),
       bars,
-      indicator_numbers(),
+      kdj_settings(),
     )
   assert computed_databar.kdj_h == 25.0
   assert computed_databar.kdj_h_idx == 2

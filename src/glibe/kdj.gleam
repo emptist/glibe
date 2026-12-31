@@ -36,7 +36,7 @@ import gleam/dict.{type Dict}
 import gleam/float
 import gleam/int
 import gleam/option.{type Option, None, Some}
-import glibe/config.{type IndicatorNumbers}
+import glibe/config.{type KdjSettings}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 
@@ -82,7 +82,7 @@ pub fn kdj_stream(
   working_databar: DataBar,
   archived_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
-  settings: IndicatorNumbers,
+  settings: KdjSettings,
 ) -> DataBar {
   let extrema =
     rsv_extrema(
@@ -148,37 +148,41 @@ pub fn kdj_stream(
     +. alpha
     *. k
   let j = 3.0 *. k -. 2.0 *. d
-  // M: the plain mean of the last `kdj_m_period` K values, carried as `m` by
-  // the general SMA recurrence over `k` — add the arriving `k`, subtract the
-  // one that left. No mean of an array (UC-64). The previous bar's `m` is the
-  // carried mean; the window is the bar in hand plus the `kdj_m_period - 1`
-  // before it, exactly as the SMA series.
-  //
-  // The recurrence is `sma.sma(..)` — the SAME one the five series run, over
-  // `k` this time (glib `kdj.gleam:56` calls `sma.sma(..)` the same way).
-  // The bar LEAVING the window is read from the dict inside it (R93 §3.1.1
-  // class B — further back than the previous bar, and the window's own
-  // definition needs it).
-  let computed_databar =
-    DataBar(
-      ..working_databar,
-      k: k,
-      d: d,
-      j: j,
-      rsv: rsv,
-      kdj_h: extrema.kdj_h,
-      kdj_h_idx: extrema.kdj_h_idx,
-      kdj_l: extrema.kdj_l,
-      kdj_l_idx: extrema.kdj_l_idx,
-    )
-  sma.sma(
-    computed_databar,
-    archived_databar,
-    databar_dict,
-    settings.kdj_m_period,
-    fn(databar) { databar.k },
-    fn(databar) { databar.m },
-    fn(databar, value) { DataBar(..databar, m: value) },
+  // M: the plain mean of the last `kdj_m_period` K values over `k` — add the
+  // arriving `k`, subtract the one that left. KDJ reads and writes its OWN
+  // fields (`k` arriving / leaving, `m` carried mean) and hands only the
+  // pure Float numbers to `sma.sma_mean` (contract §5.2 — no getter/setter
+  // closures across modules). The bar LEAVING the window is read from the
+  // dict (R93 §3.1.1 class B — further back than `archived_databar`).
+  let previous_m = case archived_databar {
+    Some(bar) -> Some(bar.m)
+    None -> None
+  }
+  let leaving_k = case
+    dict.get(databar_dict, working_databar.idx - settings.kdj_m_period)
+  {
+    Ok(old) -> Some(old.k)
+    Error(_) -> None
+  }
+  let m =
+    sma.sma_mean(sma.SmaMeanInput(
+      window_size: settings.kdj_m_period,
+      held: working_databar.idx,
+      previous_mean: previous_m,
+      arriving: k,
+      leaving: leaving_k,
+    ))
+  DataBar(
+    ..working_databar,
+    k: k,
+    d: d,
+    j: j,
+    rsv: rsv,
+    m: m,
+    kdj_h: extrema.kdj_h,
+    kdj_h_idx: extrema.kdj_h_idx,
+    kdj_l: extrema.kdj_l,
+    kdj_l_idx: extrema.kdj_l_idx,
   )
 }
 

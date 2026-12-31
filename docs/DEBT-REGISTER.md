@@ -46,7 +46,6 @@
 | `lower_case_type_name` | `branch.gleam` | 类型的展示名 |
 | `enter_exit_move` · `start_end_move` · `branch_size` | `branch.gleam` | 枝的进出与规模 |
 | `recognised_start_idx` | `branch.gleam` | 识别起点 |
-| `for_interval_default` | `config.gleam:263` | 每个周期的默认配置 |
 | `accumulate` | `ib/sourcebar.gleam:515` | IB 五秒 bar ⇒ 目标周期的合成；**IB provider 未接线 ⇒ 还没有调用者**（owner 12-16：本来有，后来重写遗漏了应用）⇒ **欠账，登记不删** |
 
 ## 4. 孤儿包装 —— **batch 21-08-2 已删**（2026-12-27）
@@ -77,5 +76,6 @@
 |---|---|---|---|
 | `check` | `src/glibe/trading/price_filter.gleam` | **骨架**：手动价格过滤纯函数，`todo` 待 22-10 修订版 RED 后填体（不依赖 broker 下单类型） | 22-10（修订版） |
 | `account_entry_applied` | `src/glibe/trading/trading_management.gleam` | **骨架暂停（R115.1）**：`AccountEntry` 属预先抽象的通用交易入口，owner R115.1 禁非 OOP 式预抽象 ⇒ **暂停填 body**，去留（替换/移 `deprecated/`）由 Binance API 研究裁定 | 22-13 裁定后 |
+| `ingest_sourcebar` | `src/glibe/desk_ingest.gleam` | **入口（薄路由入口）**：跨三层 Dict 的唯一 ingest 路由入口，调用方是测试与未来 provider 边界（provider 接线在 22-11b/22-11c）；22-08 Step B 为 `todo`，同批 RED→GREEN 填体 | 22-11b/c provider 接线 |
 
 - **已结清**：`action.gleam` 的 `to_string`（22-06 已填体，`cd1e52e`，`191 passed`；旧 `trading/signal.gleam` 已在 22-06 删除）。

@@ -39,7 +39,8 @@ import gleam/int
 import gleam/option.{type Option, None, Some}
 import gleam/result
 import glibe/config.{
-  type IndicatorNumbers, SmaHuge, SmaLarge, SmaMedium, SmaSmall, SmaTiny,
+  type BollingerSettings, MovingAverageHuge, MovingAverageLarge,
+  MovingAverageMedium, MovingAverageSmall, MovingAverageTiny,
 }
 import glibe/databar.{type DataBar, DataBar}
 
@@ -82,28 +83,20 @@ pub fn band(
   working_databar: DataBar,
   archived_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
-  settings: IndicatorNumbers,
+  settings: BollingerSettings,
 ) -> DataBar {
-  // The centre and its window — TWO look-ups by the selected series, the way
-  // glib does it (`sma_of(working, settings.sma_for_bbm)` +
-  // `size_of(settings, settings.sma_for_bbm)`, glib `indicator.gleam:45` and
-  // `bollinger.gleam:165`), but spelled out HERE instead of behind those two
-  // helpers (owner 2026-12-12: *"我不可能说 sma_of, set_sma_of 这种烂名字"*).
-  // No tuple: a pair of unnamed slots is the smell R103 bans.
+  // The centre is the SMA the `BollingerSettings.sma_for_bbm` slice selects,
+  // read straight off the bar in hand; the matching window size is already
+  // resolved in `settings.window_size` by `config.settings_for` (contract
+  // `22-05-TIMEFRAME-CONTRACT.md` §2.2 — no second lookup of the five windows).
   let bb_m = case settings.sma_for_bbm {
-    SmaTiny -> working_databar.sma_tiny
-    SmaSmall -> working_databar.sma_small
-    SmaMedium -> working_databar.sma_medium
-    SmaLarge -> working_databar.sma_large
-    SmaHuge -> working_databar.sma_huge
+    MovingAverageTiny -> working_databar.sma_tiny
+    MovingAverageSmall -> working_databar.sma_small
+    MovingAverageMedium -> working_databar.sma_medium
+    MovingAverageLarge -> working_databar.sma_large
+    MovingAverageHuge -> working_databar.sma_huge
   }
-  let window_size = case settings.sma_for_bbm {
-    SmaTiny -> settings.sma_tiny_window_size
-    SmaSmall -> settings.sma_small_window_size
-    SmaMedium -> settings.sma_medium_window_size
-    SmaLarge -> settings.sma_large_window_size
-    SmaHuge -> settings.sma_huge_window_size
-  }
+  let window_size = settings.window_size
   // The carried state is the PREVIOUS bar's (glib `bollinger.gleam:166-169`).
   let previous_state = case archived_databar {
     Some(databar) ->

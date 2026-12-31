@@ -28,14 +28,53 @@
 import gleam/option.{None, Some}
 import gleam/result
 import glibe/api/interval.{type Interval}
-import glibe/api/sourcebar.{type SourceBar}
+import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/api/symbol.{type Symbol}
-import glibe/broker
+import glibe/broker.{type Broker}
 import glibe/databar.{type DataBar}
 import glibe/desk.{type Desk}
 import glibe/id.{type BrokerId}
 import glibe/instrument
 import glibe/timeframe
+
+/// The inputs `ingest_sourcebar` needs to route ONE arriving `SourceBar`:
+/// `broker_id` and `symbol` are the `Desk` and `Broker` holder keys; the
+/// interval comes from `sourcebar.interval(of: sourcebar)` (never a duplicate
+/// parameter); `missing_broker` is the provider-chosen `Broker` constructor
+/// value used ONLY if `Desk.brokers` has no entry for `broker_id` (R86/R64).
+/// READS: all four fields by `ingest_sourcebar`. WRITES: never mutated.
+pub type IngestRequest {
+  IngestRequest(
+    broker_id: BrokerId,
+    symbol: Symbol,
+    missing_broker: Broker,
+    sourcebar: SourceBar,
+  )
+}
+
+/// Typed business failure of `ingest_sourcebar` (R13 closed set, R21 prefix;
+/// never `Error(Nil)` for distinct failure kinds). `IngestErrorGateRejected`
+/// carries the price checker's `SourceBarRejection` and leaves `Desk` untouched;
+/// `IngestErrorBarNotAdmitted` reports an inner-pipe admission drop and never
+/// returns or writes back a stale `archived_databar` (defect D1).
+pub type IngestError {
+  IngestErrorGateRejected(SourceBarRejection)
+  IngestErrorBarNotAdmitted
+}
+
+/// ONE thin route across the three holder levels (contract §4): gate the
+/// `SourceBar` FIRST (`timeframe.sourcebar_gate`), then resolve/birth holders
+/// by each level's own read/birth pair, run `timeframe.sourcebar_ingested`,
+/// confirm a bar landed at the expected idx (never an old `archived_databar`
+/// standing in for a dropped bar — D1), and write back with each level's own
+/// `put_*`. Pure `Desk -> Result(Desk, IngestError)` value work (R33/R50).
+/// READS: `desk`, `request`. WRITES: returns a new `Desk` or an `IngestError`.
+pub fn ingest_sourcebar(
+  desk: Desk,
+  request: IngestRequest,
+) -> Result(Desk, IngestError) {
+  todo as "22-08 ingest_sourcebar thin route pending RED"
+}
 
 /// Feed ONE qualified SourceBar into the Desk at the identity
 /// `(broker_id, symbol, interval)`. Runs the single domain door and processing

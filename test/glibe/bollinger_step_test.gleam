@@ -36,7 +36,8 @@ import gleeunit
 import glibe/api/sourcebar.{SourceBarOneMinute}
 import glibe/bollinger
 import glibe/config.{
-  type IndicatorNumbers, IndicatorNumbers, SmaHuge, SmaMedium, SmaSmall, SmaTiny,
+  type BollingerSettings, BollingerSettings, MovingAverageHuge,
+  MovingAverageMedium, MovingAverageSmall, MovingAverageTiny,
 }
 import glibe/databar.{type DataBar, DataBar}
 import glibe/timeframe
@@ -81,8 +82,12 @@ fn bar_with_five_smas(
 
 /// The indicator numbers with the Bollinger centre on the MEDIUM line — the
 /// canonical ones (the eleven fields live in `fixture`, not in this file).
-fn centre_on_medium() -> IndicatorNumbers {
-  fixture.indicator_numbers_with_centre(SmaMedium)
+fn centre_on_medium() -> BollingerSettings {
+  BollingerSettings(
+    sma_for_bbm: MovingAverageMedium,
+    bb_multiplier: 2.0,
+    window_size: 140,
+  )
 }
 
 fn timeframe_with(bar: DataBar) -> timeframe.Timeframe {
@@ -109,7 +114,11 @@ pub fn calc_bb_centre_follows_the_configured_line_test() {
   let centre_from_small_line =
     timeframe.calc_bb(
       timeframe_with(bar),
-      fixture.indicator_numbers_with_centre(SmaSmall),
+      BollingerSettings(
+        sma_for_bbm: MovingAverageSmall,
+        bb_multiplier: 2.0,
+        window_size: 70,
+      ),
     )
   assert bb_m_of(centre_from_small_line) == 2.0
     as "the config selected the SMALL line, so the centre is its value"
@@ -117,7 +126,11 @@ pub fn calc_bb_centre_follows_the_configured_line_test() {
   let centre_from_huge_line =
     timeframe.calc_bb(
       timeframe_with(bar),
-      fixture.indicator_numbers_with_centre(SmaHuge),
+      BollingerSettings(
+        sma_for_bbm: MovingAverageHuge,
+        bb_multiplier: 2.0,
+        window_size: 504,
+      ),
     )
   assert bb_m_of(centre_from_huge_line) == 5.0
     as "the config selected the HUGE line, so the centre is ITS value"
@@ -125,7 +138,11 @@ pub fn calc_bb_centre_follows_the_configured_line_test() {
   let centre_from_tiny_line =
     timeframe.calc_bb(
       timeframe_with(bar),
-      fixture.indicator_numbers_with_centre(SmaTiny),
+      BollingerSettings(
+        sma_for_bbm: MovingAverageTiny,
+        bb_multiplier: 2.0,
+        window_size: 7,
+      ),
     )
   assert bb_m_of(centre_from_tiny_line) == 1.0
     as "the config selected the TINY line, so the centre is its value"
@@ -139,7 +156,7 @@ pub fn the_band_is_computed_by_one_entrance_test() {
     DataBar,
     Option(DataBar),
     dict.Dict(Int, DataBar),
-    IndicatorNumbers,
+    BollingerSettings,
   ) -> DataBar = bollinger.band
   Nil
 }
@@ -195,8 +212,7 @@ pub fn the_welford_state_lands_on_the_bar_test() {
 ///           first one, close 10.0) is removed → n=1, mean=10.0, m2=0.0
 /// ⇒ the state is exactly what it was before the addition.
 pub fn adding_then_removing_returns_to_the_original_state_test() {
-  let settings =
-    IndicatorNumbers(..centre_on_medium(), sma_medium_window_size: 1)
+  let settings = BollingerSettings(..centre_on_medium(), window_size: 1)
 
   let first = bollinger.band(a_bar(0, 10.0, 10.0), None, dict.new(), settings)
   assert first.sigma_n == 1
@@ -240,7 +256,7 @@ pub fn the_seven_lines_land_on_the_bar_test() {
 /// 1.0 and the width is 1.0, so the raw lower edge is 1.0 − 1.0·2 = −1 ⇒ the
 /// floored edge is 1.0 · 1e−6.
 pub fn the_lower_edge_is_floored_test() {
-  let settings = IndicatorNumbers(..centre_on_medium(), bb_multiplier: 1.0)
+  let settings = BollingerSettings(..centre_on_medium(), bb_multiplier: 1.0)
 
   let first = bollinger.band(a_bar(0, 8.0, 1.0), None, dict.new(), settings)
   let second =
@@ -267,7 +283,7 @@ pub fn the_lower_edge_is_floored_test() {
 ///   l1 = 0.382·8  + 0.618·10 = 9.236,
 ///   l2 = 0.618·8  + 0.382·10 = 8.764.
 pub fn the_inner_lines_blend_at_382_and_618_test() {
-  let settings = IndicatorNumbers(..centre_on_medium(), bb_multiplier: 1.0)
+  let settings = BollingerSettings(..centre_on_medium(), bb_multiplier: 1.0)
 
   let first = bollinger.band(a_bar(0, 8.0, 10.0), None, dict.new(), settings)
   let second =
