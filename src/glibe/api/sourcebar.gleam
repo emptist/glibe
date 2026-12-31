@@ -127,19 +127,17 @@ import glibe/databar.{type DataBar, DataBar}
 /// 部分，是用来区别当前这个sourcebar是否已经走完的…标准SourceBar 仅需一个
 /// closed: option(Boolean) field, 即可提取数据源这类信息。并不是所有的数据源
 /// 都有明确的特别字段来判别，对于没有特别字段的，当然这个option就是没有啦"*.
-/// `closed` carries the ONE difference owner identified across sources
-/// (verbatim 2026-11-30): *"各门各派的类型再千变万化，基本要素一致，不同的
-/// 部分，是用来区别当前这个sourcebar是否已经走完的…标准SourceBar 仅需一个
-/// closed: option(Boolean) field, 即可提取数据源这类信息。并不是所有的数据源
-/// 都有明确的特别字段来判别，对于没有特别字段的，当然这个option就是没有啦"*.
 /// It is filled at the provider's conversion exit FROM THAT PROVIDER'S OWN
-/// FIELD, never invented here: `binance` has `close_time` and fills
-/// `Some(True)` when the exchange clock says the period ended
-/// (`history.decode_klines(..)` filters `close_time_ms <= exchange_now_ms`);
-/// `ib` has NO such field in its official eight (`time/open/high/low/close/
-/// volume/WAP/barCount`) so its `to_sourcebar(..)` fills `None`. A `None` means
-/// "this provider does not tell us", not "unclosed" — the two are distinct
-/// because the type is `Option(Bool)`, not `Bool`.
+/// FIELD, never invented here: Binance WS `realtime_kline_to_sourcebar` maps
+/// `k.x` (`is_closed`) to `Some(Bool)`; Binance REST fills `Some(True)` after
+/// `history.decode_klines` filtered unclosed candles by `close_time` vs
+/// exchange server time; `ib` has NO such field in its official eight
+/// (`time/open/high/low/close/volume/WAP/count`) so its `to_sourcebar(..)`
+/// fills `None`. A `None` means "this provider does not tell us", not
+/// "unclosed" — the two are distinct because the type is `Option(Bool)`.
+/// Reader: `timeframe.sourcebar_gate(..)` refuses `Some(False)` with
+/// `SourceBarRejectionNotClosed` and admits `Some(True)` and `None` to
+/// `validate(..)`.
 ///
 /// No `idx` field: the per-(broker,symbol,interval) continuous ordinal is the
 /// archived bar's idx plus one, not a source bar's (owner 2026-12-05, and

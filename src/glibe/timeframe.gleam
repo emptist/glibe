@@ -152,8 +152,9 @@ import glibe/sma
 /// 2026-11-30 the IB five-second composition that used to feed it happens
 /// inside `ib/sourcebar` (which produces IB variants and transforms them),
 /// and `instrument` no longer has a compose dispatch. This module never
-/// composes and never reads an `Interval` here. A `SourceBar` that has not
-/// closed is never passed to `sourcebar_gate(..)` (R39).
+/// composes and never reads an `Interval` here. A `SourceBar` with
+/// `closed: Some(False)` is refused by `sourcebar_gate(..)` and never reaches
+/// `sourcebar_to_databar(..)` or `databar_processing(..)`.
 ///
 /// The four growing twins are the owner's "four twins" (R1); `YinBranch` /
 /// `YangBranch` are his words (R2), and R4 names `growing_yang_branch` and
@@ -251,48 +252,35 @@ pub type Timeframe {
   )
 }
 
-/// The price checker's sourcebar_gate: ONE arriving standard `SourceBar`, already
-/// normalised from a data source's external bar (R28 / R8). It validates and
-/// records the qualified bar in `sourcebar_list`; it builds NO databar (owner
-/// 2026-12-06: *"sourcebar_gate() as its name only return sourcebar"*) — that
-/// birth is `sourcebar_to_databar(..)`'s, outside this gate. An unqualified one is
-/// refused with a typed reason; a `SourceBar` that has not closed is ignored
-/// and held nowhere (R39).
+/// The ONE door for the `SourceBar` (R8 / R39 / R95 / R115.2): ONE arriving
+/// standard `SourceBar`, already normalised from a data source's external bar
+/// (R28). It checks closure first — `closed == Some(False)` (the source's own
+/// API says unclosed, e.g. Binance WS `k.x = false`) is refused with
+/// `SourceBarRejectionNotClosed`; `Some(True)` and `None` go on to
+/// `sourcebar.validate(sourcebar)`. `None` means "this provider's API has no
+/// closed flag" (owner 2026-11-30), NOT "unclosed", and is accepted because
+/// closure on such channels is guaranteed by the provider boundary (IB 5s
+/// delivery contract / `ib/sourcebar.accumulate` bucket boundary).
+/// It builds NO databar and records NOTHING itself (owner 2026-12-06:
+/// *"sourcebar_gate() as its name only return sourcebar"*); recording in
+/// `sourcebar_list` and `DataBar` birth belong to the next step
+/// `sourcebar_to_databar(..)` (R95). An unqualified OHLCV bar is refused with
+/// `SourceBarRejectionUnqualified` (reject, never repair).
 ///
 /// The closed `SourceBar` carries its own interval as a variant, read by
-/// `sourcebar.interval(of:)`; that variant is the ONE type source of the
-/// interval — no separate `interval` argument (owner 2026-11-21 二选一: pass the
-/// sourcebar type OR the interval type, never both; the interval argument was
-/// a dead param and a second encoding of the same fact). A `Timeframe` does
-/// not know its own name, and no bar carries a period field. Composition
-/// ended upstream, so this `sourcebar_gate(..)` receives ONE closed `SourceBar` and never
-/// accumulates one. This gate is a DOOR (R95): it calls
-/// `sourcebar.validate(sourcebar)` and returns the qualified `SourceBar`
-/// unchanged (or a `SourceBarRejection`). It takes no `Timeframe`, holds no
-/// state, and touches no `idx` — `idx` is assigned downstream in
-/// `sourcebar_to_databar(..)` from `archived_databar.idx + 1` (owner 2026-12-15).
+/// `sourcebar.interval(of:)`; there is no separate `interval` argument
+/// (owner 2026-11-21 二选一). This gate is a stateless DOOR (R95): it takes no
+/// `Timeframe`, holds no state, and touches no `idx`.
 ///
 /// <**human: this function isnot fixed yet**>
 pub fn sourcebar_gate(
   sourcebar: SourceBar,
 ) -> Result(SourceBar, SourceBarRejection) {
-  // R8 / R39: the ONE door for the SOURCEBAR. validate rejects (never repairs);
-  // this gate builds NO databar and holds NO state — it hands back the
-  // QUALIFIED bar (owner 2026-12-06: *"sourcebar_gate() as its name only
-  // return sourcebar"*; owner 2026-12-11: *"sourcebar_gate(sourcebar:) //
-  // preparing sourcebar"*).
-  //
-  // Owner 2026-12-11 (R95): it no longer takes a `Timeframe` and no longer
-  // returns one — it is a DOOR, not a container operation. The bar is RECORDED
-  // (`sourcebar_list`) by the next step, `sourcebar_to_databar(..)`, which is the
-  // one that has the Timeframe as its subject.
-  //
-  // Composition of smaller→larger spans already happened in the source's own
-  // module (ib/sourcebar.gleam accumulate(..)). The ONE interval is carried
-  // by the bar's closed variant (2026-11-21 二选一): no separate `interval`
-  // argument — that was a dead param (WAE Unused) and a second encoding of the
-  // same fact.
-  sourcebar.validate(sourcebar)
+  // R115.2: source's own closed flag wins; `None` = flag absent (not unclosed).
+  case sourcebar.closed {
+    Some(False) -> Error(sourcebar.SourceBarRejectionNotClosed)
+    Some(True) | None -> sourcebar.validate(sourcebar)
+  }
 }
 
 /// THE HANDOVER between the two eras (owner 2026-12-11, R95): this is the
