@@ -39,10 +39,11 @@
 //// parked 2026-11-02: *"这个问题等到你做交易模块之前再说"*, `glib/docs/QUESTIONS.md:20`);
 //// no `Timeframe` field (S7); no `Account` read.
 ////
-//// READS: nothing (pure comparison over its request record).
-//// WRITES: `PriceCheckResult` returned to `trading_management` (and callers).
+//// READS: only its own PriceCheckRequest argument (pure comparison over numbers).
+//// WRITES: returns one PriceCheckResult to the caller (wiring into manual order
+//// entry awaits 22-13 / R115.1; no account is touched and no audio is played).
 ////
-//// R19 / GDLTDD status: SKELETON ONLY — `check` is `todo` until 22-10 RED.
+//// R19 / GDLTDD status: check body filled in 22-10 (RED 77e5084 to GREEN).
 
 /// Default tolerance recorded from owner `"b) 0.2% +/-"` (0.2% of the CMA).
 pub const default_tolerance: Float = 0.002
@@ -86,7 +87,22 @@ pub type PriceCheckResult {
 /// - `PriceSideSell` ⇒ `PriceCheckSilent` iff `price >=. reference_cma *. (1.0 -. tolerance)`, else `PriceCheckVoiceConfirmation`.
 ///
 /// Pure and total: reads neither `Timeframe` nor `Account`, performs no IO, and
-/// never modifies the requested price (`///` blocks only; boundary action is 22-10).
+/// never modifies the requested price.
 pub fn check(request: PriceCheckRequest) -> PriceCheckResult {
-  todo as "22-04 manual price_filter.check skeleton; RED in 22-10"
+  case request.side {
+    PriceSideBuy ->
+      case
+        request.price <=. request.reference_cma *. { 1.0 +. request.tolerance }
+      {
+        True -> PriceCheckSilent
+        False -> PriceCheckVoiceConfirmation
+      }
+    PriceSideSell ->
+      case
+        request.price >=. request.reference_cma *. { 1.0 -. request.tolerance }
+      {
+        True -> PriceCheckSilent
+        False -> PriceCheckVoiceConfirmation
+      }
+  }
 }
