@@ -152,3 +152,59 @@ pub fn previous_bar_comes_from_archived_databar_not_from_dict_test() {
   assert out.sma_tiny == 100.0
     as "archived_databar is None: no previous bar exists"
 }
+
+/// `sma_mean` shape: 1 record in (`SmaMeanInput`), 1 Float out — no closures.
+pub fn sma_mean_type_shape_test() {
+  let _mean: fn(sma.SmaMeanInput) -> Float = sma.sma_mean
+  Nil
+}
+
+/// `previous_mean = None` always yields `arriving`, even with a large `held`
+/// and a non-matching `leaving` value on the dict.
+pub fn sma_mean_no_previous_mean_is_arriving_test() {
+  assert sma.sma_mean(sma.SmaMeanInput(
+      window_size: 2,
+      held: 50,
+      previous_mean: None,
+      arriving: 42.0,
+      leaving: Some(999.0),
+    ))
+    == 42.0
+}
+
+/// Warm-up: `held = 1 < window = 2`, `prev = 10`, `arriving = 20` ⇒ 15.0.
+pub fn sma_mean_warm_up_branch_test() {
+  assert sma.sma_mean(sma.SmaMeanInput(
+      window_size: 2,
+      held: 1,
+      previous_mean: Some(10.0),
+      arriving: 20.0,
+      leaving: None,
+    ))
+    == 15.0
+}
+
+/// Full window: `(2*15 + 30 - 10) / 2 = 25.0` — the leaving close is subtracted.
+pub fn sma_mean_full_window_subtracts_leaving_test() {
+  assert sma.sma_mean(sma.SmaMeanInput(
+      window_size: 2,
+      held: 2,
+      previous_mean: Some(15.0),
+      arriving: 30.0,
+      leaving: Some(10.0),
+    ))
+    == 25.0
+}
+
+/// Full window with `leaving = None` falls back to `previous_mean`, identical
+/// to the old `sma` body: `(2*15 + 30 - 15) / 2 = 22.5` (migration locked).
+pub fn sma_mean_full_window_missing_leaving_falls_back_test() {
+  assert sma.sma_mean(sma.SmaMeanInput(
+      window_size: 2,
+      held: 2,
+      previous_mean: Some(15.0),
+      arriving: 30.0,
+      leaving: None,
+    ))
+    == 22.5
+}
