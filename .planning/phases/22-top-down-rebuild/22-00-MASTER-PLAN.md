@@ -290,7 +290,7 @@ bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scr
 
 - **任务 22-07：KDJ 四元 tuple → record（B1 正式落地）+ SMA/BB 签名骨架定案落地**（M，4–5 文件）
   - 做什么：RED —— KDJ 既有手算测试改走新接口（期望值一个数字不改）+ 新增"极值 record 连续两 bar 递推正确"测试 → 先红；GREEN —— `KdjHelper` record 替换四处 `#(Float, Int, Float, Int)`，
-    清 `SPLIT-TYPE-ALLOWED.txt` 对应条目并跑 `check-split-types.sh`（若脚本没抓出删掉 allowlist 的违规，做变异测试验机制有效，必要时增强脚本）；SMA `sma` 参数表按 22-05 实验定案改。
+    清 `SPLIT-TYPE-ALLOWED.txt` 对应条目并跑 `check-split-types.sh`（若脚本没抓出删掉 allowlist 的违规，做变异测试验机制有效，必要时增强脚本）；SMA `sma` 参数表按契约 `22-05-TIMEFRAME-CONTRACT.md` §7 批次切分并入 22-08（22-07 只做 `KdjHelper` record 化）。
   - 验收：`gleam test` 全绿；`#(Float, Int, Float, Int)` 在 `kdj.gleam` 中 **0 出现**；`SPLIT-TYPE-ALLOWED.txt` 行数严格减少；split 机制变异测试红证据在 SUMMARY。
   - 依赖：22-05。文件：`src` 2–3 个 + `test` 2 个以内。尺寸 M。
 

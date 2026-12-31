@@ -40,6 +40,23 @@ import glibe/config.{type IndicatorNumbers}
 import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 
+/// KDJ's intermediate window-extrema state (R103 `Kdj ⇒ KdjHelper`, R114 定名,
+/// R21 构造子全名). Replaces the former `#(Float, Int, Float, Int)` 4-tuple:
+/// named fields instead of positional `.0/.1/.2/.3` slots.
+/// READS: `rsv_extrema` (cached previous state), `fold_extrema` (fold step).
+/// WRITES: built and folded ONLY inside `kdj` module, then its four fields are
+/// written back onto `DataBar`'s `kdj_h`/`kdj_h_idx`/`kdj_l`/`kdj_l_idx`.
+pub type KdjHelper {
+  KdjHelper(kdj_h: Float, kdj_h_idx: Int, kdj_l: Float, kdj_l_idx: Int)
+}
+
+/// The class C window-rescan range and its source dict (R93 §3.1.1 class C,
+/// R107 record instead of separate dict/start/end arguments).
+/// Used ONLY on the amortised rescan path when a cached extreme leaves.
+pub type KdjWindow {
+  KdjWindow(databar_dict: Dict(Int, DataBar), start_idx: Int, end_idx: Int)
+}
+
 /// KDJ on the working databar, ported from glib `kdj.gleam:15-72`: RSV from
 /// the cached extremes (amortised O(1); the window is fetched once only when
 /// the leaving databar WAS an extreme), then K / D / J rolling with one alpha
@@ -67,7 +84,7 @@ pub fn kdj_stream(
   databar_dict: Dict(Int, DataBar),
   settings: IndicatorNumbers,
 ) -> DataBar {
-  let #(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx) =
+  let extrema =
     rsv_extrema(
       working_databar,
       archived_databar,
@@ -97,7 +114,12 @@ pub fn kdj_stream(
   //
   // glib is frozen and got this wrong; owner 2026-12-16: *"已经冻结的项目glib也
   // 可以犯错，所以你按照正确的去做就对了。"*
-  let rsv = case float.divide(working_databar.close -. kdj_l, kdj_h -. kdj_l) {
+  let rsv = case
+    float.divide(
+      working_databar.close -. extrema.kdj_l,
+      extrema.kdj_h -. extrema.kdj_l,
+    )
+  {
     Ok(quotient) -> quotient *. 100.0
     Error(_) -> 50.0
   }
@@ -144,10 +166,10 @@ pub fn kdj_stream(
       d: d,
       j: j,
       rsv: rsv,
-      kdj_h: kdj_h,
-      kdj_h_idx: kdj_h_idx,
-      kdj_l: kdj_l,
-      kdj_l_idx: kdj_l_idx,
+      kdj_h: extrema.kdj_h,
+      kdj_h_idx: extrema.kdj_h_idx,
+      kdj_l: extrema.kdj_l,
+      kdj_l_idx: extrema.kdj_l_idx,
     )
   sma.sma(
     computed_databar,
@@ -175,46 +197,54 @@ fn rsv_extrema(
   archived_databar: Option(DataBar),
   databar_dict: Dict(Int, DataBar),
   kdj_window_size: Int,
-) -> #(Float, Int, Float, Int) {
-  // The cached state is the previous bar's.
-  let #(cached_kdj_h, cached_kdj_h_idx, cached_kdj_l, cached_kdj_l_idx) = case
-    archived_databar
-  {
-    Some(databar) -> #(
-      databar.kdj_h,
-      databar.kdj_h_idx,
-      databar.kdj_l,
-      databar.kdj_l_idx,
-    )
-    None -> #(
-      working_databar.high,
-      working_databar.idx,
-      working_databar.low,
-      working_databar.idx,
-    )
+) -> KdjHelper {
+  // The cached state is the previous bar's (read off DataBar's own fields).
+  let cached = case archived_databar {
+    Some(databar) ->
+      KdjHelper(
+        kdj_h: databar.kdj_h,
+        kdj_h_idx: databar.kdj_h_idx,
+        kdj_l: databar.kdj_l,
+        kdj_l_idx: databar.kdj_l_idx,
+      )
+    None ->
+      KdjHelper(
+        kdj_h: working_databar.high,
+        kdj_h_idx: working_databar.idx,
+        kdj_l: working_databar.low,
+        kdj_l_idx: working_databar.idx,
+      )
   }
   // Phase 10 S1: same idx as the list version; only the carrier changed
   // (DICT-REFACTOR-ANALYSIS:62).
   let leaving_databar_idx = working_databar.idx - kdj_window_size
   case
-    leaving_databar_idx == cached_kdj_h_idx
-    || leaving_databar_idx == cached_kdj_l_idx
+    leaving_databar_idx == cached.kdj_h_idx
+    || leaving_databar_idx == cached.kdj_l_idx
   {
-    True -> batch_window(working_databar, databar_dict, kdj_window_size)
+    True ->
+      batch_window(
+        working_databar,
+        KdjWindow(
+          databar_dict: databar_dict,
+          start_idx: working_databar.idx - kdj_window_size + 1,
+          end_idx: working_databar.idx - 1,
+        ),
+      )
     False -> {
-      let kdj_h_idx = case working_databar.high >. cached_kdj_h {
+      let kdj_h_idx = case working_databar.high >. cached.kdj_h {
         True -> working_databar.idx
-        False -> cached_kdj_h_idx
+        False -> cached.kdj_h_idx
       }
-      let kdj_l_idx = case working_databar.low <. cached_kdj_l {
+      let kdj_l_idx = case working_databar.low <. cached.kdj_l {
         True -> working_databar.idx
-        False -> cached_kdj_l_idx
+        False -> cached.kdj_l_idx
       }
-      #(
-        float.max(cached_kdj_h, working_databar.high),
-        kdj_h_idx,
-        float.min(cached_kdj_l, working_databar.low),
-        kdj_l_idx,
+      KdjHelper(
+        kdj_h: float.max(cached.kdj_h, working_databar.high),
+        kdj_h_idx: kdj_h_idx,
+        kdj_l: float.min(cached.kdj_l, working_databar.low),
+        kdj_l_idx: kdj_l_idx,
       )
     }
   }
@@ -222,68 +252,40 @@ fn rsv_extrema(
 
 /// The window's extrema: the databar in hand plus the `kdj_window_size - 1`
 /// settled databars before it (glib `kdj.gleam:119-139`, `batch_window(..)`).
-/// Phase 10 S1: the old `list.take(..., size - 1)` becomes the contiguous idx
-/// range `working_databar.idx - size + 1 .. working_databar.idx - 1`
-/// (DICT-REFACTOR-ANALYSIS:64-65). O(kdj_window_size) only when a cached
-/// extreme left the window — the amortised path, not a per-bar full recompute.
-fn batch_window(
-  working_databar: DataBar,
-  databar_dict: Dict(Int, DataBar),
-  kdj_window_size: Int,
-) -> #(Float, Int, Float, Int) {
+/// The idx range is already carried by `window` (`start_idx`..`end_idx`,
+/// assembled in `rsv_extrema`). Amortised O(kdj_window_size) only when a
+/// cached extreme left the window — never a per-bar full recompute.
+fn batch_window(working_databar: DataBar, window: KdjWindow) -> KdjHelper {
   fold_window(
-    databar_dict,
-    working_databar.idx - kdj_window_size + 1,
-    working_databar.idx - 1,
-    #(
-      working_databar.high,
-      working_databar.idx,
-      working_databar.low,
-      working_databar.idx,
+    window,
+    KdjHelper(
+      kdj_h: working_databar.high,
+      kdj_h_idx: working_databar.idx,
+      kdj_l: working_databar.low,
+      kdj_l_idx: working_databar.idx,
     ),
   )
 }
 
-/// Walk the contiguous idx range once, folding each databar into the extrema.
-/// The `Error` arm is unreachable while idx starts at 0 and every archived bar
-/// is keyed by its own idx; skipping a missing key keeps the function total
-/// (core §7) instead of panicking.
-fn fold_window(
-  databar_dict: Dict(Int, DataBar),
-  idx: Int,
-  end_idx: Int,
-  extrema: #(Float, Int, Float, Int),
-) -> #(Float, Int, Float, Int) {
-  case idx > end_idx {
+/// Walk `window` once from `start_idx` to `end_idx`, folding each databar into
+/// the extrema. The `Error` arm is unreachable while idx starts at 0 and every
+/// archived bar is keyed by its own idx; skipping a missing key keeps the
+/// function total instead of panicking. Tail-recursive with record update.
+fn fold_window(window: KdjWindow, extrema: KdjHelper) -> KdjHelper {
+  case window.start_idx > window.end_idx {
     True -> extrema
     False -> {
-      let folded = case dict.get(databar_dict, idx) {
+      let folded = case dict.get(window.databar_dict, window.start_idx) {
         Ok(databar) -> fold_extrema(extrema, databar)
         Error(_) -> extrema
       }
-      fold_window(databar_dict, idx + 1, end_idx, folded)
+      fold_window(KdjWindow(..window, start_idx: window.start_idx + 1), folded)
     }
   }
 }
 
 /// One databar folded into the running high/low and their idx (the body of
-/// glib's `list.fold` lambda, unchanged).
-fn fold_extrema(
-  extrema: #(Float, Int, Float, Int),
-  databar: DataBar,
-) -> #(Float, Int, Float, Int) {
-  let kdj_h_idx = case databar.high >. extrema.0 {
-    True -> databar.idx
-    False -> extrema.1
-  }
-  let kdj_l_idx = case databar.low <. extrema.2 {
-    True -> databar.idx
-    False -> extrema.3
-  }
-  #(
-    float.max(extrema.0, databar.high),
-    kdj_h_idx,
-    float.min(extrema.2, databar.low),
-    kdj_l_idx,
-  )
+/// glib's `list.fold` lambda, unchanged arithmetic; named record fields).
+fn fold_extrema(extrema: KdjHelper, databar: DataBar) -> KdjHelper {
+  todo as "22-07 fold_extrema KdjHelper fold pending RED"
 }
