@@ -4,8 +4,11 @@
 ////
 //// This module owns `DataBranch` and its measurements: a function here
 //// constructs one, reads one of its four bars, or computes a measurement
-//// that a view projection reads (R20 / R30). **The application layer is
-//// MISSING** — glib had it, glibe's rewrite left it out (owner 2026-12-16).
+//// for a report or projection boundary (R20 / R30). In frozen glib those
+//// boundary readers were `web/branch_view.gleam` and `census.gleam`; glibe's
+//// Plushie View / report projection layer is a later milestone (22-00 master
+//// plan §5.4 line 203), so the measurement readers stay registered in
+//// `docs/DEBT-REGISTER.md` (R105: a missing reader is a gap, not a fake hook).
 //// `timeframe.branches(..)` reads the
 //// `Timeframe.yin_leaf_settled` / `yang_leaf_settled` fields, calls these
 //// functions, and writes `growing_yin_branch` / `growing_yang_branch` and
@@ -139,12 +142,22 @@ pub fn branch_size(branch: DataBranch) -> Option(Int) {
   }
 }
 
-/// The polarity name of a `YinBranch` or a
-/// `YangBranch`. It is projected from the constructor, so the
-/// spelling cannot contradict the value it names (R2).
-/// **The application layer that would read it is MISSING** (owner 2026-12-16:
-/// *"暂时无应用，说明本来有，但是后来重写遗漏了应用"*) — a gap to close, not a
-/// reader to delete.
+/// The lower-case whole type name of a `YinBranch` or a `YangBranch`:
+/// `"yin_branch"` or `"yang_branch"`, projected from the constructor so the
+/// text cannot contradict the value it names (R2 / R13).
+///
+/// Owner law: never use half of a type's name (*"You should never use a yin
+/// or yang instead of the whole type name"*, NAMING 1.25 [user 2026-10-12]),
+/// and keep one shared name across modules (*"you should use the well designed
+/// name, since you can as well need the lower_case_type_name in other modules,
+/// this give you some consistency"* [user 2026-10-21]). Shape matches frozen
+/// `glib/src/glib/branch.gleam:77-82`.
+///
+/// Readers in frozen glib are boundary/report callers only (never the fold):
+/// `glib/src/glib/web/branch_view.gleam:120` (`branch_name` field) and
+/// `glib/src/glib/census.gleam:176,306` (report lines). In glibe the report /
+/// Plushie projection layer that will call it is not built yet, so it stays
+/// listed in `docs/DEAD-CODE-ALLOWED.txt` and `docs/DEBT-REGISTER.md` (R105).
 pub fn lower_case_type_name(data_branch: DataBranch) -> String {
   case data_branch {
     YinBranch(..) -> "yin"
@@ -155,11 +168,13 @@ pub fn lower_case_type_name(data_branch: DataBranch) -> String {
 /// Three measurements of an ENDED branch, taken over `start_bar` -> `end_bar`
 /// — the move the STRUCTURE made, from its corner to where it actually died.
 /// `start_end_move(..)` reads `start_bar` and `end_bar` and hands them to
-/// `move.move_between(..)`. A view projection reads the result off
-/// `yin_branch_dict` / `yang_branch_dict` (R20 / R30) — **that application layer
-/// is MISSING** (owner 2026-12-16). A growing branch has no
-/// `end_bar` to measure, so the result is `None` (R1 / core §2), never a bare
-/// `Move`.
+/// `move.move_between(..)`. A growing branch has no `end_bar` to measure, so
+/// the result is `None` (R1 / core §2), never a bare `Move`.
+///
+/// Frozen glib readers (R105 debt in glibe until the projection/report layer
+/// lands): `glib/src/glib/web/branch_view.gleam:91,123` (the `start_end` pair)
+/// and `glib/src/glib/census.gleam:453` (move statistics over ended branches,
+/// calling the same measurement as glib `branch_stat(..)`).
 ///
 /// The name says the PAIR it measures, because the sibling `enter_exit_move(..)`
 /// measures a different pair and both return the same `Move` — the old names
@@ -175,10 +190,12 @@ pub fn start_end_move(branch: DataBranch) -> Option(Move) {
 
 /// The actionable window of a branch, `enter_bar` to `exit_bar` (R11) — the
 /// move anyone could have acted on, from the bar it was recognised to the bar
-/// it was recognised as dead. A view projection reads it from the ended branch
-/// (R20 / R30) — **that application layer is MISSING** (owner 2026-12-16);
-/// `None` while no `exit_bar` exists, because one end of a move
-/// is not a move (R1 / R5). It calls `move.move_between(..)`.
+/// it was recognised as dead. `None` while no `exit_bar` exists, because one
+/// end of a move is not a move (R1 / R5). It calls `move.move_between(..)`.
+///
+/// Frozen glib reader: `glib/src/glib/web/branch_view.gleam:126` (the
+/// `enter_exit` pair from glib `recognised_move(..)`). Registered as R105 projection
+/// debt in glibe until the report / Plushie projection layer is built.
 ///
 /// `enter_exit_move(..)` says the PAIR it measures. The old name `recognised_move`
 /// said something else: NAMING.md 1.23 gives `recognised` to `enter_bar` alone
@@ -298,7 +315,7 @@ pub fn next_yin_branch(
   recognised: Bool,
   branch_exit_leaf_size: Int,
 ) -> #(Option(DataBranch), Option(DataBranch)) {
-  // Frozen glib `branch.gleam:396-423` — the polarity mirror: a yin branch
+  // Frozen glib `branch.gleam:396-423` — the mirror for YinBranch: a yin branch
   // rides yang leaves (R2); the rule is identical with polarities swapped.
   case growing_yin_branch {
     None ->

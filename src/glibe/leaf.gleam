@@ -20,25 +20,20 @@
 //// *"closing is a length test, never a price test"* — `leaf_size(..)` counts
 //// bars, it never compares two prices.
 ////
-//// WHO READS THESE FUNCTIONS: `timeframe.leaves(..)` calls `next_yin_leaf(..)` /
-//// `next_yang_leaf(..)` and writes the settled leaf into a field; `timeframe.branches(..)`
-//// calls `leaf_size(..)` / `leaf_depth(..)` / `leaf_cma(..)` to
-//// measure the growing leaf and to write its numbers onto the
-//// `working_databar` (R39). `timeframe.apply_manual_strategy(..)` reads the corner bar. Each
-//// `todo as "..."` says what its body has to write (R19);
-//// `gleam build --warnings-as-errors` reports each one until it is written.
+//// WHO CALLS WHAT (measured 2027-01-01 for 22-09): `timeframe.leaves(..)` calls
+//// `born_yin(..)` / `born_yang(..)` / `next_yin_leaf(..)` / `next_yang_leaf(..)`
+//// and `leaf_cma(..)`, writing `yin_leaf_cma` / `yang_leaf_cma` onto
+//// `working_databar` (R39); `timeframe`'s leaf-dict helpers
+//// `insert_if_listed(..)` / `insert_if_significant(..)` and `branch`'s
+//// `next_yang_branch(..)` / `next_yin_branch(..)` call `leaf_size(..)` for the
+//// bar-count test (R6). `leaf_depth(..)` has NO production caller in glibe or
+//// in frozen glib `src/` (see its own `///`); it is kept as a function per
+//// owner's 2026-12-16 ruling (R105: missing application reader is a gap, not
+//// licence to delete or to wire a fake caller).
 ////
-//// R19 status (2026-11-23; updated 2026-12-09): 9 bodies filled —
-//// `born_yin/born_yang`, `start_bar/end_bar/corner_bar` (DELETED 2026-12-05:
-//// these were field wrappers, fields are read directly — see note below),
-//// `leaf_size(..)` (R6 idx arithmetic),
-//// `leaf_depth(..)` (the DEPTH of a leaf — corner to top; see its own note: the
-//// SHARE form of it is an AI's choice, NOT owner's), and `leaf_cma(..)` (2026-11-23: the twin-mean fields `yin_leaf_cma` /
-//// `yang_leaf_cma` now live on `DataBar`, so it reads them off the head; ported
-//// from frozen glib `leaf.gleam:147-159`). Two remain: `next_yin_leaf(..)` /
-//// `next_yang_leaf(..)` need the leaf-death/turn criterion that this skeleton's
-//// `///` does not specify — a registered open point in
-//// `docs/PENDING_DECISIONS.md` R.5, NOT invented here.
+//// Field accessors `start_bar` / `end_bar` / `corner_bar` were deleted on
+//// 2026-12-05 (R88: fields are read directly). All remaining functions in this
+//// module have bodies; none is `todo`.
 ////
 //// OWNER 2026-12-09 (R93 §3.3): this module does not touch the dict at all —
 //// `leaf_cma(..)` takes the previous bar as an argument and computes the mean
@@ -101,33 +96,29 @@ pub fn leaf_size(leaf: DataLeaf, databar: DataBar) -> Int {
 
 /// The leaf's own magnitude, read off `start_bar` and `corner_bar` — corner to
 /// top. Owner's question for it: *"how 'deep' they are? (corner to top)"*
-/// (glib `leaf.gleam:53` quotes it, [user 2026-10-02]); which end is the top
-/// follows from leaf law 3 — a yin leaf's top is its start (the corner is the
-/// low), a yang leaf's top is its corner.
+/// (`glib/src/glib/leaf.gleam:53` quotes it, [user 2026-10-02]); which end is
+/// the top follows from leaf law 3 — a yin leaf's top is its start (the corner
+/// is the low), a yang leaf's top is its corner.
 ///
 /// **It is a FUNCTION, not a field** (owner 2026-12-16: *"如果说的是叶子自身的幅度，
-/// 并且如果是function而不是field，就可以保留"*). Checked against glib: there is
-/// no `depth` field on `DataBar` there either, and `glib/census.gleam:15` says
-/// it outright — *"number below is a Gleam call: `leaf.leaf_depth(..)`,
-/// `branch.branch_size(..)`"* ⇒ the depth is computed from the leaf's two bars, not
-/// carried on a bar.
+/// 并且如果是function而不是field，就可以保留"*; record in
+/// `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.8). Neither glib nor
+/// glibe carries a `depth` field on `DataBar`.
 ///
-/// **The SHARE form (a fraction of the top) is not the owner's** — glib gives a
-/// reason for it but no quotation, and glibe's earlier note called it "R3
-/// (owner verbatim)", which was wrong: R3 (`docs/RULINGS.md:34`) is *"CMA 当然
-/// 同样是选定均线的均值呀"* — about the CMA, not the depth. Owner 2026-12-16:
-/// *"leaf_depth 是什么，他不在我设计之中."* ⇒ **the form is UNDECIDED**; see
-/// `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.6.
+/// **The SHARE numeric form is an AI choice, not owner's** — owner 2026-12-16:
+/// *"leaf_depth 是什么，他不在我设计之中"* (that share form had also been
+/// misattributed to R3, which is about CMA: *"CMA 当然同样是选定均线的均值呀"*).
+/// Its numeric form is registered in the owner's decision document.
 ///
-/// **The application layer that would read it is MISSING** (owner 2026-12-16:
-/// *"暂时无应用，说明本来有，但是后来重写遗漏了应用"*) — glib had a web/dashboard
-/// layer that read these measurements; glibe is a rewrite whose application
-/// layer was left out ⇒ the reader exists in the design but not yet in the tree.
+/// **Caller status (measured 2027-01-01, R105)**: `src/` caller count is 0 in
+/// glibe AND was 0 in frozen glib (`glib/src/glib/census.gleam:15` only mentions
+/// it in a comment left over from leaf statistics removed on 2026-10-03).
+/// Registered in `docs/DEBT-REGISTER.md` and `docs/DEAD-CODE-ALLOWED.txt` as a
+/// known gap; not wired into leaf closing, which is a length test only (R6).
 pub fn leaf_depth(leaf: DataLeaf) -> Float {
-  // R3: the top of a yin leaf is its start (the corner is the low); a yang
-  // leaf mirrors it. Both are read off the two bars the leaf already names,
-  // so nothing walks a series. A share, not a difference, so a 100-dollar
-  // leaf sits next to a 60,000-dollar one.
+  // Top of a yin leaf is its start_bar (corner is the low); a yang leaf mirrors
+  // it. Both values come off the two bars the leaf already names (O(1), no dict).
+  // Current formula is the inherited share-of-top form (form undecided, see ///).
   case leaf {
     YinLeaf(start_bar:, corner_bar:, ..) -> {
       let DataBar(sma_tiny: start_sma_tiny, ..) = start_bar
