@@ -4,7 +4,15 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（最新 — 22-07 `KdjHelper` record 化 RED→GREEN 落地）
+## 2027-01-01（最新 — 22-08 内管直管/切片/`sma_mean`/薄路由 `ingest_sourcebar` RED→GREEN 落地）
+
+- **22-08 DONE**（Step B `3c539b8` → RED `b191492` **161 passed, 38 todo failures** → GREEN `50c7bcf` **199 passed, no failures**；SUMMARY `.planning/phases/22-top-down-rebuild/22-08-SUMMARY.md`）：
+  `MovingAverage` 带前缀构造子取代 `SmaSeries`；`IndicatorSettings` 收成 9 常量字段（删 `sma_for_bbm` Dict 与 `kdj_d_period`）；四个每步切片 + `IntervalSettings` 局部组装；`interval.all()` 删除改两个 9 臂穷尽 `case`（方案乙）；`sma_mean(SmaMeanInput) -> Float` 纯递推取代 7 参 `sma` 闭包；`databar_processing` 去掉 `indicator` 包装层成一条直管；薄路由 `ingest_sourcebar(desk, IngestRequest)` 落地（先 gate 后诞生、`missing_broker` 仅在 miss 用、`dict.get(expected_idx)` 准入守卫修 D1、返回 `Result(Desk, IngestError)` 无 tuple）；删旧 `feed` 与 `desk.broker_at`。
+- **当前实测（2027-01-01，22-08 GREEN 后）**：`gleam test` = **199 passed, no failures**；六门禁其余全 0；四机制全绿；WAE = **13** = **IB 新基线 8**（3 Todo + 5 Unused 全在 `ib/sourcebar.gleam`；`broker_at` 删除使基线 9→8，已同步 `GDLTDD.md`/总纲）+ `price_filter` 2（22-10 清）+ `trading_management` 3（R115.1 暂停至 22-13 裁定后）。PLAN 登记的 9 条临时骨架 WAE 已全部清零。
+- **allowlist 与批注**：`SPLIT-TYPE-ALLOWED` 净删 6 条（26→**20 条登记**，文件 23 行）；`DEAD-CODE-ALLOWED` 保留 `ingest_sourcebar`（入口类，待 22-11b/c 接线）；owner `<**human:` 批注 **7 处**逐字未动。
+- **下一步顺序**：22-09（`leaf`/`branch` 字符串方法读者归位、`lower_case_type_name` 处置、`branch.next_*` 收 record 删 2 条 allowlist）→ 22-10（仅 `price_filter.check` 纯把关 RED→GREEN，清 2 条 WAE）→ 22-14（按 provider API 完结判定修 `sourcebar_gate` 与 `closed` 0 读者）→ Checkpoint C。
+
+## 2027-01-01（22-07 `KdjHelper` record 化 RED→GREEN 落地）
 
 - **22-07 DONE**（Step B `d49460d` → RED `a7123b4` 192 passed, 3 todo failures → GREEN `095235c`）：`src/glibe/kdj.gleam` 用 `KdjHelper(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx)` 与 `KdjWindow(databar_dict, start_idx, end_idx)` 取代四元 tuple；`fold_window`/`fold_extrema`/`batch_window` 均改 2 参 record 签名，`SPLIT-TYPE-ALLOWED` 净删 3 条（29→26 条登记）；代码 `#(` 为 0。既有 5 个 KDJ 手算期望不改。
 - **当前实测（2027-01-01，22-07 GREEN 后）**：`gleam test` = **195 passed, no failures**；六门禁其余全 0；四机制全绿；WAE = **14**（基线 9 + `price_filter` 2 + `trading_management` 3）；owner 7 处批注未动。

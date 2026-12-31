@@ -343,6 +343,7 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     **Checkpoint B 已过（owner 2027-01-01「有680.77积分，你可以按计划继续」）**。
     **22-06 DONE 2027-01-01**（Step B 骨架 `5daa824` → 纯测试 RED `58bdd5c` + `a2ff790`（171 passed, 20 todo 失败）→ 纯实现 GREEN `cd1e52e`（191 passed, no failures）；旧 `trading/signal.gleam` 删除，`DataBar.action: Action` 与 `apply_manual_strategy` 落地；WAE 14，22-04 action 4 条 WAE 清零）。技术选型与命名已由 owner R113/R114 定为 AI 自裁（见 R114 自裁表），不再逐题问。
     **22-07 DONE 2027-01-01**（Step B `d49460d` → 纯测试 RED `a7123b4`（192 passed, 3 todo failures）→ 纯实现 GREEN `095235c`（195 passed, no failures）；KDJ 4 元 tuple → `KdjHelper` record、窗口参数打包 `KdjWindow`，`SPLIT-TYPE-ALLOWED` 删 3 条（29→26 条登记），代码 `#(` 为 0；WAE 回到 14；settings 切片与 `sma_mean` 按契约 §7 并入 22-08）。
+    **22-08 DONE 2027-01-01**（Step B `3c539b8` → 纯测试 RED `b191492`（161 passed, 38 todo failures）→ 纯实现 GREEN `50c7bcf`（199 passed, no failures）；内管无 `indicator` 包装层一条直管、四切片替换与 `MovingAverage` 改名、`sma_mean` 1 参纯递推、删 `interval.all()` 改两个 9 臂穷尽 `case`（方案乙）、删 `feed`/`desk.broker_at` 改薄路由 `ingest_sourcebar`（gate 先行、`missing_broker` 不覆盖已有 broker、D1 准入守卫、返回 `Result(Desk, IngestError)`）；9 条临时骨架 WAE 清零，`broker_at` 消基线 1 条 ⇒ IB 基线 **9→8**，当前总 WAE **13**（IB 8 + `price_filter` 2 + R115.1 挂账 3）；`SPLIT-TYPE-ALLOWED` 删 6 条至 20 条登记）。
     **R115 修订（owner 2026-12-31 00:29 law，`docs/RULINGS.md`）**：① 交易严格按 broker API、禁预抽象通用 trading types（非 OOP）、Binance 为主、先参考 seib（`~/gits/hub/tools_ib/seib`）与 ibOptions（`~/gits/hub/ibOptions`）；Binance 手工/自动交易 types 研究属分析设计工作，**等积分足够时做**（任务 **22-13**，方法文档 `22-TRADING-RESEARCH-METHOD.md`），本次只记方法。22-10 原「统一 `AccountEntry` 入口」范围作废，`AccountEntry`/`account_entry_applied` 暂停填体待 22-13 裁定。② sourcebar 完结先看 provider API（自带标识 / 无标识 / 需自拼装），时钟比较仅最后办法；原决策 C 撤题，新增任务 **22-14** 修 `sourcebar_gate` 与 `closed` 0 读者缺口（方法文档 `22-SOURCEBAR-CLOSED-METHOD.md`）。
   - 任务序列：~~22-01 守门机制~~ → ~~22-02 信号/价格规则原话核查~~ → ~~22-03 清理收尾核验~~ →
     Checkpoint A → 22-04 交易/信号四态空骨架 → 22-05 Timeframe/指标/KDJ 契约 → Checkpoint B（请 owner 看骨架）→
@@ -351,9 +352,9 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
   - [ ] **21-08-6**：`docs/` 下的活动文档还没被机制覆盖（要人工分"活动 vs 存档"）+
     **21-08-8** `check-doc-refs.sh`（查"引用了从不存在的东西"）·
     **21-08-5 B1**（KDJ 的 4 元数字 tuple ⇒ 一个 record）。
-  - [ ] **21-08-5 B1（KDJ）**：`#(Float, Int, Float, Int)` ⇒ 一个 record。
+  - [x] **21-08-5 B1（KDJ）**：`#(Float, Int, Float, Int)` ⇒ 一个 record（**22-07 已完成**：`KdjHelper`，见上）。
   - [ ] **21-08-6 G5-1（timeframe 三个薄适配器）** ⇒ 只在能收 record 不加数字的前提下改。
-  - [ ] **21-08-7 B2（config）**：`per_interval -> #(SmaSeries, Int)` —— **待 owner 一句话**。
+  - [x] **21-08-7 B2（config）**：`per_interval -> #(SmaSeries, Int)` —— **22-08 已闭环**：`per_interval` 已删，改为两个 9 臂穷尽 `case`（R114 方案乙自裁，`default_sma_for_bbm`/`default_branch_exit_leaf_size`）。
   - [ ] **21-08-8 G5 机制**：`scripts/check-doc-refs.sh`（裸名/限定名/`(..)` 三形态）+ 重复块扫描。
   ⚠ **批次表以 `docs/ISSUE-2026-12-27-global-cleanup.md` §9 为准**（§4 的旧表已被 §8 复查取代）。
   ⚠ **不许把欠账当垃圾删**（R105 判据②）：欠账清单在 `docs/DEBT-REGISTER.md`。
@@ -363,9 +364,7 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
 - [ ] 20-03: **部门层** — Desk 之下建分析部门与交易部门（自动 + 手动两条路径），
   按 R50/R80 定归属；Order / Fill 类型无 owner 逐字依据，**先查
   `docs/QUESTIONS-2026-12-08-trading-path.md` 的记录，不编造字段**。
-- [ ] 20-04: **路由** — 把 bar 从上往下送的真实路径（今日只有 `desk_ingest.feed` 一条，
-  且被 owner 批注 *"this whole thing is a mess…why should this function be a separate module?"*）；
-  解决 `desk.broker_at` 的 miss birth `todo`（provider 身份归属 feed 边界，16-04）。
+- [ ] 20-04: **路由** — 把 bar 从上往下送的真实路径；领域侧薄路由 **22-08 已落地为 `desk_ingest.ingest_sourcebar`**（`feed` 与 `desk.broker_at` 已删，provider miss birth 由 `IngestRequest.missing_broker` 承担）；`desk_ingest.gleam` 第 1 行 owner 批注保留，剩余 provider 入口接线归 **22-11b/22-11c**。
 
 ## PDCA handoff (2026-12-07; updated 2026-12-09)
 Owner instruction: investigation done → task structure finalised → planning skill → **P stage ends here**;

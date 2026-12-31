@@ -54,9 +54,9 @@ owner 2026-12-29 逐字（切换模型为 kimi-k3.2-Flash 后下达的工作方�
 - 分支 `some-list-to-dict`；`src/` 下 **27 个 `.gleam`**（26 个在 `src/glibe/` 下含子目录 + 入口 `src/glibe.gleam`）；
   `test/` 下 **23 个 `.gleam`**。
 - **`gleam test` = 176 passed, no failures**；`format --check` / `check` / `docs build` / `export package-interface` 全 0。
-- **WAE = 9（基线）** = **4 `Todo` + 5 `Unused function argument`**，分布（22-03 逐条核正）：
-  **`src/glibe/ib/sourcebar.gleam` 8 条**（3 Todo + 5 unused argument，IB SKELETON 下载/订阅函数）
-  **+ `src/glibe/desk.gleam` 的 `broker_at` 1 条 Todo**（miss 分支 `16-04/17`）。汇总 9 不变；
+- **WAE 基线（22-08 GREEN 起核正为 8；22-03 初始快照为 9）**：IB SKELETON 基线 = **8 条**（3 `Todo` + 5 `Unused function argument`，全在 `src/glibe/ib/sourcebar.gleam`）；
+  原 `src/glibe/desk.gleam` `broker_at` 1 条 Todo 已随 22-08 删除 `broker_at` 消项（miss birth 改由 `ingest_sourcebar` 的 `missing_broker` 承担）。
+  22-08 GREEN 实测总 WAE = 13（基线 8 + `price_filter` 2 + R115.1 暂停的 `trading_management` 3）；历史 9 的分布为 4 `Todo` + 5 `Unused`；
   计数看编译器汇总行，别 `grep -c` 把 `error:` 汇总行多算 1。
 - 四机制绿：`check-split-types.sh`（R107，29 条已登记）· `check-dead-code.sh`（G2，34 条已登记）·
   `check-dead-symbols.sh`（无残留）· `check-provider-boundary.sh`（22-01 新增，内层零 provider import）。
@@ -189,7 +189,7 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 |---|---|---|
 | `binance/kline.gleam` | `部分采纳` | `BinanceKline` 9 变体与 `to_sourcebar` 采纳（R108 原生形状 + 构造子当值一次填 12 字段的写法保留）。`BinanceKline` 九个变体各抄 12 字段 vs 共享 record：这是 **type 形状抉择**，影响读法（`.close` vs 解包），**留作待 owner 一句话项**（21-08 已注明），本阶段**不擅自重构 664 行的 9 变体**。`BinanceRealtimeKline` 的转换函数未接线（R105 欠账）：补端到端 decode → `to_sourcebar` 映射测试（照 21-08-3 `decode_picks_the_variant_of_the_interval_test` 法）。 |
 | `binance/history.gleam`、`binance/realtime.gleam`、`binance/account.gleam` | `部分采纳` | `history` 的 `decode_klines`/`fetch_klines` 在 split-allowlist ⇒ GD 步核查参数是否可收成请求 record（`interval`/`symbol`/`limit` 多裸参数时收 `KlineRequest` 类 record —— 名字只在有出处时用，无出处则按 owner 命名习惯定并标注）。HTTP fetch 的外部依赖（R24/R84：Binance history = HTTP，realtime = WS）保持既有，不引 JS。`realtime` 目前只定义了 stream type 和 interval ms，WS 解码接线是欠账（不在纯领域核心硬塞网络循环）。 |
-| `ib/sourcebar.gleam` | `部分采纳` | 21 变体 `IbSourceBar` + `to_sourcebar` + 三参 `accumulate` 采纳（已按 R108/issue §10 收敛）。**IB SKELETON（`fetch_historical_bars`/`subscribe_realtime_bars` 及 `IbBarSize`/`IbDownloadLimit` wire 辅助）** = WAE 9 中 **8 条**的来源（另 1 条是 `desk.gleam`（`broker_at`） `broker_at` miss todo）⇒ 在 provider 接线子批次里用真实 IB TWS API（owner 规则：IB 数据源知识查 `~/gits/...` IB 模块或官方文档 + 实测）填成 body，并配合 `broker_at` miss birth 归属处置，把 WAE 从 9 降到 **0**；填之前不删骨架。 |
+| `ib/sourcebar.gleam` | `部分采纳` | 21 变体 `IbSourceBar` + `to_sourcebar` + 三参 `accumulate` 采纳（已按 R108/issue §10 收敛）。**IB SKELETON（`fetch_historical_bars`/`subscribe_realtime_bars` 及 `IbBarSize`/`IbDownloadLimit` wire 辅助）** = IB 基线 WAE **8 条**的全部来源（原 `desk.broker_at` 那 1 条已在 22-08 随 `broker_at` 删除消项，miss birth 由 `ingest_sourcebar` 的 `missing_broker` 承担）⇒ 在 provider 接线子批次里用真实 IB TWS API（owner 规则：IB 数据源知识查 `~/gits/...` IB 模块或官方文档 + 实测）填成 body，把 IB 基线 WAE 从 8 降到 **0**（其余非基线骨架：`price_filter` 2 条在 22-10 消，`trading_management` 3 条按 R115.1 待 22-13 裁定后消）；填之前不删骨架。 |
 | `ib/account.gleam`、`binance/account.gleam` | `采纳`（字段随交易部门骨架按需增，R32） | 各 provider 账户 type 在各自文件（R85）。 |
 | `sourcebar_export.gleam`（ETF export） | `部分采纳` | R89（owner：ETF export 逐 bar 项、零 codec、出口写一次、禁 `list.map`）—— 骨架阶段**逐条对照 R89 原文核当前 `export`/`sourcebar_to_etf`/`etf_to_sourcebar` 是否还合规**；有 `list.map` 批量或多次写的违反 R89 处改掉并写 RED。 |
 
@@ -224,7 +224,7 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 export PATH="/opt/homebrew/bin:$PATH"
 gleam format --check src test && gleam check && gleam docs build \
   && gleam export package-interface --out /tmp/glibe-iface.json \
-  && gleam test && gleam build --warnings-as-errors   # WAE 汇总数字 ≤ 9 且无非基线新增
+  && gleam test && gleam build --warnings-as-errors   # WAE 汇总数字 ≤ 基线 8 + 已登记 gap list 条数（22-08 GREEN 后为 13）且无非基线未登记新增
 bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scripts/check-dead-symbols.sh \
   && bash scripts/check-provider-boundary.sh
 ```
@@ -327,10 +327,10 @@ bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scr
 
 - **任务 22-11a：ETF export 按 R89 核规修正**（S，2–3 文件）—— 对照 R89 原文核 `sourcebar_export.gleam`（逐 bar 项、零 codec、出口写一次、禁 `list.map`），违规处先 RED 后 GREEN。验收：含 R89 违反点的变异会红。尺寸 S。
 - **任务 22-11b：Binance WS/多参数拆骨收尾**（M）—— `decode_klines`/`fetch_klines` 参数表骨架核查与收敛（收请求 record 则删 allowlist 条目 + 变异测试）；`BinanceRealtimeKline` 补变体映射测试（照 21-08-3 法）；WS 实际连网接线单独立 plan（不在纯领域层加网络循环）。尺寸 M。
-- **任务 22-11c：IB SKELETON（4 个 Todo + 5 个 unused 参数的宿主函数）填实，WAE 9 → 0**（M–L，**拆成每周期/每接口一个 S/M 子任务，禁止单任务改 >5 文件**）——
+- **任务 22-11c：IB SKELETON（3 个 Todo + 5 个 unused 参数的宿主函数）填实，IB 基线 WAE 8 → 0**（M–L，**拆成每周期/每接口一个 S/M 子任务，禁止单任务改 >5 文件**）——
   先按 IB 官方文档/既有 `tools_ib` 的 IB 接口资料（`IbDownloadLimit`/`IbBarSize`/`IbRealtimeWhatToShow` 已在模块里）核 API 契约，RED（mock/解码/参数组装纯函数先测）→ GREEN。
   若 IB 真实 socket 接线超出纯函数范围，按 gl-center `AI-GLEAM-BEAM-WORKFLOW.md` 与 owner R24/R31（BEAM 进程/actor 归属）**先出接线设计交 owner**，不擅自引入 `actor` 到纯领域核心。
-  验收：**WAE = 0**（此时基线正式改为 0 并同步更新 `.planning/GDLTDD.md`），`gleam test` 全绿。尺寸 M（子任务）+ 汇总 Checkpoint。
+  验收：IB 基线 **WAE = 0**（同步更新 `.planning/GDLTDD.md`；若届时 `trading_management` 3 条按 R115.1 仍未填体，则总 WAE = 其挂账条数并注明归属 22-13/后续交易批次），`gleam test` 全绿。尺寸 M（子任务）+ 汇总 Checkpoint。
 - **任务 22-12：废弃代码终检与总 SUMMARY**（S–M）—— 跑三机制 + `grep` 已删符号清单 + `gleam_dltdd` 审计工具（若可用）核对模块 birth 质量；
   确认 §5 处置表中定为废弃的代码**全部**已删除或移入 `deprecated/` 且无引用；写 `22-99-SUMMARY.md`（处置总账：每种处置档位各处理了哪些文件/函数）；
   更新 `docs/STATE.md`（新实测节）、`README.md`（去掉"占位/重建中"临时提示，写真实结果）、`.planning/ROADMAP.md` 勾完 Phase 22；`git push`（FF）。
