@@ -235,6 +235,10 @@ pub type SourceBar {
 pub type SourceBarRejection {
   /// The bar did not qualify. Owner's word: 不合格的 sourcebar.
   SourceBarRejectionUnqualified
+  /// The source's own API reported this bar as NOT closed yet (`closed` is
+  /// `Some(False)`, e.g. Binance WS `k.x = false`). `None` is NOT unclosed:
+  /// it means the provider's API carries no closed flag (owner 2026-11-30).
+  SourceBarRejectionNotClosed
 }
 
 /// Which interval a bar is — read FROM its variant, never from a field.

@@ -84,6 +84,7 @@ pub fn ingest_error_closed_set_exhaustive_case_test() {
       desk_ingest.IngestErrorGateRejected(rejection) ->
         case rejection {
           SourceBarRejectionUnqualified -> "gate-rejected"
+          sourcebar.SourceBarRejectionNotClosed -> "gate-not-closed"
         }
       desk_ingest.IngestErrorBarNotAdmitted -> "bar-not-admitted"
     }
