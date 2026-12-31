@@ -4,7 +4,17 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（最新 — 22-14 SourceBar 完结按 provider API 与 `sourcebar_gate` 修复落地）
+## 2027-01-01（最新 — 22-09 `lower_case_type_name` 整名修正与读者核查闭环）
+
+- **22-09 DONE**（PLAN `b5467df` → Step ① Doc `84f4f13`（纯注释）→ 纯 test RED `de236ea`（**207 passed, 1 failures** 真实断言红）→ GREEN `d503f69`（**208 passed, no failures**）→ SUMMARY `22-09-SUMMARY.md`）：
+  - `lower_case_type_name` body 修正为 `"yin_branch"` / `"yang_branch"`（对齐 owner NAMING 1.25「不用半个类型名」与 frozen glib `branch.gleam:77`，保留在 `branch.gleam`）；测试中禁词 `polarity` 与错误半名断言已替换。
+  - PDCA 实测：`leaf_depth` 在 frozen glib `src/` 生产调用方也为 **0**（`census.gleam:15` 为 2026-10-03 删叶统计后的残留注释）；`start_end_move` / `enter_exit_move` 的 glib 读者在 `web/branch_view.gleam` 与 `census.gleam`，而总纲 §5.4 禁止本批建 View 投影类型 ⇒ **不伪造 `src/` 调用点、不新建孤儿包装**，三者保留函数并留 R105 欠账登记（`leaf_depth` 数值形态按总纲 §5.2 平列登记到专属文档，R113 不在对话提）。
+  - `branch.next_yang_branch` / `next_yin_branch` 与 `leaf_cma` R107 复核：入参来自 `Timeframe` 不同字段/不同 bar 非拆同一 record，保持签名不改（R114 理由入 SUMMARY）。
+  - `DEAD-CODE-ALLOWED.txt` 删陈旧条目 `get_broker`、`to_string` ⇒ 非注释条目 **37 → 35（净减 2）**，G2 绿。3 个变异测试全部精确打红并跨秒恢复（未删 build）。owner `<**human:` 仍 **7 处**。
+- **当前实测（2027-01-01，22-09 GREEN 后）**：`gleam test` = **208 passed, no failures**；六门禁其余全过；四机制全绿；WAE = **13**（IB 基线 8 + `price_filter` 2 + R115.1 挂账 3）。
+- **下一步**：22-10（只填 `price_filter.check` 纯把关 RED→GREEN，消 2 条 WAE → 预期 **WAE 11**；`DEAD-CODE-ALLOWED` 的 `check` 条目保留）→ **Checkpoint C 停下汇报**。
+
+## 2027-01-01（22-14 SourceBar 完结按 provider API 与 `sourcebar_gate` 修复落地）
 
 - **22-14 DONE**（PLAN `22-14-PLAN.md` 五通道官方事实卡；SUMMARY `22-14-SUMMARY.md`）：
   - 22-14a：Step B `1429bd7` → RED `e28a0d0`（201 passed, 2 failures，实测 Binance WS `Some(False)` 未完结根漏进 `databar_dict` 并触发分支）→ GREEN `3939a9e`（203 passed）：`SourceBarRejection` 新增 `SourceBarRejectionNotClosed`，`sourcebar_gate` 拒 `Some(False)`、接纳 `Some(True)` 与 `None`（`None` = 源无标志，owner 2026-11-30），`SourceBar.closed` 有真实生产读者，body 与 `///` 一致。

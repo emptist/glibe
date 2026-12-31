@@ -38,13 +38,13 @@
 
 | 函数 | 位置 | 欠的是什么 |
 |---|---|---|
-| `get_broker` · `get_instrument` | `desk.gleam` / `instrument.gleam` | 视图层读 Desk |
+| `get_instrument` | `instrument.gleam` | 视图层读 Instrument（`get_broker` 已在 `desk_ingest.gleam:68` 有真实调用，22-09 从 `DEAD-CODE-ALLOWED.txt` 删去其陈旧条目；`to_string` 陈旧条目同批删去） |
 | `get_binance_account` · `put_binance_account` | `broker.gleam:106/118` | 账户的读写（应用层） |
 | `string_to_symbol` · `string_to_broker_id` · `string_to_account_id` · `from_string` | `api/symbol.gleam` 等 | 外部字符串进模型的入口 |
 | `account_id_to_string` · `broker_id_to_string` | 同上 | 反向 |
-| `leaf_depth` | `leaf.gleam:128` | **owner 12-16 亲自点名要过的**（*"how 'deep' they are? (corner to top)"*） |
-| `lower_case_type_name` | `branch.gleam` | 类型的展示名 |
-| `enter_exit_move` · `start_end_move` · `branch_size` | `branch.gleam` | 枝的进出与规模 |
+| `leaf_depth` | `leaf.gleam` | owner 2026-12-16 §8.8 准许保留为 function（*"how 'deep' they are? (corner to top)"*）；**22-09 实测 frozen glib `src/` 亦无生产调用方**（`census.gleam:15` 仅为残留注释），不伪造调用；数值形态待裁决（R113 登记在专属文档） |
+| `lower_case_type_name` | `branch.gleam` | 整名 `"yin_branch"`/`"yang_branch"`（22-09 GREEN 已对齐 NAMING 1.25 与 frozen glib `branch.gleam:77`）；glib 读者为 `web/branch_view.gleam:120` 与 `census.gleam:176,306`，glibe 报告/投影层未建 ⇒ 保留欠账 |
+| `enter_exit_move` · `start_end_move` · `branch_size` | `branch.gleam` | glib 读者为 `web/branch_view.gleam:91-126`（`start_end`/`enter_exit`）与 `census.gleam:308,453`；View 投影层按总纲 §5.4 延后 ⇒ 保留欠账（22-09 已补强窗口区分断言并变异验红） |
 | `recognised_start_idx` | `branch.gleam` | 识别起点 |
 | `accumulate` | `ib/sourcebar.gleam:515` | IB 五秒 bar ⇒ 目标周期的合成；**IB provider 未接线 ⇒ 还没有调用者**（owner 12-16：本来有，后来重写遗漏了应用）⇒ **欠账，登记不删** |
 
