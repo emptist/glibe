@@ -16,7 +16,6 @@ fetch_historical_bars
 fetch_klines
 from_string
 get_binance_account
-get_broker
 get_ib_account
 get_instrument
 ib_download_limits
@@ -37,4 +36,3 @@ string_to_account_id
 string_to_broker_id
 string_to_symbol
 subscribe_realtime_bars
-to_string

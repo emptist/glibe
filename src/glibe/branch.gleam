@@ -160,8 +160,8 @@ pub fn branch_size(branch: DataBranch) -> Option(Int) {
 /// listed in `docs/DEAD-CODE-ALLOWED.txt` and `docs/DEBT-REGISTER.md` (R105).
 pub fn lower_case_type_name(data_branch: DataBranch) -> String {
   case data_branch {
-    YinBranch(..) -> "yin"
-    YangBranch(..) -> "yang"
+    YinBranch(..) -> "yin_branch"
+    YangBranch(..) -> "yang_branch"
   }
 }
 
