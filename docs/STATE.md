@@ -4,7 +4,14 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（最新 — Checkpoint B 已过；22-06 Action/`apply_manual_strategy` RED→GREEN 落地）
+## 2027-01-01（最新 — 22-07 `KdjHelper` record 化 RED→GREEN 落地）
+
+- **22-07 DONE**（Step B `d49460d` → RED `a7123b4` 192 passed, 3 todo failures → GREEN `095235c`）：`src/glibe/kdj.gleam` 用 `KdjHelper(kdj_h, kdj_h_idx, kdj_l, kdj_l_idx)` 与 `KdjWindow(databar_dict, start_idx, end_idx)` 取代四元 tuple；`fold_window`/`fold_extrema`/`batch_window` 均改 2 参 record 签名，`SPLIT-TYPE-ALLOWED` 净删 3 条（29→26 条登记）；代码 `#(` 为 0。既有 5 个 KDJ 手算期望不改。
+- **当前实测（2027-01-01，22-07 GREEN 后）**：`gleam test` = **195 passed, no failures**；六门禁其余全 0；四机制全绿；WAE = **14**（基线 9 + `price_filter` 2 + `trading_management` 3）；owner 7 处批注未动。
+- **工具链坑记录**：同字节长度变异体在同一秒内 `cp` 恢复会因秒级 mtime+size 未变命中 Gleam 增量缓存；恢复后须跨秒 `touch` 再验绿。
+- **下一步顺序**：22-08（内管拉直/settings 切片/`sma_mean`/`MovingAverage`/`interval.all` 乙/薄路由 `ingest_sourcebar` 修 D1/删 `broker_at`，基线 WAE 9→8）→ 22-09 → 22-10（仅价格过滤）→ 22-14（按 provider API 完结判定，`sourcebar_gate`）→ Checkpoint C。
+
+## 2027-01-01（22-06 Action/`apply_manual_strategy` RED→GREEN 落地）
 
 - **owner 2027-01-01 放行**：「有680.77积分，你可以按计划继续」⇒ Checkpoint B 通过，进入 Phase 22 执行主线。
 - **22-06 DONE**（`22-06-PLAN.md` / `22-06-SUMMARY.md`；RED `58bdd5c`+`a2ff790` 171 passed, 20 todo 失败 → GREEN `cd1e52e`）：
