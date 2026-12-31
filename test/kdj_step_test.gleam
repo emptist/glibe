@@ -164,3 +164,158 @@ pub fn the_window_extrema_land_on_the_bar_test() {
   assert computed_databar.kdj_h_idx == 3
   assert computed_databar.kdj_l_idx == 3
 }
+
+/// 22-07: `KdjHelper` and `KdjWindow` replace the unnamed 4-tuple and the loose
+/// window parameters — fields are addressed by name (R103 `Kdj ⇒ KdjHelper`,
+/// R107 record instead of split parameters).
+pub fn kdj_helper_and_window_record_shape_test() {
+  let extrema =
+    kdj.KdjHelper(kdj_h: 12.0, kdj_h_idx: 3, kdj_l: 8.0, kdj_l_idx: 4)
+  assert extrema.kdj_h == 12.0
+  assert extrema.kdj_h_idx == 3
+  assert extrema.kdj_l == 8.0
+  assert extrema.kdj_l_idx == 4
+
+  let window =
+    kdj.KdjWindow(
+      databar_dict: dict.from_list([#(3, a_bar(3, 10.0, 12.0, 8.0, 11.0))]),
+      start_idx: 3,
+      end_idx: 3,
+    )
+  assert window.start_idx == 3
+  assert window.end_idx == 3
+  let assert Ok(found) = dict.get(window.databar_dict, 3)
+  assert found.high == 12.0
+}
+
+/// Scenario A (size = 7, working idx = 7 ⇒ leaving idx = 0): cached extremes are
+/// deliberately poisoned (`999.0`/`1.0` pointing at idx 0) so the ONLY way to get
+/// the right answer is to rescan dict idx `1..6` plus the bar in hand — never read
+/// the stale cache. Hand arithmetic:
+/// window high = 25 (idx 3), low = 8 (idx 4); RSV = (14−8)/(25−8)·100 = 35.2941…;
+/// alpha = 1/3, prev k = 60, prev d = 50 ⇒ K = 51.7647…, D = 50.5882…, J = 54.1176….
+pub fn kdj_rescan_after_extreme_leaves_hand_calculated_test() {
+  let bars =
+    dict.from_list([
+      #(1, a_bar(1, 17.0, 20.0, 15.0, 17.0)),
+      #(2, a_bar(2, 15.0, 18.0, 12.0, 15.0)),
+      #(3, a_bar(3, 20.0, 25.0, 14.0, 20.0)),
+      #(4, a_bar(4, 14.0, 19.0, 8.0, 14.0)),
+      #(5, a_bar(5, 15.0, 21.0, 10.0, 15.0)),
+      #(6, a_bar(6, 17.0, 23.0, 11.0, 17.0)),
+    ])
+  let archived_databar =
+    DataBar(
+      ..a_bar(6, 17.0, 23.0, 11.0, 17.0),
+      k: 60.0,
+      d: 50.0,
+      kdj_h: 999.0,
+      kdj_h_idx: 0,
+      kdj_l: 1.0,
+      kdj_l_idx: 0,
+    )
+  let computed_databar =
+    kdj.kdj_stream(
+      a_bar(7, 14.0, 16.0, 12.0, 14.0),
+      Some(archived_databar),
+      bars,
+      indicator_numbers(),
+    )
+  assert computed_databar.kdj_h == 25.0
+  assert computed_databar.kdj_h_idx == 3
+  assert computed_databar.kdj_l == 8.0
+  assert computed_databar.kdj_l_idx == 4
+  assert float.loosely_equals(
+    computed_databar.rsv,
+    35.294117647058826,
+    0.000001,
+  )
+  assert float.loosely_equals(computed_databar.k, 51.764705882352942, 0.000001)
+  assert float.loosely_equals(computed_databar.d, 50.588235294117638, 0.000001)
+  assert float.loosely_equals(computed_databar.j, 54.117647058823565, 0.000001)
+}
+
+/// Scenario B: ONLY the cached HIGH idx equals the leaving idx (`kdj_l_idx = 5`
+/// does not) — pins the left arm of `||`. The leaving bar idx = 0 is present in
+/// the dict with `high = 100` / `low = 1`: folding it by mistake (window range
+/// off by one) would immediately pull `kdj_h` to 100 and `kdj_l` to 1.
+/// Expected window over idx `1..6` + bar 7 (`h 20, l 12, c 15`):
+/// high = 23 at idx 6, low = 11 at idx 4, RSV = (15−11)/(23−11)·100 = 33.3333…
+pub fn kdj_rescan_excludes_leaving_bar_test() {
+  let bars =
+    dict.from_list([
+      #(0, a_bar(0, 50.0, 100.0, 1.0, 50.0)),
+      #(1, a_bar(1, 17.0, 20.0, 15.0, 17.0)),
+      #(2, a_bar(2, 15.0, 18.0, 13.0, 15.0)),
+      #(3, a_bar(3, 18.0, 22.0, 14.0, 18.0)),
+      #(4, a_bar(4, 14.0, 19.0, 11.0, 14.0)),
+      #(5, a_bar(5, 16.0, 21.0, 12.0, 16.0)),
+      #(6, a_bar(6, 19.0, 23.0, 13.0, 19.0)),
+    ])
+  let archived_databar =
+    DataBar(
+      ..a_bar(6, 19.0, 23.0, 13.0, 19.0),
+      k: 30.0,
+      d: 40.0,
+      kdj_h: 100.0,
+      kdj_h_idx: 0,
+      kdj_l: 12.0,
+      kdj_l_idx: 5,
+    )
+  let computed_databar =
+    kdj.kdj_stream(
+      a_bar(7, 14.0, 20.0, 12.0, 15.0),
+      Some(archived_databar),
+      bars,
+      indicator_numbers(),
+    )
+  assert computed_databar.kdj_h == 23.0
+  assert computed_databar.kdj_h_idx == 6
+  assert computed_databar.kdj_l == 11.0
+  assert computed_databar.kdj_l_idx == 4
+  assert float.loosely_equals(computed_databar.rsv, 33.33333333333333, 0.000001)
+  assert float.loosely_equals(computed_databar.k, 31.11111111111111, 0.000001)
+  assert float.loosely_equals(computed_databar.d, 37.037037037037035, 0.000001)
+}
+
+/// Scenario C: ONLY the cached LOW idx equals the leaving idx (`kdj_l_idx = 0`,
+/// `kdj_h_idx = 5`) — pins the right arm of `||` on its own. Equal highs at
+/// idx 2 and idx 4 (`25.0`) and equal lows at idx 3 and idx 4 (`9.0`) must keep
+/// the EARLIER idx (strict `>` / `<`), because fold walks idx ascending from
+/// `start_idx` to `end_idx`.
+pub fn kdj_rescan_tie_keeps_earliest_idx_test() {
+  let bars =
+    dict.from_list([
+      #(0, a_bar(0, 20.0, 50.0, 1.0, 20.0)),
+      #(1, a_bar(1, 16.0, 22.0, 14.0, 16.0)),
+      #(2, a_bar(2, 20.0, 25.0, 13.0, 20.0)),
+      #(3, a_bar(3, 14.0, 21.0, 9.0, 14.0)),
+      #(4, a_bar(4, 17.0, 25.0, 9.0, 17.0)),
+      #(5, a_bar(5, 17.0, 24.0, 10.0, 17.0)),
+      #(6, a_bar(6, 18.0, 22.0, 11.0, 18.0)),
+    ])
+  let archived_databar =
+    DataBar(
+      ..a_bar(6, 18.0, 22.0, 11.0, 18.0),
+      k: 42.0,
+      d: 36.0,
+      kdj_h: 777.0,
+      kdj_h_idx: 5,
+      kdj_l: -999.0,
+      kdj_l_idx: 0,
+    )
+  let computed_databar =
+    kdj.kdj_stream(
+      a_bar(7, 15.0, 20.0, 12.0, 17.0),
+      Some(archived_databar),
+      bars,
+      indicator_numbers(),
+    )
+  assert computed_databar.kdj_h == 25.0
+  assert computed_databar.kdj_h_idx == 2
+  assert computed_databar.kdj_l == 9.0
+  assert computed_databar.kdj_l_idx == 3
+  assert float.loosely_equals(computed_databar.rsv, 50.0, 0.000001)
+  assert float.loosely_equals(computed_databar.k, 44.666666666666664, 0.000001)
+  assert float.loosely_equals(computed_databar.d, 38.888888888888886, 0.000001)
+}
