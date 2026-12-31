@@ -4,7 +4,16 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（最新 — 22-08 内管直管/切片/`sma_mean`/薄路由 `ingest_sourcebar` RED→GREEN 落地）
+## 2027-01-01（最新 — 22-14 SourceBar 完结按 provider API 与 `sourcebar_gate` 修复落地）
+
+- **22-14 DONE**（PLAN `22-14-PLAN.md` 五通道官方事实卡；SUMMARY `22-14-SUMMARY.md`）：
+  - 22-14a：Step B `1429bd7` → RED `e28a0d0`（201 passed, 2 failures，实测 Binance WS `Some(False)` 未完结根漏进 `databar_dict` 并触发分支）→ GREEN `3939a9e`（203 passed）：`SourceBarRejection` 新增 `SourceBarRejectionNotClosed`，`sourcebar_gate` 拒 `Some(False)`、接纳 `Some(True)` 与 `None`（`None` = 源无标志，owner 2026-11-30），`SourceBar.closed` 有真实生产读者，body 与 `///` 一致。
+  - 22-14b：C1 `a5771bf`（203 passed, 3 failures）→ R19 替换旧 `growing == None` 断言 C2 `0bec4dc`（201 passed, 5 failures）→ GREEN `107163a`（**206 passed, no failures**）：`ib/sourcebar.accumulate` 边界到达根改为开启下一桶 `growing`（修掉丢下一桶首根 5s 的缺陷）；`interval.sourcebar_closed` 日/周/月从裸 `True` 改真 UTC 网格（日 `%86400`、周一 `(+259200)%604800`、公历 1 号 `civil_from_days` 判 `day==1` 含闰年）；R29 市场会话/DST 日历对齐仍如实记为 `tzif` 延期债；零系统时钟比较。
+- **当前实测（2027-01-01，22-14 GREEN 后）**：`gleam test` = **206 passed, no failures**；六门禁其余全 0；四机制全绿；WAE = **13**（IB 基线 8 + `price_filter` 2 待 22-10 + R115.1 挂账 `trading_management` 3）。owner `<**human:` 批注 **7 处**原字未动（`sourcebar_gate` 上方 `this function isnot fixed yet` 按纪律保留待 owner 复核确认后移除；总纲 §6 台账已更新代码闭环证据）。
+- **边界交接**：IB `reqHistoricalData(keepUpToDate=True)` 的 `historicalDataUpdate` partial 生长快照不得直接喂 `ingest_sourcebar`（`to_sourcebar` 填 `None` 会被 gate 接纳）——契约已写入 `ib/sourcebar.gleam` `////`，归 **22-11c** 接线执行。
+- **下一步顺序**：22-09（`leaf`/`branch` 字符串方法读者归位、`lower_case_type_name` 处置、`branch.next_*` 收 record）→ 22-10（仅 `price_filter.check` 纯把关 RED→GREEN，消 2 条 WAE）→ **Checkpoint C 停下汇报**。
+
+## 2027-01-01（22-08 内管直管/切片/`sma_mean`/薄路由 `ingest_sourcebar` RED→GREEN 落地）
 
 - **22-08 DONE**（Step B `3c539b8` → RED `b191492` **161 passed, 38 todo failures** → GREEN `50c7bcf` **199 passed, no failures**；SUMMARY `.planning/phases/22-top-down-rebuild/22-08-SUMMARY.md`）：
   `MovingAverage` 带前缀构造子取代 `SmaSeries`；`IndicatorSettings` 收成 9 常量字段（删 `sma_for_bbm` Dict 与 `kdj_d_period`）；四个每步切片 + `IntervalSettings` 局部组装；`interval.all()` 删除改两个 9 臂穷尽 `case`（方案乙）；`sma_mean(SmaMeanInput) -> Float` 纯递推取代 7 参 `sma` 闭包；`databar_processing` 去掉 `indicator` 包装层成一条直管；薄路由 `ingest_sourcebar(desk, IngestRequest)` 落地（先 gate 后诞生、`missing_broker` 仅在 miss 用、`dict.get(expected_idx)` 准入守卫修 D1、返回 `Result(Desk, IngestError)` 无 tuple）；删旧 `feed` 与 `desk.broker_at`。
