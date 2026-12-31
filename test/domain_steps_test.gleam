@@ -4,7 +4,7 @@
 ////
 //// These pin the OBSERVABLE promises of the five bodies that were `todo`:
 //// `branch.branch_size(..)` / `start_end_move(..)` (Option contract, R1) and
-//// `timeframe.leaves(..)` / `branches(..)` / `strategy(..)` (the last three pipe steps).
+//// `timeframe.leaves(..)` / `branches(..)` / `apply_manual_strategy(..)` (pipe steps).
 //// Every rule is ported from frozen glib:
 ////   - branch size/move: glib `branch.gleam:96-98, 201-204` (a growing branch
 ////     has no late bar -> None; an ended branch measures start->exit / start->end).
@@ -16,8 +16,9 @@
 ////   - branches: glib `timeframe.gleam:630-702` (birth on recognition from the
 ////     settled leaf's corner; close on leaf_size >= settings.branch_exit_leaf_size,
 ////     a length test; growing carried unchanged; exit count read from settings).
-////   - strategy: glib `timeframe.gleam:732-754` + manual_signal (UC-62):
-////     recognised yang -> buy, exited yang -> sell, else no signal; only Yang.
+////   - apply_manual_strategy: owner R95 step name; UC-62 buy/sell on YangBranch
+////     recognition/exit, else R112 补正 (previous Buy/Hold -> Hold, else Watch,
+////     first bar -> Watch), reading `archived_databar.action` (R110).
 //// Written BEFORE the bodies (R19): each test names a concrete input shape and
 //// the field/value it expects, not merely "does not crash".
 
@@ -26,7 +27,8 @@ import gleam/dict
 import gleam/option.{None, Some}
 import gleam/time/timestamp
 import gleeunit
-import glibe/action
+import glibe/action.{type Action}
+import glibe/api/sourcebar
 import glibe/branch
 import glibe/databar.{type DataBar, DataBar}
 import glibe/indicator
@@ -387,12 +389,11 @@ pub fn branches_close_on_settings_length_test() {
   Nil
 }
 
-// --- strategy ----------------------------------------------------------------
+// --- apply_manual_strategy ---------------------------------------------------
 
-/// UC-62: a YangBranch recognised on this bar -> SignalBuy. With no growing
-/// yang branch and no exited branch, the signal is NoSignal. A YinBranch being
+/// UC-62: a YangBranch recognised on this bar -> Buy. A YinBranch being
 /// recognised does NOT trade (only Yang is the manual strategy).
-pub fn strategy_buy_on_yang_recognition_test() {
+pub fn apply_manual_strategy_buy_on_yang_recognition_test() {
   let working_databar = databar_at(7, 88.0)
   let recognised_yang =
     branch.YangBranch(
@@ -412,12 +413,11 @@ pub fn strategy_buy_on_yang_recognition_test() {
   Nil
 }
 
-/// UC-62: a YangBranch whose exit_bar is this bar -> SignalSell. Exited
+/// UC-62: a YangBranch whose exit_bar is this bar -> Sell. Exited
 /// branches live in `yang_branch_dict` keyed by the working bar they were
-/// found dead on (= that branch's `exit_bar`); `strategy(..)` looks up
-/// `dict.get(dict, working_databar)` on this bar. A yin branch exiting is not
-/// an action and yields NoSignal.
-pub fn strategy_sell_on_yang_exit_test() {
+/// found dead on (= that branch's `exit_bar`); `apply_manual_strategy(..)` looks
+/// up `dict.get(dict, working_databar)` on this bar.
+pub fn apply_manual_strategy_sell_on_yang_exit_test() {
   let working_databar = databar_at(9, 80.0)
   let exited_yang =
     branch.YangBranch(
@@ -435,4 +435,200 @@ pub fn strategy_sell_on_yang_exit_test() {
   let assert Some(bar) = out.working_databar
   assert bar.action == action.Sell
   Nil
+}
+
+/// R112 补正 (22-06-PLAN.md §1): neutral bar (neither yang recognition nor
+/// yang exit on this bar) maps by `archived_databar.action`. Each test passes
+/// `archived_databar` EXPLICITLY through the record update so no fixture
+/// implicit default is assumed.
+fn quiet_bar_action(previous: option.Option(DataBar)) -> Action {
+  let working_databar = databar_at(8, 85.0)
+  let timeframe =
+    timeframe.Timeframe(
+      ..tf_working(working_databar, []),
+      archived_databar: previous,
+    )
+  let out = timeframe.apply_manual_strategy(timeframe)
+  let assert Some(bar) = out.working_databar
+  bar.action
+}
+
+fn archived_with(action_value: Action) -> DataBar {
+  DataBar(..databar_at(7, 84.0), action: action_value)
+}
+
+/// R112 补正: first bar (no `archived_databar`) -> Watch.
+pub fn apply_manual_strategy_first_bar_is_watch_test() {
+  assert quiet_bar_action(None) == action.Watch
+}
+
+/// R112 补正: previous Buy and no buy/sell trigger -> Hold.
+pub fn apply_manual_strategy_previous_buy_holds_test() {
+  assert quiet_bar_action(Some(archived_with(action.Buy))) == action.Hold
+}
+
+/// R112 补正: previous Hold -> Hold (consecutive Hold must NOT drift to Watch).
+pub fn apply_manual_strategy_previous_hold_holds_test() {
+  assert quiet_bar_action(Some(archived_with(action.Hold))) == action.Hold
+}
+
+/// R112 补正: previous Sell -> Watch (Sell is not in {Buy, Hold}).
+pub fn apply_manual_strategy_previous_sell_watches_test() {
+  assert quiet_bar_action(Some(archived_with(action.Sell))) == action.Watch
+}
+
+/// R112 补正: previous Watch -> Watch (Watch chain is self-consistent).
+pub fn apply_manual_strategy_previous_watch_watches_test() {
+  assert quiet_bar_action(Some(archived_with(action.Watch))) == action.Watch
+}
+
+/// R110: strategy reads `Timeframe.archived_databar.action` directly and NEVER
+/// queries `databar_dict` to find the previous action. Two poison dict cases:
+/// (a) `databar_dict` is completely EMPTY; (b) `databar_dict[7]` holds a
+/// DIFFERENT bar whose action is `Sell`. Both must still yield `Hold` from
+/// `archived_databar.action = Buy`.
+pub fn apply_manual_strategy_reads_archived_not_dict_test() {
+  let working_databar = databar_at(8, 85.0)
+  let prev_buy = archived_with(action.Buy)
+  let poison_sell = DataBar(..databar_at(7, 99.0), action: action.Sell)
+
+  let empty_dict_tf =
+    timeframe.Timeframe(
+      ..tf_working(working_databar, []),
+      archived_databar: Some(prev_buy),
+      databar_dict: dict.new(),
+    )
+  let assert Some(bar1) =
+    timeframe.apply_manual_strategy(empty_dict_tf).working_databar
+  assert bar1.action == action.Hold as "empty dict still reads archived_databar"
+
+  let poison_dict_tf =
+    timeframe.Timeframe(
+      ..empty_dict_tf,
+      databar_dict: dict.insert(dict.new(), 7, poison_sell),
+    )
+  let assert Some(bar2) =
+    timeframe.apply_manual_strategy(poison_dict_tf).working_databar
+  assert bar2.action == action.Hold
+    as "conflicting dict entry is never consulted"
+}
+
+/// Buy trigger wins over previous action and over simultaneous exit lookup:
+/// (`True, _ -> Buy`, `_, True -> Sell`, `False, False -> previous` arm order).
+pub fn apply_manual_strategy_buy_priority_test() {
+  let working_databar = databar_at(7, 88.0)
+  let recognised_yang =
+    branch.YangBranch(
+      start_bar: databar_at(5, 90.0),
+      enter_bar: working_databar,
+      end_bar: None,
+      exit_bar: None,
+    )
+  let timeframe =
+    timeframe.Timeframe(
+      ..tf_working(working_databar, []),
+      archived_databar: Some(archived_with(action.Sell)),
+      growing_yang_branch: Some(recognised_yang),
+    )
+  let assert Some(bar) =
+    timeframe.apply_manual_strategy(timeframe).working_databar
+  assert bar.action == action.Buy as "recognition beats previous Sell"
+
+  let both_tf =
+    timeframe.Timeframe(
+      ..timeframe,
+      yang_branch_dict: dict.insert(
+        dict.new(),
+        working_databar,
+        recognised_yang,
+      ),
+    )
+  let assert Some(both_bar) =
+    timeframe.apply_manual_strategy(both_tf).working_databar
+  assert both_bar.action == action.Buy as "case True, _ comes before exit arm"
+}
+
+/// Sell trigger beats previous Buy (`_, True -> Sell` before previous-action read).
+pub fn apply_manual_strategy_sell_beats_previous_buy_test() {
+  let working_databar = databar_at(9, 80.0)
+  let exited_yang =
+    branch.YangBranch(
+      start_bar: databar_at(5, 90.0),
+      enter_bar: databar_at(6, 91.0),
+      end_bar: Some(databar_at(8, 82.0)),
+      exit_bar: Some(working_databar),
+    )
+  let timeframe =
+    timeframe.Timeframe(
+      ..tf_working(working_databar, []),
+      archived_databar: Some(archived_with(action.Buy)),
+      yang_branch_dict: dict.insert(dict.new(), working_databar, exited_yang),
+    )
+  let assert Some(bar) =
+    timeframe.apply_manual_strategy(timeframe).working_databar
+  assert bar.action == action.Sell
+}
+
+/// `working_databar == None` is a pure no-op returning the whole Timeframe unchanged.
+pub fn apply_manual_strategy_no_working_bar_noop_test() {
+  let timeframe =
+    timeframe.Timeframe(
+      ..fixture.timeframe_with(None, [archived_with(action.Buy)]),
+      archived_databar: Some(archived_with(action.Buy)),
+      working_databar: None,
+    )
+  assert timeframe.apply_manual_strategy(timeframe) == timeframe
+}
+
+/// R39 / R41: only `DataBar.action` is written — every other DataBar field and
+/// every Timeframe container (`databar_dict`, `archived_databar`) is untouched.
+pub fn apply_manual_strategy_writes_only_bar_action_test() {
+  let working_databar = DataBar(..databar_at(8, 85.0), action: action.Sell)
+  let prev = archived_with(action.Hold)
+  let timeframe =
+    timeframe.Timeframe(
+      ..tf_working(working_databar, []),
+      archived_databar: Some(prev),
+    )
+  let out = timeframe.apply_manual_strategy(timeframe)
+  let assert Some(result) = out.working_databar
+  assert result == DataBar(..working_databar, action: action.Hold)
+  assert out.databar_dict == timeframe.databar_dict
+  assert out.archived_databar == Some(prev)
+  assert out.working_databar != Some(working_databar) as "only action changed"
+}
+
+/// Outer pipe integration: `sourcebar_ingested` runs strategy BEFORE archiving,
+/// so bar 0 archives `Watch` and bar 1 (reading bar 0 via `archived_databar`)
+/// also archives `Watch` — proving `Timeframe` needs NO duplicate last-action field.
+pub fn sourcebar_ingested_action_chain_test() {
+  let bar0 =
+    sourcebar.SourceBarOneMinute(
+      timestamp: timestamp.from_unix_seconds(1_499_040_000),
+      open: 10.5,
+      high: 12.0,
+      low: 9.0,
+      close: 10.5,
+      volume: 1,
+      closed: Some(True),
+    )
+  let bar1 =
+    sourcebar.SourceBarOneMinute(
+      timestamp: timestamp.from_unix_seconds(1_499_040_060),
+      open: 11.0,
+      high: 12.5,
+      low: 9.5,
+      close: 11.0,
+      volume: 1,
+      closed: Some(True),
+    )
+  let tf0 = fixture.timeframe_with(None, [])
+  let tf1 = timeframe.sourcebar_ingested(tf0, bar0)
+  let assert Some(archived0) = tf1.archived_databar
+  assert archived0.action == action.Watch
+  let tf2 = timeframe.sourcebar_ingested(tf1, bar1)
+  assert dict.size(tf2.databar_dict) == 2
+  let assert Some(archived1) = tf2.archived_databar
+  assert archived1.action == action.Watch
+  assert archived1.idx == 1
 }

@@ -521,6 +521,26 @@ pub fn databar_readers_test() {
     as "the decision written on this bar"
 }
 
+/// R112 + R114 (22-06-PLAN.md §1): `Action` wire codec is the ONLY home of the
+/// four lowercase words `buy` / `hold` / `sell` / `watch`; the legacy empty
+/// word `""` and out-of-set spellings are refused with `Error(Nil)`.
+pub fn action_codec_test() {
+  assert action.to_string(action.Buy) == "buy"
+  assert action.to_string(action.Hold) == "hold"
+  assert action.to_string(action.Sell) == "sell"
+  assert action.to_string(action.Watch) == "watch"
+  assert action.from_string("buy") == Ok(action.Buy)
+  assert action.from_string("hold") == Ok(action.Hold)
+  assert action.from_string("sell") == Ok(action.Sell)
+  assert action.from_string("watch") == Ok(action.Watch)
+  assert action.from_string("") == Error(Nil)
+    as "legacy empty no-signal word is refused"
+  assert action.from_string("BUY") == Error(Nil)
+    as "uppercase is not the wire word"
+  assert action.from_string("Hold") == Error(Nil)
+  assert action.from_string("signal") == Error(Nil)
+}
+
 /// Owner 2026-12-05: the ordinal is an ARGUMENT to to_databar, not a field
 /// on SourceBar. Two idx values produce two DataBars differing only in idx.
 pub fn to_databar_takes_idx_argument_test() {
