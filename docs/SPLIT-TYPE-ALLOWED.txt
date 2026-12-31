@@ -17,9 +17,6 @@ src/glibe/desk_ingest.gleam:feed
 src/glibe/ib/sourcebar.gleam:accumulate
 src/glibe/ib/sourcebar.gleam:merged_ib_sourcebar
 src/glibe/instrument.gleam:put_timeframe
-src/glibe/kdj.gleam:batch_window
-src/glibe/kdj.gleam:fold_extrema
-src/glibe/kdj.gleam:fold_window
 src/glibe/kdj.gleam:kdj_stream
 src/glibe/kdj.gleam:rsv_extrema
 src/glibe/leaf.gleam:leaf_cma

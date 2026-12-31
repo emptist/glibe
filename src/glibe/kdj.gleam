@@ -41,7 +41,7 @@ import glibe/databar.{type DataBar, DataBar}
 import glibe/sma
 
 /// KDJ's intermediate window-extrema state (R103 `Kdj ⇒ KdjHelper`, R114 定名,
-/// R21 构造子全名). Replaces the former `#(Float, Int, Float, Int)` 4-tuple:
+/// R21 构造子全名). Replaces the former four-element float/int 4-tuple:
 /// named fields instead of positional `.0/.1/.2/.3` slots.
 /// READS: `rsv_extrema` (cached previous state), `fold_extrema` (fold step).
 /// WRITES: built and folded ONLY inside `kdj` module, then its four fields are
@@ -287,5 +287,18 @@ fn fold_window(window: KdjWindow, extrema: KdjHelper) -> KdjHelper {
 /// One databar folded into the running high/low and their idx (the body of
 /// glib's `list.fold` lambda, unchanged arithmetic; named record fields).
 fn fold_extrema(extrema: KdjHelper, databar: DataBar) -> KdjHelper {
-  todo as "22-07 fold_extrema KdjHelper fold pending RED"
+  let kdj_h_idx = case databar.high >. extrema.kdj_h {
+    True -> databar.idx
+    False -> extrema.kdj_h_idx
+  }
+  let kdj_l_idx = case databar.low <. extrema.kdj_l {
+    True -> databar.idx
+    False -> extrema.kdj_l_idx
+  }
+  KdjHelper(
+    kdj_h: float.max(extrema.kdj_h, databar.high),
+    kdj_h_idx: kdj_h_idx,
+    kdj_l: float.min(extrema.kdj_l, databar.low),
+    kdj_l_idx: kdj_l_idx,
+  )
 }
