@@ -13,7 +13,7 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2026-12-31 00:30（决策区当前 **0 项**。
+> 最后更新：2027-01-01（22-09 按总纲 §5.2「记入待问」补登 1 项 `leaf_depth` 数值形态；此前 2026-12-31 决策区 0 项。
 > 按 **R115**（owner 2026-12-31 00:29 law）：①「closed 用什么统一方法判断」本身不是正确问题——先研究各 provider API，系统时钟比较只是最后办法，原决策 C 撤题；②账户/交易 types 按 broker（Binance 为主）API 与 seib/ibOptions 研究确定，不再让 owner 凭空报账户字段，转入任务 22-13（积分足够时做）。
 > 按 **R113/R114**：待决事项只写在本文件，不在对话中提及；只有研究后仍确实不知道的业务规则才回此处登记。）
 
@@ -21,7 +21,22 @@
 
 ## 需要你决定（只看这一节）
 
-> **当前 0 项。** 暂无需要 owner 裁决的待决事项。
+### `leaf_depth` 的数值形态怎么算（总纲 §5.2 指定登记）
+
+**已查清的事实**（不需要决定的部分）：
+- 「深度」概念出自你的原话：`"how 'deep' they are? (corner to top)"`（2026-10-02，见 frozen glib `src/glib/leaf.gleam:53` 引用）。
+- 你 2026-12-16 已裁定 `leaf_depth(leaf: DataLeaf) -> Float` **保留为 function、不设为 field**（`docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.8）。函数读叶子上已有的 `start_bar.sma_tiny` 与 `corner_bar.sma_tiny` 两个字段，不查 `dict`。
+- 当前 body（沿用 frozen glib `leaf.gleam:63`）：
+  - `YinLeaf`：`{ start_bar.sma_tiny -. corner_bar.sma_tiny } /. start_bar.sma_tiny`（阴叶顶部是 `start_bar`，低点是 `corner_bar`）；
+  - `YangLeaf`：`{ corner_bar.sma_tiny -. start_bar.sma_tiny } /. corner_bar.sma_tiny`（阳叶顶部是 `corner_bar`，起点是 `start_bar`）。
+- 你同时指出 `"leaf_depth 是什么，他不在我设计之中"`：上述**除以顶部均线的「份额比例」算法**是 AI 加的，未见你的逐字。
+
+**平列选项**（可只回选项字母，也可直接写你要的公式）：
+- **甲**：保持上面列出的两个现有份额公式不变（阴叶 `(start - corner) / start`；阳叶 `(corner - start) / corner`）。
+- **乙**：不算比例，只算均线差值（阴叶 `start_bar.sma_tiny -. corner_bar.sma_tiny`；阳叶 `corner_bar.sma_tiny -. start_bar.sma_tiny`，单位与价格均线同刻度，不除以顶部）。
+- **丙**：换成选定均线以外的基线（例如固定用价格 `close` 或别的均线，而不是 `sma_tiny`；请注明用哪个字段）。
+
+---
 
 ---
 
