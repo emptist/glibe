@@ -4,7 +4,17 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（最新 — 22-09 `lower_case_type_name` 整名修正与读者核查闭环）
+## 2027-01-01（当前最新 — 22-10 `price_filter.check` 落地，到达 Checkpoint 停点）
+
+- **22-10 DONE**（PLAN `eadefd3` → 纯测试 RED `77e5084`（**208 passed, 7 failures**，全部为 `price_filter.gleam:91` 的 `todo` 崩溃）→ 纯 `src/` GREEN `0e936d5`（**215 passed, no failures**）→ SUMMARY `22-10-SUMMARY.md`）：
+  - `src/glibe/trading/price_filter.gleam` 的 `check` 按 owner 2026-11-01 原话公式填体：buy 满足 `price <= reference_cma * (1 + tolerance)` 返回 `PriceCheckSilent` 否则 `PriceCheckVoiceConfirmation`；sell 满足 `price >= reference_cma * (1 - tolerance)` 返回 `PriceCheckSilent` 否则 `PriceCheckVoiceConfirmation`；容差只读 `request.tolerance` 字段。
+  - 4 个变异测试（buy `<.`、buy 方向改反、sell `>.`、硬编码默认容差）全部精确抓红，跨秒恢复且未删 build。
+  - `DEAD-CODE-ALLOWED.txt` 的 `check` 行按预案保留：填体后 `check` 成为真实 G2 候选（34 候选均在 35 条允许清单内），脚本绿。
+- **当前实测（2027-01-01，22-10 GREEN 后）**：`gleam test` = **215 passed, no failures**；format/check/docs/export 全过；四机制全绿；**WAE = 11** = IB 基线 **8**（`ib/sourcebar.gleam`）+ R115.1 暂停挂账 **3**（`trading_management.account_entry_applied`，留待 22-13 Binance API 研究裁定，禁编假 body）；**已裁定落地的非基线骨架 WAE 清零**（无 `_` 参数）。owner `<**human:` 批注仍 **7 处**原字未动（其中 `sourcebar_gate` 上方那条对应代码已在 22-14 修好并按纪律留字待 owner 确认）。
+- **总纲停点**：**Checkpoint C 已到达**（22-06～22-09 分析路径 + 22-10 手动价格把关纯函数 + 22-14 sourcebar 完结闭环全部落地）。按指令在此停下汇报，**不自行越过 Checkpoint C 进入 Stage D（22-11a/b/c）或 22-13**；22-13 本身另受「等 owner 给足积分 / 明确启动令」约束。
+
+
+## 2027-01-01（22-09 `lower_case_type_name` 整名修正与读者核查闭环）
 
 - **22-09 DONE**（PLAN `b5467df` → Step ① Doc `84f4f13`（纯注释）→ 纯 test RED `de236ea`（**207 passed, 1 failures** 真实断言红）→ GREEN `d503f69`（**208 passed, no failures**）→ SUMMARY `22-09-SUMMARY.md`）：
   - `lower_case_type_name` body 修正为 `"yin_branch"` / `"yang_branch"`（对齐 owner NAMING 1.25「不用半个类型名」与 frozen glib `branch.gleam:77`，保留在 `branch.gleam`）；测试中禁词 `polarity` 与错误半名断言已替换。

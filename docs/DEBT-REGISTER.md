@@ -74,7 +74,7 @@
 
 | 函数名 | 模块 | 类别与理由 | 计划接通的批次 |
 |---|---|---|---|
-| `check` | `src/glibe/trading/price_filter.gleam` | **骨架**：手动价格过滤纯函数，`todo` 待 22-10 修订版 RED 后填体（不依赖 broker 下单类型） | 22-10（修订版） |
+| `check` | `src/glibe/trading/price_filter.gleam` | **纯函数已填体（22-10 GREEN `0e936d5`）**：手动价格把关返回两态结果；暂留 G2 允许清单因为尚无 `src/` 非测试调用方，接入点随 22-13 交易研究结果与手动入口接线再定 | 22-13 后接线 |
 | `account_entry_applied` | `src/glibe/trading/trading_management.gleam` | **骨架暂停（R115.1）**：`AccountEntry` 属预先抽象的通用交易入口，owner R115.1 禁非 OOP 式预抽象 ⇒ **暂停填 body**，去留（替换/移 `deprecated/`）由 Binance API 研究裁定 | 22-13 裁定后 |
 | `ingest_sourcebar` | `src/glibe/desk_ingest.gleam` | **入口（薄路由入口）**：跨三层 Dict 的唯一 ingest 路由入口，调用方是测试与未来 provider 边界（provider 接线在 22-11b/22-11c）；22-08 GREEN（`50c7bcf`）已填体，保留入口登记至 provider 接线 | 22-11b/c provider 接线 |
 

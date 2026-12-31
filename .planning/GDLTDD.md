@@ -49,6 +49,7 @@ gleam build --warnings-as-errors       # 目标 0；IB 基线 = 8（见下）
 全部在 **`src/glibe/ib/sourcebar.gleam`**（IB SKELETON 下载/订阅函数）。
 原第 9 条 `src/glibe/desk.gleam` `broker_at` miss Todo 已在 22-08 随 `broker_at` 整函数删除（miss birth 由 `ingest_sourcebar` 的显式 `missing_broker` 承担，契约 §4）消项。
 22-08 GREEN 实测总 WAE = **13** = IB 基线 **8** + `trading/price_filter.gleam` `check` 骨架 **2**（22-10 消）+ `trading/trading_management.gleam` `account_entry_applied` 骨架 **3**（R115.1 暂停至 22-13 裁定）。
+22-10 GREEN（`0e936d5`）后实测总 WAE = **11** = IB 基线 **8** + `trading/trading_management.gleam` `account_entry_applied` 骨架 **3**（R115.1 暂停至 22-13）；`price_filter.check` 2 条骨架 WAE 已全部消项，非基线已裁定骨架 WAE 清零。
 （历史：2026-12-29 22-03 时基线为 9 = 4 Todo + 5 Unused，含 `broker_at` 1 条。）
 规则：
 - **基线不是"期望"**：R48 禁止把 warning 归类为"骨架预期"后不再看；骨架阶段的 Todo 必须逐条读（每条 todo 是一个未填 body），
