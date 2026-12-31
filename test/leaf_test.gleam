@@ -10,9 +10,9 @@
 import gleam/option
 import gleam/time/timestamp
 import gleeunit
+import glibe/action
 import glibe/databar.{type DataBar, DataBar}
 import glibe/leaf
-import glibe/trading/signal
 
 pub fn main() {
   gleeunit.main()
@@ -29,7 +29,7 @@ fn databar_at(idx: Int, sma_tiny: Float) -> DataBar {
     low: 0.0,
     close: sma_tiny,
     volume: 0,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     sma_tiny: sma_tiny,
     sma_small: 0.0,
     sma_medium: 0.0,

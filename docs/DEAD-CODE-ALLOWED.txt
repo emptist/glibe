@@ -30,6 +30,7 @@ put_binance_account
 put_ib_account
 read
 realtime_kline_to_sourcebar
+recognised_this_bar
 recognised_start_idx
 request_bar_size_wire
 start_end_move

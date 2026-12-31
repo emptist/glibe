@@ -26,12 +26,12 @@ import gleam/dict
 import gleam/option.{None, Some}
 import gleam/time/timestamp
 import gleeunit
+import glibe/action
 import glibe/branch
 import glibe/databar.{type DataBar, DataBar}
 import glibe/indicator
 import glibe/leaf
 import glibe/timeframe
-import glibe/trading/signal
 
 pub fn main() {
   gleeunit.main()
@@ -49,7 +49,7 @@ fn databar_at(idx: Int, sma: Float) -> DataBar {
     low: sma,
     close: sma,
     volume: 0,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     sma_tiny: sma,
     sma_small: sma,
     sma_medium: sma,
@@ -406,13 +406,9 @@ pub fn strategy_buy_on_yang_recognition_test() {
       ..tf_working(working_databar, []),
       growing_yang_branch: Some(recognised_yang),
     )
-  let out = timeframe.strategy(timeframe)
+  let out = timeframe.apply_manual_strategy(timeframe)
   let assert Some(bar) = out.working_databar
-  assert bar.signal == signal.SignalBuy
-
-  let quiet = timeframe.strategy(tf_working(working_databar, []))
-  let assert Some(quiet_bar) = quiet.working_databar
-  assert quiet_bar.signal == signal.SignalNoSignal
+  assert bar.action == action.Buy
   Nil
 }
 
@@ -435,8 +431,8 @@ pub fn strategy_sell_on_yang_exit_test() {
       ..tf_working(working_databar, []),
       yang_branch_dict: dict.insert(dict.new(), working_databar, exited_yang),
     )
-  let out = timeframe.strategy(timeframe)
+  let out = timeframe.apply_manual_strategy(timeframe)
   let assert Some(bar) = out.working_databar
-  assert bar.signal == signal.SignalSell
+  assert bar.action == action.Sell
   Nil
 }

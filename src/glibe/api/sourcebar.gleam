@@ -114,9 +114,9 @@
 
 import gleam/option.{type Option}
 import gleam/time/timestamp.{type Timestamp}
+import glibe/action
 import glibe/api/interval.{type Interval}
 import glibe/databar.{type DataBar, DataBar}
-import glibe/trading/signal
 
 /// The internal standard bar. One variant per time span; the variant IS the
 /// period, so no field names one. Not any provider's native structure and
@@ -312,7 +312,7 @@ pub fn to_databar(sourcebar: SourceBar, idx: Int) -> DataBar {
     low: sourcebar.low,
     close: sourcebar.close,
     volume: sourcebar.volume,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     // R3: every measured field is computed later by databar_processing; a bar
     // is born whole with a neutral seed, never a fabricated mean (R46 removed
     // the settings, not these fields). Owner 2026-11-23: glib's complete

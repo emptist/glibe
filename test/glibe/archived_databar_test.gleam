@@ -24,9 +24,9 @@ import gleam/dict
 import gleam/option.{None, Some}
 import gleam/time/timestamp
 import gleeunit
+import glibe/action
 import glibe/databar.{type DataBar, DataBar}
 import glibe/timeframe
-import glibe/trading/signal
 
 pub fn main() {
   gleeunit.main()
@@ -49,7 +49,7 @@ fn databar_at(
     low: low,
     close: close,
     volume: 0,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     sma_tiny: sma,
     sma_small: sma,
     sma_medium: sma,

@@ -13,9 +13,9 @@
 ////     (`move_between(..)`), which returned the same three numbers unnamed.
 
 import gleam/time/timestamp
+import glibe/action
 import glibe/databar.{type DataBar, DataBar}
 import glibe/move
-import glibe/trading/signal
 
 /// A bar with a chosen idx and sma_tiny; everything else neutral. Same fixture
 /// name and shape as the other domain tests (`databar_at`), so a value states only
@@ -29,7 +29,7 @@ fn databar_at(idx: Int, sma: Float) -> DataBar {
     low: sma,
     close: sma,
     volume: 0,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     sma_tiny: sma,
     sma_small: sma,
     sma_medium: sma,

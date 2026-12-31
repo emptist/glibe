@@ -32,6 +32,7 @@ import gleam/option.{None, Some}
 import gleam/result
 import gleam/time/timestamp.{type Timestamp}
 import gleeunit
+import glibe/action
 import glibe/api/interval.{type Interval, IntervalOneDay, IntervalOneHour}
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/api/symbol.{type Symbol, string_to_symbol}
@@ -47,7 +48,6 @@ import glibe/instrument.{type Instrument, Instrument}
 import glibe/leaf
 import glibe/move
 import glibe/timeframe.{type Timeframe, Timeframe}
-import glibe/trading/signal
 
 pub fn main() {
   gleeunit.main()
@@ -67,7 +67,7 @@ pub fn pipeline_steps_shape_test() {
   ]
   let _plain: List(fn(Timeframe) -> Timeframe) = [
     timeframe.bar_admitted,
-    timeframe.strategy,
+    timeframe.apply_manual_strategy,
     timeframe.working_databar_archived,
   ]
   Nil
@@ -115,7 +115,7 @@ fn listed_databar(idx: Int) -> DataBar {
     low: 0.0,
     close: 0.0,
     volume: 0,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     sma_tiny: 0.0,
     sma_small: 0.0,
     sma_medium: 0.0,
@@ -156,7 +156,7 @@ fn ma_databar(idx: Int, sma: Float) -> DataBar {
     low: 0.0,
     close: 0.0,
     volume: 0,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     sma_tiny: sma,
     sma_small: 0.0,
     sma_medium: 0.0,
@@ -314,7 +314,7 @@ pub fn sourcebar_to_databar_birth_test() {
       low: 0.5,
       close: 1.5,
       volume: 100,
-      signal: signal.SignalNoSignal,
+      action: action.Watch,
       sma_tiny: 0.0,
       sma_small: 0.0,
       sma_medium: 0.0,
@@ -487,7 +487,7 @@ pub fn databar_readers_test() {
       low: 0.5,
       close: 1.5,
       volume: 100,
-      signal: signal.SignalBuy,
+      action: action.Buy,
       sma_tiny: 0.0,
       sma_small: 0.0,
       sma_medium: 0.0,
@@ -517,21 +517,8 @@ pub fn databar_readers_test() {
     )
   assert databar_value.idx == 7 as "idx is the bar's stream index"
   assert databar_value.timestamp == ts as "absolute Timestamp, not a spelling"
-  assert databar_value.signal == signal.SignalBuy
+  assert databar_value.action == action.Buy
     as "the decision written on this bar"
-}
-
-/// R10 / R11 / R13 / R21: the signal codec is the only home of the three
-/// wire words (`buy` / `sell` / `""`), two-way over the closed set.
-pub fn signal_codec_test() {
-  assert signal.to_string(signal.SignalBuy) == "buy"
-  assert signal.to_string(signal.SignalSell) == "sell"
-  assert signal.to_string(signal.SignalNoSignal) == ""
-  assert signal.from_string("buy") == Ok(signal.SignalBuy)
-  assert signal.from_string("sell") == Ok(signal.SignalSell)
-  assert signal.from_string("") == Ok(signal.SignalNoSignal)
-  assert signal.from_string("hold") == Error(Nil)
-    as "a word outside the closed set is refused"
 }
 
 /// Owner 2026-12-05: the ordinal is an ARGUMENT to to_databar, not a field

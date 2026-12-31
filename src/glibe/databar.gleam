@@ -4,7 +4,7 @@
 //// WORK OF THIS MODULE: hold `DataBar`, read the values it carries, and be
 //// the one place those values are named. It does not compute an indicator,
 //// settle a leaf or branch, decide a strategy, or archive a bar — those
-//// belong to `timeframe`, `leaf`, `branch` and `trading/signal`. Its birth
+//// belong to `timeframe`, `leaf` and `branch`. Its birth
 //// belongs to the source: `sourcebar.to_databar(..)` is the one conversion
 //// (R39 / R42).
 ////
@@ -14,24 +14,22 @@
 //// lines, the Welford σ state, all four KDJ values (K/D/J/M), the cached RSV
 //// extremes and the YinLeaf / YangLeaf CMAs — not just the eight the chart
 //// happens to draw. A field the chart does not consume is still a measurement
-//// the model owns; "chart 不消费" is never a reason to omit one. The chart
-//// the reason a field exists.
+//// the model owns; "chart 不消费" is never a reason to omit one.
 ////
 //// WHO WRITES: `sourcebar.to_databar(..)` writes one whole bar from ONE
-//// qualified `SourceBar` (R39); `timeframe.strategy(..)` writes `signal` onto
-//// the working bar with a record update (R10 / R11); each indicator step
-//// writes its result onto the same bar as its consumer appears (R26 / R32).
+//// qualified `SourceBar` (R39); `timeframe.apply_manual_strategy(..)` writes
+//// `action` onto the working bar with a record update (R39 / R112); each
+//// indicator step writes its result onto the same bar as its consumer appears
+//// (R26 / R32).
 //// WHO READS: `idx` is read by `leaf.leaf_size(..)`,
 //// `branch.recognised_this_bar(..)` (R1 / R4) and the archive/indicator lookups;
-//// owner 2026-12-15: the next bar's idx is the ARCHIVED bar's idx plus one
-//// (the `Timeframe.next_idx` field is gone — "next_idx 本身已经多余，因为已经用
-//// 更好的 archived_databar 取代了他的功能"), so the idx is read off the
-//// archived bar, not off a counter;
-//// `timestamp` is read by `interval.sourcebar_closed(..)` (R27 / R29); `signal`
-//// is read by the view projection of the archived bar (R33 / R30) — **that
-//// application layer is MISSING** (owner 2026-12-16: *"暂时无应用，说明本来有，
-//// 但是后来重写遗漏了应用"*); OHLCV
-//// are read by the indicator step (R28 / R39).
+//// owner 2026-12-15: the next bar's idx is the ARCHIVED bar's idx plus one, so
+//// the idx is read off `archived_databar`, not off a counter;
+//// `timestamp` is read by `interval.sourcebar_closed(..)` (R27 / R29); `action`
+//// is read by the next bar's `timeframe.apply_manual_strategy(..)` through
+//// `Timeframe.archived_databar` (R112 补正 / R110 — O(1) field read, no dict
+//// lookup), and by the view projection of the archived bar (R30); OHLCV are
+//// read by the indicator step (R28 / R39).
 ////
 //// R39 (owner, verbatim): *"数据来到我们的系统，合格的sourcebar变成working
 //// databar，从头到尾所有运算处理决策都在这个databar working中完成，之后他
@@ -62,19 +60,19 @@
 //// never a date string. R28: OHLCV are what the standard layer consumes
 //// with unified meaning.
 ////
-//// R19 status: 3 bodies filled — `idx` / `timestamp` / `signal`, the three
-//// readers of the record. The indicator fields are WRITTEN by
-//// `timeframe.indicator` and READ by the chart; this module only names
-//// them. No `todo` remains here.
+//// R19 status: pure record type, no functions and no `todo` — fields are read
+//// directly (R88). Indicator fields are written by `timeframe` steps; `action`
+//// is written by `timeframe.apply_manual_strategy(..)` and read via
+//// `archived_databar` on the next bar (R112).
 
 import gleam/time/timestamp.{type Timestamp}
-import glibe/trading/signal.{type Signal}
+import glibe/action.{type Action}
 
 /// One bar of the system. `idx` is the bar's index, starting at 0; R1 / R4
 /// record `working_databar.idx` and `start_bar.idx` in the recognition rule.
-/// It is not a count of anything here. `signal` is the decision written on
-/// this very bar (`"buy"` / `"sell"` / `""`, R10 / R11; every decision is
-/// made IN the working databar, R39). Everything computed in
+/// It is not a count of anything here. `action` is the analysis-phase `Action`
+/// written on this very bar (`Buy` / `Hold` / `Sell` / `Watch`, R112; every
+/// decision is made IN the working databar, R39). Everything computed in
 /// `databar_processing(..)` lands on this bar.
 pub type DataBar {
   DataBar(
@@ -85,7 +83,7 @@ pub type DataBar {
     low: Float,
     close: Float,
     volume: Int,
-    signal: Signal,
+    action: Action,
     /// The five simple moving averages — the exact field set of frozen glib
     /// `databar.gleam:41-45`. `sma_tiny` is the series the YinLeaf / YangLeaf
     /// rides (R3, owner verbatim *"CMA 当然同样是选定均线的均值呀"*):
@@ -187,12 +185,12 @@ pub type DataBar {
     yang_leaf_cma: Float,
   )
 }
-// R88 (owner 2026-12-05): the former `idx` / `timestamp` / `signal` functions
-// here were field wrappers — a single-variant DataBar's fields are read
-// directly as `bar.idx` / `bar.timestamp` / `bar.signal` (verified gleam check).
-// The rules those docs named still hold, and now live with their readers:
+// R88 (owner 2026-12-05): fields of a single-constructor DataBar are read
+// directly as `bar.idx` / `bar.timestamp` / `bar.action`, never through field
+// wrapper functions. Their readers:
 // idx — `leaf.leaf_size(..)` / `branch.recognised_this_bar(..)` (R1/R4); the NEXT bar's
 //   idx is the archived bar's idx plus one (owner 2026-12-15), passed into
 //   `to_databar(..)` by the conversion step.
 // timestamp — `interval.sourcebar_closed(..)` against the UTC grid (R27/R29).
-// signal — written by `timeframe.strategy(..)`, read by the view (R10/R11/R30).
+// action — written by `timeframe.apply_manual_strategy(..)`; read on the next bar
+//   via `Timeframe.archived_databar` (R112 补正) and by the view (R30).

@@ -70,7 +70,7 @@
 //// Each step is `fn(Timeframe, ...extra) -> Timeframe` (any number of extra
 //// args, but the subject is FIRST and is what comes back). `indicator` and
 //// `branches(..)` take `IntervalSettings` as a pipe-call argument (R46: never a
-//// `Timeframe` field); `leaves(..)` / `strategy(..)` need no parameter. NO step takes
+//// `Timeframe` field); `leaves(..)` / `apply_manual_strategy(..)` need no parameter. NO step takes
 //// a bar as an argument: the bar is the `working_databar` field. R41: the
 //// pipe is a SHAPE constraint enforced by the compiler, not a formatting
 //// preference; it stops an AI from inventing parameter order and return
@@ -93,13 +93,13 @@
 ////   OUTER: `sourcebar_gate(sourcebar)` → `timeframe |> sourcebar_to_databar
 ////   (sourcebar) |> databar_processing |> working_databar_archived`
 ////   INNER (inside `databar_processing(..)`): `indicator |> bar_admitted |> leaves
-////   |> branches |> strategy`
+////   |> branches |> apply_manual_strategy`
 //// The conversion is the HANDOVER between the SourceBar era and the DataBar
 //// era, and it sits between the two, on the outer pipe.
-//// Four remain: `indicator` / `leaves(..)` / `branches(..)` / `strategy(..)` — every one
-//// needs a value the current skeleton holds back (a measurement series on
-//// DataBar, the leaf-death criterion, the branch_exit_leaf_size, the decision
-//// rule), all recorded in `docs/PENDING_DECISIONS.md` R.5. None invented.
+//// `apply_manual_strategy(..)` is the strategy step name in owner R95's pipe
+//// pseudocode (22-06): writes `DataBar.action` (`Action` four-state, R112 +
+//// R112 补正), reading the previous bar's action straight off
+//// `archived_databar.action` without a `databar_dict` lookup (R110).
 ////
 //// PHASE 10 / S1 (owner 2026-11-28; `docs/DICT-REFACTOR-ANALYSIS-2026-11-28.md:48-67`,
 //// `docs/HANDOFF.md:131-133`, `.planning/phases/10-dict-model/10-00-PLAN.md` §2):
@@ -138,7 +138,6 @@ import glibe/indicator
 import glibe/kdj
 import glibe/leaf.{type DataLeaf}
 import glibe/sma
-import glibe/trading/signal
 
 /// One symbol at one interval — but it stores NEITHER as a name.
 /// `working_databar` is the bar being dealt with; `databar_dict` holds the
@@ -378,7 +377,7 @@ pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
       |> bar_admitted
       |> leaves(settings.branch_exit_leaf_size)
       |> branches(settings.branch_exit_leaf_size)
-      |> strategy
+      |> apply_manual_strategy
     }
   }
 }
@@ -406,8 +405,8 @@ pub fn sourcebar_ingested(
 /// and before any consumer, `indicator.single_bar_test(..)` checks the seven bands
 /// are strictly ordered. A bar it refuses is **not admitted**: its
 /// `working_databar` goes back to `None` — the state between two bars — so every
-/// downstream step (`leaves(..)` / `branches(..)` / `strategy(..)` / `working_databar_archived(..)`)
-/// is a no-op and the bar never reaches a leaf, a branch, a signal, an order, a
+/// downstream step (`leaves(..)` / `branches(..)` / `apply_manual_strategy(..)` / `working_databar_archived(..)`)
+/// is a no-op and the bar never reaches a leaf, a branch, an action, an order, a
 /// chart point or the history list. An accepted bar passes through unchanged.
 /// `indicator.single_bar_test(..)` supplies the `BarError` that names the broken
 /// bands; this pure domain step carries no IO (R33) and does not itself print.
@@ -764,55 +763,19 @@ fn start_idx_of_leaf(data_leaf: DataLeaf) -> Int {
   data_leaf.start_bar.idx
 }
 
-/// Step: the strategy decision, written as a `Signal` ON the `working_databar`
-/// (R39). No `manual_enter` / `manual_exit` provisional fields.
-pub fn strategy(timeframe: Timeframe) -> Timeframe {
-  case timeframe.working_databar {
-    None -> timeframe
-    Some(working_databar) -> {
-      // Frozen glib timeframe.gleam:738-754 + manual_signal (UC-62). The
-      // manual strategy trades ONLY the YangBranch: a yin branch's death is a
-      // branch-observer fact, not an action (a second strategy would be short
-      // selling, which UC-62 rules out). Recognition = its enter_bar is this
-      // bar; exit = a yang branch was found dead on THIS bar — owner 2026-12-05:
-      // the dict is keyed by that bar, so `dict.get(dict, working_databar)`
-      // is the O(1) answer (no list head, no idx comparison).
-      let recognised_yang =
-        branch.recognised_this_bar(
-          timeframe.growing_yang_branch,
-          working_databar.idx,
-        )
-      let exited_yang = case
-        dict.get(timeframe.yang_branch_dict, working_databar)
-      {
-        Ok(_) -> True
-        Error(_) -> False
-      }
-      let signal = manual_signal(recognised_yang, exited_yang)
-      // R39/R41: the signal is written onto the `working_databar` — a databar
-      // is what gets archived and published; a signal left on Timeframe no
-      // chart can draw. No provisional manual_enter / manual_exit fields
-      // (owner 10-31).
-      Timeframe(
-        ..timeframe,
-        working_databar: Some(
-          databar.DataBar(..working_databar, signal: signal),
-        ),
-      )
-    }
-  }
-}
-
-/// The manual strategy's one output (UC-62, frozen glib `manual_signal(..)`):
-/// recognised yang -> buy, exited yang -> sell, else no signal. A `databar`
-/// carries one signal; recognition and exit cannot collide (recognising a yang death
-/// births the opposite branch, never another yang).
-fn manual_signal(recognised_yang: Bool, exited_yang: Bool) -> signal.Signal {
-  case recognised_yang, exited_yang {
-    True, _ -> signal.SignalBuy
-    _, True -> signal.SignalSell
-    _, _ -> signal.SignalNoSignal
-  }
+/// Step: `apply_manual_strategy` (owner R95 pipe step name), writing an
+/// `Action` on the `working_databar` field (`DataBar.action`, R39 / R112).
+/// Implements `.planning/phases/22-top-down-rebuild/22-06-PLAN.md` §1.
+/// Rules (R112 + R112 补正, owner verbatim 22:27: *"上一根 action 是 Buy/Hold
+/// ⇒ Hold；不是 Buy/Hold ⇒ Watch （所以，第一根是Watch，不变）"*):
+/// recognised yang -> `Buy`; exited yang -> `Sell`; otherwise read
+/// `archived_databar.action` (previous archived bar, O(1) field read, no
+/// `databar_dict` lookup per R110): `Buy`/`Hold` -> `Hold`, else `Watch`; no
+/// archived bar (first bar) -> `Watch`. `working_databar == None` -> unchanged.
+/// READS: `working_databar`, `growing_yang_branch`, `yang_branch_dict`,
+/// `archived_databar`. WRITES: `working_databar.action` only.
+pub fn apply_manual_strategy(timeframe: Timeframe) -> Timeframe {
+  todo as "22-06 apply_manual_strategy body pending RED (22-06-PLAN.md §1)"
 }
 
 /// Archive the working databar into `databar_dict`. Takes NO bar argument:

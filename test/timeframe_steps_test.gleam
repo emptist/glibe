@@ -15,12 +15,12 @@ import gleam/dict
 import gleam/option
 import gleam/time/timestamp
 import gleeunit
+import glibe/action
 import glibe/config
 import glibe/databar.{type DataBar}
 import glibe/indicator
 import glibe/leaf
 import glibe/timeframe
-import glibe/trading/signal
 
 pub fn main() {
   gleeunit.main()
@@ -63,7 +63,7 @@ fn databar_at(
     low: low,
     close: close,
     volume: 0,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     sma_tiny: sma,
     sma_small: sma,
     sma_medium: sma,
@@ -178,7 +178,7 @@ pub fn indicator_preserves_identity_and_list_test() {
   let assert option.Some(result) = out.working_databar
   assert result.idx == working_databar.idx
   assert result.timestamp == working_databar.timestamp
-  assert result.signal == working_databar.signal
+  assert result.action == working_databar.action
   assert result.close == working_databar.close
   Nil
 }

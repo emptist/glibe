@@ -17,12 +17,12 @@ import gleam/dict
 import gleam/option
 import gleam/time/timestamp
 import gleeunit
+import glibe/action
 import glibe/api/interval
 import glibe/api/sourcebar
 import glibe/config
 import glibe/databar.{type DataBar, DataBar}
 import glibe/timeframe
-import glibe/trading/signal
 
 pub fn main() {
   gleeunit.main()
@@ -64,7 +64,7 @@ fn bar_at(idx: Int, close: Float) -> DataBar {
     low: close,
     close: close,
     volume: 0,
-    signal: signal.SignalNoSignal,
+    action: action.Watch,
     sma_tiny: 20.0,
     sma_small: 20.0,
     sma_medium: 20.0,
