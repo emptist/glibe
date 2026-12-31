@@ -4,7 +4,18 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2026-12-31（最新 — R115 交易按 broker API 与 sourcebar 完结按 provider API 两条 law 落盘；纯方法文档批次）
+## 2027-01-01（最新 — Checkpoint B 已过；22-06 Action/`apply_manual_strategy` RED→GREEN 落地）
+
+- **owner 2027-01-01 放行**：「有680.77积分，你可以按计划继续」⇒ Checkpoint B 通过，进入 Phase 22 执行主线。
+- **22-06 DONE**（`22-06-PLAN.md` / `22-06-SUMMARY.md`；RED `58bdd5c`+`a2ff790` 171 passed, 20 todo 失败 → GREEN `cd1e52e`）：
+  `DataBar.signal` 迁移为 `DataBar.action: Action`，旧 `src/glibe/trading/signal.gleam` 已删除；`action` codec 四态小写词（`buy`/`hold`/`sell`/`watch`，`""` 拒绝）填体；
+  策略步改 owner R95 名 `apply_manual_strategy`（`recognised_yang → Buy`、退出阳支 `→ Sell`，否则直读 `archived_databar.action`：`Buy`/`Hold → Hold`、`Sell`/`Watch → Watch`、首根 `Watch`；不查 `databar_dict`，不加 `Timeframe` 重复字段）。
+- **当前实测（2027-01-01）**：`gleam test` = **191 passed, no failures**；`src/` **29 个 `.gleam`**（删 1 旧 signal 模块），`test/` 24 个；
+  `format --check`/`check`/`docs build`/`export package-interface` 全 0；四机制脚本全绿；owner `src/` 7 处批注未动。
+  WAE = **14** = 基线 9 + `price_filter` 骨架 2（22-10 清）+ `trading_management` 骨架 3（22-13 裁定，`AccountEntry` 暂停填体）。
+- **下一步顺序**：22-07（KDJ `KdjHelper` record）→ 22-08（内管拉直/settings 切片/`sma_mean`/`MovingAverage`/`interval.all` 乙/薄路由 `ingest_sourcebar`/删 `broker_at`，基线 WAE 将 9→8）→ 22-09 → 22-10（仅价格过滤）→ 22-14（按 provider API 完结判定，建议紧跟 22-08 后或 22-09 后避免与 22-08 改同文件冲突）。
+
+## 2026-12-31（R115 交易按 broker API 与 sourcebar 完结按 provider API 两条 law 落盘；纯方法文档批次）
 
 - **R115（owner 2026-12-31 00:29 law，`docs/RULINGS.md`）**：① 交易严格按 broker API；不预抽象普遍 trading types（不是 OOP，有意义才抽象且是以后的事）；Binance 为主（非 IB 为主），先参考 seib 与 ibOptions 体会真实交易模块；研究 Binance 手工与自动交易所需 types 是分析设计工作，**等积分足够时做**，本次只记思路与方法文档。② sourcebar 是否完结先看 provider API（自带校验/标识、完全没有、靠自己拼装三类），「统一用什么方法判断」不是正确问题；**系统时钟与 sourcebar 时间比较是最后办法**。
 - **落盘文档（本批零 `src`/`test` 改动）**：R115 全文入 `docs/RULINGS.md`；新建 `.planning/phases/22-top-down-rebuild/22-TRADING-RESEARCH-METHOD.md`（任务 **22-13**）与 `.planning/phases/22-top-down-rebuild/22-SOURCEBAR-CLOSED-METHOD.md`（任务 **22-14**）；总纲 §5 处置表、§6 `sourcebar_gate` 批注闭环方式、§7 任务 22-10 修订与 22-13/22-14 新任务卡、Checkpoint C 口径已同步。
