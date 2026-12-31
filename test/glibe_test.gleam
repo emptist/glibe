@@ -880,22 +880,22 @@ pub fn branch_enter_exit_move_test() {
 }
 
 /// R19 (4) 2026-11-17: branch readers return the four bars from the right
-/// variant, and the polarity name is projected off the constructor (R2), so
+/// variant, and the whole lower-case type name is projected off the constructor, so
 /// its spelling cannot contradict the value.
-pub fn branch_readers_and_polarity_test() {
+pub fn branch_readers_and_lower_case_type_name_test() {
   let b = ended_yang_branch()
   assert b.start_bar == listed_databar(10)
   assert b.enter_bar == listed_databar(12)
   assert b.end_bar == Some(listed_databar(15))
   assert b.exit_bar == Some(listed_databar(17))
-  assert branch.lower_case_type_name(b) == "yang"
+  assert branch.lower_case_type_name(b) == "yang_branch"
   assert branch.lower_case_type_name(branch.YinBranch(
       start_bar: listed_databar(1),
       enter_bar: listed_databar(1),
       end_bar: None,
       exit_bar: None,
     ))
-    == "yin"
+    == "yin_branch"
   Nil
 }
 

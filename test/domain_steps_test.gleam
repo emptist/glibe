@@ -147,6 +147,41 @@ pub fn start_end_move_ended_measure_and_growing_none_test() {
   Nil
 }
 
+/// 22-09: start_end_move reads `start_bar` -> `end_bar` (what the structure
+/// made), never `exit_bar`. Here `end_bar` sma is 125 while `exit_bar` sma is
+/// 500, so confusing the two bars changes magnitude 0.25 into 4.0.
+pub fn start_end_move_yang_measures_start_to_end_not_exit_test() {
+  let ended =
+    branch.YangBranch(
+      start_bar: databar_at(10, 100.0),
+      enter_bar: databar_at(11, 102.0),
+      end_bar: Some(databar_at(14, 125.0)),
+      exit_bar: Some(databar_at(24, 500.0)),
+    )
+  let assert Some(m) = branch.start_end_move(ended)
+  assert m.magnitude == 0.25
+  assert m.duration == 5
+  assert m.per_bar == 0.05
+  Nil
+}
+
+/// 22-09: enter_exit_move measures the actionable window `enter_bar` -> `exit_bar`
+/// (R11) and never `end_bar`. Downward YinBranch: 200 -> 150 gives magnitude
+/// -0.25 over idx 21..30 (10 bars); `end_bar` at sma 260 is ignored.
+pub fn enter_exit_move_yin_downward_ignores_end_test() {
+  let ended =
+    branch.YinBranch(
+      start_bar: databar_at(20, 210.0),
+      enter_bar: databar_at(21, 200.0),
+      end_bar: Some(databar_at(26, 260.0)),
+      exit_bar: Some(databar_at(30, 150.0)),
+    )
+  let assert Some(m) = branch.enter_exit_move(ended)
+  assert m.magnitude == -0.25
+  assert m.duration == 10
+  Nil
+}
+
 // --- leaves ------------------------------------------------------------------
 
 /// First working_databar: both growing leaves are None, so `leaves(..)` births a
