@@ -22,9 +22,8 @@
 ////   系统，合格的sourcebar变成working databar，从头到尾所有运算处理决策都在这个
 ////   databar working中完成，之后他就被working databar archieved"*,
 ////   `docs/RULINGS.md:1681`; L7182 `working_databar` is the strategy's focus).
-////   Planned field in 22-06: `DataBar.action: Action` (field name `action` per
-////   S1/R102 — currently named `signal` of the legacy 3-state type; exact list of
-////   affected files/tests is in `.planning/phases/22-top-down-rebuild/22-04-PLAN.md`).
+////   Field carrier (22-06 landed): `DataBar.action: Action` (field name `action`
+////   per S1/R102; legacy three-state module removed).
 ////
 //// HOLD / WATCH RULE (R112 + R112 补正, owner verbatim 22:27):
 //// *"上一根 action 是 Buy/Hold ⇒ Hold；不是 Buy/Hold ⇒ Watch （所以，第一根是Watch，
@@ -38,9 +37,9 @@
 //// READS: nothing outside this module.
 //// WRITES: `Action` (consumed by `DataBar` in 22-06 and by the trading department).
 ////
-//// R19 / GDLTDD status: SKELETON ONLY. Both codec bodies are `todo` until the
-//// 22-06 RED tests pin the four wire round-trips; wire words are lowercase
-//// `"buy" | "hold" | "sell" | "watch"` (boundary-only spelling, R21).
+//// R19 / GDLTDD status (22-06): bodies filled. Wire words are lowercase
+//// `"buy" | "hold" | "sell" | "watch"` (boundary-only spelling, R21); legacy
+//// empty string `""` is NOT a member of this closed set (R112).
 
 /// The closed set of four actions a strategy can write on a bar (R13; R112 S1).
 pub type Action {
@@ -54,14 +53,26 @@ pub type Action {
   Watch
 }
 
-/// The boundary / wire word of an `Action` (codec-only spelling, R21; body filled
-/// in 22-06 after RED pins `"buy"` / `"hold"` / `"sell"` / `"watch"`).
+/// The boundary / wire word of an `Action` (codec-only spelling, R21):
+/// `"buy"` / `"hold"` / `"sell"` / `"watch"`. Boundary data only; domain code
+/// carries `Action` values, never strings.
 pub fn to_string(action: Action) -> String {
-  todo as "22-04 Action.to_string skeleton; wire words pinned by 22-06 RED"
+  case action {
+    Buy -> "buy"
+    Hold -> "hold"
+    Sell -> "sell"
+    Watch -> "watch"
+  }
 }
 
 /// The reverse half of the codec: read a wire word into an `Action`, or `Error(Nil)`
-/// for any word outside the four-value closed set (body filled in 22-06 after RED).
+/// for any word outside the four-value closed set (`""` and uppercase included).
 pub fn from_string(word: String) -> Result(Action, Nil) {
-  todo as "22-04 Action.from_string skeleton; wire words pinned by 22-06 RED"
+  case word {
+    "buy" -> Ok(Buy)
+    "hold" -> Ok(Hold)
+    "sell" -> Ok(Sell)
+    "watch" -> Ok(Watch)
+    _ -> Error(Nil)
+  }
 }

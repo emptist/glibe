@@ -24,7 +24,7 @@
 //// `next_yang_leaf(..)` and writes the settled leaf into a field; `timeframe.branches(..)`
 //// calls `leaf_size(..)` / `leaf_depth(..)` / `leaf_cma(..)` to
 //// measure the growing leaf and to write its numbers onto the
-//// `working_databar` (R39). `timeframe.strategy(..)` reads the corner bar. Each
+//// `working_databar` (R39). `timeframe.apply_manual_strategy(..)` reads the corner bar. Each
 //// `todo as "..."` says what its body has to write (R19);
 //// `gleam build --warnings-as-errors` reports each one until it is written.
 ////

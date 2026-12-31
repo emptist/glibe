@@ -11,7 +11,7 @@
 //// functions, and writes `growing_yin_branch` / `growing_yang_branch` and
 //// `yin_branch_dict` / `yang_branch_dict` back onto the record (R40 / R41;
 //// 2026-12-05: lists became dicts keyed by the exit bar).
-//// `timeframe.strategy(..)` reads `enter_bar` / `exit_bar` from the record to
+//// `timeframe.apply_manual_strategy(..)` reads `enter_bar` / `exit_bar` from the record to
 //// put the decision on the `working_databar` (R11). This module is upstream of
 //// `glibe/timeframe` and never imports it (R50).
 ////
@@ -42,7 +42,7 @@
 //// (`start_bar` / `enter_bar` / `end_bar` / `exit_bar`; DELETED 2026-12-05:
 //// field wrappers, fields read directly — see note below), `lower_case_type_name(..)`,
 //// `recognised_this_bar(..)`, `recognised_start_idx(..)` (`exited_branch` DELETED
-//// 2026-12-05: the dict-version exit test is `dict.get` in `timeframe.strategy(..)`),
+//// 2026-12-05: the dict-version exit test is `dict.get` in `timeframe.apply_manual_strategy(..)`),
 //// `start_end_move(..)` / `enter_exit_move(..)` (both call `move.move_between(..)`, whose
 //// three numbers are named by the `Move` type), `next_yang/yin_branch` (closing
 //// rules from frozen glib `branch.gleam:346-424`), and `branch_size(..)`
@@ -96,7 +96,7 @@ import glibe/move.{type Move, move_between}
 /// The four bars a branch is: where the move opened, where it was
 /// recognised, where it actually died, and where it was found dead (R5).
 /// `end_bar` / `exit_bar` are `None` while the branch grows (R1).
-/// `timeframe.branches(..)` writes all four; `timeframe.strategy(..)` reads
+/// `timeframe.branches(..)` writes all four; `timeframe.apply_manual_strategy(..)` reads
 /// `enter_bar` / `exit_bar` (R11).
 pub type DataBranch {
   /// Rides yang leaves (R2). `timeframe.branches(..)` holds it in
@@ -195,7 +195,7 @@ pub fn enter_exit_move(branch: DataBranch) -> Option(Move) {
 }
 
 /// R4's one-line recognition question: was this branch recognised on this
-/// bar? `timeframe.strategy(..)` passes `working_databar.idx` and reads the
+/// bar? `timeframe.apply_manual_strategy(..)` passes `working_databar.idx` and reads the
 /// answer on the same bar it reads `enter_bar` (R11). `None` names a
 /// branch not in hand.
 pub fn recognised_this_bar(branch: Option(DataBranch), idx: Int) -> Bool {
@@ -209,7 +209,7 @@ pub fn recognised_this_bar(branch: Option(DataBranch), idx: Int) -> Bool {
 }
 
 /// `start_bar.idx` of a branch that was recognised, and `None` otherwise.
-/// `timeframe.strategy(..)` reads it only on the bar a branch was recognised
+/// `timeframe.apply_manual_strategy(..)` reads it only on the bar a branch was recognised
 /// (R4 / R11); `recognised` is that step's answer from
 /// `recognised_this_bar(..)`, so no branch is looked up a second time.
 pub fn recognised_start_idx(
@@ -227,7 +227,7 @@ pub fn recognised_start_idx(
 
 // (owner 2026-12-05: the former `exited_branch(list, idx)` is gone. Exits are
 // now in `Timeframe.yang_branch_dict` / `yin_branch_dict`, keyed by the exit
-// bar itself; `timeframe.strategy(..)` uses `dict.get(dict, working_databar)` —
+// bar itself; `timeframe.apply_manual_strategy(..)` uses `dict.get(dict, working_databar)` —
 // a list-head comparison has no place once the carrier is a dict.)
 
 /// One bar of a `YangBranch`'s life (rides yin leaves, R2).

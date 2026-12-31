@@ -3,17 +3,14 @@
 ////
 //// PHASE 22 CONTRACT (22-05; implements `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`):
 //// the active top-down contract for `databar_processing` and its inner pipe is
-//// `.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md` §3, and the
-//// four-state strategy action type is `glibe/action.Action` (skeleton already in
-//// `src/glibe/action.gleam`, R112). Target (applied with RED tests in 22-06/22-08,
-//// bodies unchanged in 22-05): one straight inner pipe inside `databar_processing`
-//// (no separate `indicator` wrapper function); each parameterized step takes
-//// `(Timeframe, its own settings slice from config)` and returns `Timeframe`; the
-//// last strategy step is named `apply_manual_strategy` (owner R95 verbatim),
-//// writing `Buy`/`Sell` from branch recognition/exit and `Hold`/`Watch` from
-//// `archived_databar.action` per R112 补正 (first bar `Watch`, zero `databar_dict`
-//// lookup). All of the owner's `human` review annotations in this file remain
-//// verbatim inputs.
+//// `.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md` §3. The
+//// strategy step `apply_manual_strategy(..)` (owner R95 verbatim) and field
+//// `DataBar.action: Action` landed in 22-06 (R112 / R112 补正: `Buy`/`Sell` from
+//// branch recognition/exit, else `Hold`/`Watch` from `archived_databar.action`,
+//// first bar `Watch`, zero `databar_dict` lookup). Remaining 22-08 target: one
+//// straight inner pipe inside `databar_processing` without the `indicator`
+//// wrapper function, each parameterized step taking its own settings slice.
+//// All of the owner's `human` review annotations in this file remain verbatim inputs.
 ////
 //// R42 (owner, verbatim): *"timeframe.gleam 定义 Timeframe type以及相关的
 //// fn，你那个是什么鬼东西"* — a separate `engine.gleam` was an invented
@@ -126,6 +123,7 @@ import gleam/dict.{type Dict}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 
+import glibe/action
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/bollinger
 import glibe/branch.{type DataBranch}
@@ -230,7 +228,7 @@ pub type Timeframe {
     growing_yang_branch: Option(DataBranch),
     /// Exited branches keyed by the working bar they were found dead on —
     /// `working_databar`, which IS `branch.exit_bar` (branch.gleam:326).
-    /// `strategy(..)` looks up `dict.get(dict, working_databar)` to detect an exit
+    /// `apply_manual_strategy(..)` looks up `dict.get(dict, working_databar)` to detect an exit
     /// on this bar (owner 2026-12-05 "读者手上有什么就用什么做 key").
     yin_branch_dict: Dict(DataBar, DataBranch),
     yang_branch_dict: Dict(DataBar, DataBranch),
@@ -775,7 +773,48 @@ fn start_idx_of_leaf(data_leaf: DataLeaf) -> Int {
 /// READS: `working_databar`, `growing_yang_branch`, `yang_branch_dict`,
 /// `archived_databar`. WRITES: `working_databar.action` only.
 pub fn apply_manual_strategy(timeframe: Timeframe) -> Timeframe {
-  todo as "22-06 apply_manual_strategy body pending RED (22-06-PLAN.md §1)"
+  case timeframe.working_databar {
+    None -> timeframe
+    Some(working_databar) -> {
+      // Manual strategy trades ONLY the YangBranch (UC-62). Recognition = its
+      // enter_bar is this bar; exit = yang branch found dead keyed by THIS bar
+      // in `yang_branch_dict` (O(1) dict.get, never `databar_dict`).
+      let recognised_yang =
+        branch.recognised_this_bar(
+          timeframe.growing_yang_branch,
+          working_databar.idx,
+        )
+      let exited_yang = case
+        dict.get(timeframe.yang_branch_dict, working_databar)
+      {
+        Ok(_) -> True
+        Error(_) -> False
+      }
+      let bar_action = case recognised_yang, exited_yang {
+        True, _ -> action.Buy
+        _, True -> action.Sell
+        False, False ->
+          // R112 补正: previous action Buy/Hold -> Hold, else Watch; first bar
+          // (archived_databar None) -> Watch. Reads `archived_databar.action`
+          // directly (R110: `archived_databar` IS the last archived bar, held in
+          // O(1) field reach — zero dict lookup, no duplicate Timeframe field).
+          case timeframe.archived_databar {
+            Some(previous_bar) ->
+              case previous_bar.action {
+                action.Buy | action.Hold -> action.Hold
+                action.Sell | action.Watch -> action.Watch
+              }
+            None -> action.Watch
+          }
+      }
+      Timeframe(
+        ..timeframe,
+        working_databar: Some(
+          databar.DataBar(..working_databar, action: bar_action),
+        ),
+      )
+    }
+  }
 }
 
 /// Archive the working databar into `databar_dict`. Takes NO bar argument:
