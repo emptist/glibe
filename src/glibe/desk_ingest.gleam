@@ -1,37 +1,25 @@
 //// <**human: this whole thing is a mess, why should you insert so many different things into one function, and why should this function be a separate module?**>
 //// 
-//// PHASE 22 CONTRACT (22-05; implements `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md`):
-//// S12 ownership ruling is `.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md`
-//// §4: merging this cross-three-level route INTO `desk.gleam` was rejected by R50
-//// (owner: *"you ask a desk to do the things that should be done by the instrument?
-//// are you mad?"*). This module stays as a THIN ROUTE only (target replacement
-//// `ingest_sourcebar(desk: Desk, request: IngestRequest) -> Result(Desk, IngestError)`,
-//// 2 params, no tuple return, `interval` taken from `sourcebar.interval(..)` instead
-//// of a duplicate parameter, gate BEFORE any holder birth, `desk.get_broker` with an
-//// explicit missing-broker value instead of `broker_at`, and explicit rejection of
-//// bars dropped by `bar_admitted` so an older `archived_databar` is never returned
-//// as if newly archived — defect D1 in the contract). The `feed` body below is
-//// unchanged in 22-05 and is replaced via RED -> GREEN in 22-08.
+//// Ownership (contract `22-05-TIMEFRAME-CONTRACT.md` §4, implements
+//// `.planning/phases/22-top-down-rebuild/22-08-PLAN.md` §1.7): merging this
+//// cross-three-level route INTO `desk.gleam` was rejected by R50 (owner:
+//// *"you ask a desk to do the things that should be done by the instrument?
+//// are you mad?"*). This module holds ONLY the thin route
+//// `ingest_sourcebar(desk, request)` and its request/error types: 2 params,
+//// no tuple return, interval read from `sourcebar.interval(..)`, gate BEFORE
+//// any holder birth, explicit `missing_broker` value used only on a miss, and
+//// explicit rejection of bars dropped by `bar_admitted` so an older
+//// `archived_databar` is never written back as if newly archived (defect D1).
 ////
-//// Historical origin (pure domain Desk->Desk ingest): `.planning/phases/09-clean-up-vu/09-01-PLAN.md` Task 1.
-////
-//// This holds the pure Desk→Desk ingest previously located at
-//// `app/mutate.gleam:240-269`. It routes one qualified `SourceBar` by the three
-//// domain identity keys through `sourcebar_gate(..)` → `databar_processing(..)` → the
-//// three `put_*` write pairs, and returns the ONE archived `DataBar`. It is
-//// domain state work (R33, G1/G5), the glibe counterpart of glib
-//// `trading/ingest.gleam:57-71`.
-////
-//// READS: `Desk`, the three identity types, `SourceBar`, the interval settings.
-//// WRITES: a new `Desk`; readers/writers named on each `///` (R47).
+//// READS: `Desk`, `IngestRequest`, `SourceBar`.
+//// WRITES: returns a new `Desk` or an `IngestError` (pure `Desk -> Desk` work,
+//// R33); each holder level is read and written by its own pair (R50).
 
+import gleam/dict
 import gleam/option.{None, Some}
-import gleam/result
-import glibe/api/interval.{type Interval}
 import glibe/api/sourcebar.{type SourceBar, type SourceBarRejection}
 import glibe/api/symbol.{type Symbol}
 import glibe/broker.{type Broker}
-import glibe/databar.{type DataBar}
 import glibe/desk.{type Desk}
 import glibe/id.{type BrokerId}
 import glibe/instrument
@@ -73,56 +61,41 @@ pub fn ingest_sourcebar(
   desk: Desk,
   request: IngestRequest,
 ) -> Result(Desk, IngestError) {
-  todo as "22-08 ingest_sourcebar thin route pending RED"
-}
-
-/// Feed ONE qualified SourceBar into the Desk at the identity
-/// `(broker_id, symbol, interval)`. Runs the single domain door and processing
-/// line, writes the recomputed Timeframe back up through Instrument → Broker →
-/// Desk, and returns the archived databar.
-/// READS: `desk` and its three owner Dicts; WRITES: a new `Desk`.
-/// Owner 2026-12-05: this layer does NOT touch idx. The conversion step
-/// numbers the bar with the archived bar's ordinal plus one (owner 2026-12-15)
-/// and passes it into `to_databar(..)`; SourceBar carries no ordinal.
-/// Phase 10 S1: the returned bar is the one the ARCHIVE STEP HELD — the
-/// archive step wrote `archived_databar: Some(working_databar)` and
-/// `databar_dict: dict.insert(.., working_databar.idx, working_databar)` in
-/// ONE update (one value, two places), so the field IS the bar this call is
-/// about. R110 (owner 2026-12-29): a record in hand is the answer — a lookup
-/// that only recovers what the record already carries is dead weight, so
-/// nothing is looked up and no `max_idx` / `dict.size(..) - 1` guessing is
-/// possible either. `Error(Nil)` on a rejected bar, missing settings, or a
-/// missing archived bar.
-pub fn feed(
-  desk: Desk,
-  broker_id: BrokerId,
-  symbol: Symbol,
-  interval: Interval,
-  sourcebar: SourceBar,
-) -> Result(#(Desk, DataBar), Nil) {
-  let broker = desk.broker_at(desk, broker_id)
-  let instrument = broker.instrument_at(broker, symbol)
-  let timeframe = instrument.timeframe_at(instrument, interval)
-  // Owner 2026-12-11 (R95): the gate is a DOOR — it takes the bar and hands
-  // back the qualified one (or rejects it). It holds no state and takes no
-  // Timeframe. The three steps after it are the timeframe's own pipe:
-  // convert -> process -> archive.
-  use qualified <- result.try(
-    result.map_error(timeframe.sourcebar_gate(sourcebar), fn(_) { Nil }),
-  )
-  let processed_timeframe = timeframe.sourcebar_ingested(timeframe, qualified)
-  // The bar that was just archived IS the one this call is about — the
-  // archive step held it (R93 §3). Read it off the FIELD, not out of the
-  // dict: the archive step wrote that field and the dict entry in ONE update
-  // (one value, two places), so the field IS the entry (R110 — a record in
-  // hand is the answer; the lookup that recovered it was dead weight).
-  use archived_databar <- result.try(case processed_timeframe.archived_databar {
-    Some(archived_databar) -> Ok(archived_databar)
-    None -> Error(Nil)
-  })
-  let updated_instrument =
-    instrument.put_timeframe(instrument, interval, processed_timeframe)
-  let updated_broker = broker.put_instrument(broker, symbol, updated_instrument)
-  let updated_desk = desk.put_broker(desk, broker_id, updated_broker)
-  Ok(#(updated_desk, archived_databar))
+  case timeframe.sourcebar_gate(request.sourcebar) {
+    Error(rejection) -> Error(IngestErrorGateRejected(rejection))
+    Ok(qualified) -> {
+      let interval = sourcebar.interval(of: qualified)
+      let found_broker = case desk.get_broker(desk, request.broker_id) {
+        Ok(existing) -> existing
+        Error(Nil) -> request.missing_broker
+      }
+      let found_instrument = broker.instrument_at(found_broker, request.symbol)
+      let current_timeframe =
+        instrument.timeframe_at(found_instrument, interval)
+      let expected_idx = case current_timeframe.archived_databar {
+        Some(archived) -> archived.idx + 1
+        None -> 0
+      }
+      let processed_timeframe =
+        timeframe.sourcebar_ingested(current_timeframe, qualified)
+      case dict.get(processed_timeframe.databar_dict, expected_idx) {
+        Error(_) -> Error(IngestErrorBarNotAdmitted)
+        Ok(_) -> {
+          let updated_instrument =
+            instrument.put_timeframe(
+              found_instrument,
+              interval,
+              processed_timeframe,
+            )
+          let updated_broker =
+            broker.put_instrument(
+              found_broker,
+              request.symbol,
+              updated_instrument,
+            )
+          Ok(desk.put_broker(desk, request.broker_id, updated_broker))
+        }
+      }
+    }
+  }
 }

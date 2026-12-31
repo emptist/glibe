@@ -72,8 +72,8 @@ pub const band_floor_ratio: Float = 0.000001
 ///   `databar_dict`    — the settled bars, keyed by idx. Needed for ONE thing:
 ///                       the bar that LEAVES the σ window is further back than
 ///                       the previous bar (R93 §3.1.1 class B);
-///   `settings`        — the indicator numbers, whole: which SMA is the
-///                       centre, that line's window, and the width.
+///   `settings`        — `BollingerSettings` slice: which SMA is the
+///                       centre, that line's resolved window, and the width.
 ///
 /// The centre is the SMA the config selects, read off the bar in hand, and the
 /// σ window is that same line's window (glib `bollinger.gleam:165`). The seven

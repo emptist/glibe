@@ -27,8 +27,9 @@
 //// point at THIS level: it reads `Broker.instruments` and, on a miss, writes
 //// the `Instrument` constructor directly at the point of need (R64 — no
 //// `new`). The recomputed instrument is put back by `put_instrument(..)` in the
-//// same route (R50). The same rule is applied one level up (`desk.broker_at(..)`)
-//// and one level down (`instrument.timeframe_at(..)`). No type changes.
+//// same route (R50). The same rule is applied one level down
+//// (`instrument.timeframe_at(..)`); one level up (`Broker` miss birth) the
+//// provider-specific `missing_broker` comes from the ingest route. No type changes.
 ////
 //// R19 status: 5 bodies filled — `instrument_at(..)` (RED→GREEN via
 //// `test/runtime_publish_test.gleam`), `get_instrument(..)` / `put_instrument(..)`

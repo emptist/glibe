@@ -19,7 +19,11 @@
 //// OWNERSHIP (R50): every number is stated once under the type that owns it.
 //// This module imports `glibe/api/interval` only — no engine module.
 
-import glibe/api/interval.{type Interval}
+import glibe/api/interval.{
+  type Interval, IntervalFifteenMinute, IntervalFourHour, IntervalOneDay,
+  IntervalOneHour, IntervalOneMinute, IntervalOneMonth, IntervalOneWeek,
+  IntervalThirtyMinute, IntervalThreeMinute,
+}
 
 /// Which of the five simple moving averages a setting names — a closed set
 /// (R13) with R21 constructors carrying the `MovingAverage` prefix
@@ -116,14 +120,34 @@ pub fn default_settings() -> IndicatorSettings {
 /// over the closed `Interval` set (values from glib `config.gleam:239-255`).
 /// READER: `settings_for` (into `BollingerSettings.sma_for_bbm`).
 pub fn default_sma_for_bbm(interval: Interval) -> MovingAverage {
-  todo as "22-08 default_sma_for_bbm exhaustive case pending RED"
+  case interval {
+    IntervalOneMinute -> MovingAverageMedium
+    IntervalThreeMinute -> MovingAverageMedium
+    IntervalFifteenMinute -> MovingAverageMedium
+    IntervalThirtyMinute -> MovingAverageMedium
+    IntervalOneHour -> MovingAverageMedium
+    IntervalFourHour -> MovingAverageMedium
+    IntervalOneDay -> MovingAverageMedium
+    IntervalOneWeek -> MovingAverageSmall
+    IntervalOneMonth -> MovingAverageTiny
+  }
 }
 
 /// The leaf size at which a branch's `exit_idx` is written for this interval —
 /// total over the closed `Interval` set (glib `config.gleam:259-274`: 40 down to
 /// one day, 8 one week, 2 one month). READER: `settings_for`.
 pub fn default_branch_exit_leaf_size(interval: Interval) -> Int {
-  todo as "22-08 default_branch_exit_leaf_size exhaustive case pending RED"
+  case interval {
+    IntervalOneMinute -> 40
+    IntervalThreeMinute -> 40
+    IntervalFifteenMinute -> 40
+    IntervalThirtyMinute -> 40
+    IntervalOneHour -> 40
+    IntervalFourHour -> 40
+    IntervalOneDay -> 40
+    IntervalOneWeek -> 8
+    IntervalOneMonth -> 2
+  }
 }
 
 /// Resolve a series' window size from the indicator constant block.

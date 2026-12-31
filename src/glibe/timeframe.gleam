@@ -7,9 +7,9 @@
 //// strategy step `apply_manual_strategy(..)` (owner R95 verbatim) and field
 //// `DataBar.action: Action` landed in 22-06 (R112 / R112 补正: `Buy`/`Sell` from
 //// branch recognition/exit, else `Hold`/`Watch` from `archived_databar.action`,
-//// first bar `Watch`, zero `databar_dict` lookup). Remaining 22-08 target: one
-//// straight inner pipe inside `databar_processing` without the `indicator`
-//// wrapper function, each parameterized step taking its own settings slice.
+//// first bar `Watch`, zero `databar_dict` lookup). Landed in 22-08: one
+//// straight inner pipe inside `databar_processing` (no wrapper function),
+//// each parameterized step taking its own settings slice from `settings_for`.
 //// All of the owner's `human` review annotations in this file remain verbatim inputs.
 ////
 //// R42 (owner, verbatim): *"timeframe.gleam 定义 Timeframe type以及相关的
@@ -64,10 +64,11 @@
 ////
 //// R40 / R40-A / R41: the body of `databar_processing(..)` is
 //// `timeframe |> f1(settings) |> f2 ... |> fN |> working_databar_archived`.
-//// Each step is `fn(Timeframe, ...extra) -> Timeframe` (any number of extra
-//// args, but the subject is FIRST and is what comes back). `indicator` and
-//// `branches(..)` take `IntervalSettings` as a pipe-call argument (R46: never a
-//// `Timeframe` field); `leaves(..)` / `apply_manual_strategy(..)` need no parameter. NO step takes
+//// Each step is `fn(Timeframe, slice) -> Timeframe` or `fn(Timeframe) -> Timeframe`
+//// (the subject is FIRST and is what comes back). The five `calc_*` steps,
+//// `leaves(..)` and `branches(..)` each take their own settings slice as a
+//// pipe-call argument (R46: never a `Timeframe` field); `bar_admitted(..)` and
+//// `apply_manual_strategy(..)` take no settings parameter. NO step takes
 //// a bar as an argument: the bar is the `working_databar` field. R41: the
 //// pipe is a SHAPE constraint enforced by the compiler, not a formatting
 //// preference; it stops an AI from inventing parameter order and return
@@ -89,8 +90,8 @@
 //// OWNER 2026-12-11 (R95) — the two pipes:
 ////   OUTER: `sourcebar_gate(sourcebar)` → `timeframe |> sourcebar_to_databar
 ////   (sourcebar) |> databar_processing |> working_databar_archived`
-////   INNER (inside `databar_processing(..)`): `indicator |> bar_admitted |> leaves
-////   |> branches |> apply_manual_strategy`
+////   INNER (inside `databar_processing(..)`): `5×calc_sma_series |> calc_bb |>
+////   calc_kdj |> bar_admitted |> leaves |> branches |> apply_manual_strategy`
 //// The conversion is the HANDOVER between the SourceBar era and the DataBar
 //// era, and it sits between the two, on the outer pipe.
 //// `apply_manual_strategy(..)` is the strategy step name in owner R95's pipe
@@ -104,8 +105,8 @@
 //// `DataBar.idx`; `working_databar_archived(..)` inserts at `working_databar.idx`.
 //// The next bar's idx is the ARCHIVED bar's idx plus one (owner 2026-12-15:
 //// "next_idx 本身已经多余，因为已经用更好的 archived_databar 取代了他的功能")
-//// — the field is gone; `desk_ingest.feed(..)` passes it
-//// into `to_databar(..)` outside the gate (owner 2026-12-06), and no
+//// — the field is gone; `sourcebar_to_databar(..)` derives it off
+//// `archived_databar` outside the gate (owner 2026-12-06), and no
 //// `dict.size(..)` call is needed. A settled predecessor is read at
 //// `working_databar.idx - 1`; the databar leaving
 //// a window of `size` is at `working_databar.idx - size`. Those idx expressions
@@ -254,7 +255,7 @@ pub type Timeframe {
 /// normalised from a data source's external bar (R28 / R8). It validates and
 /// records the qualified bar in `sourcebar_list`; it builds NO databar (owner
 /// 2026-12-06: *"sourcebar_gate() as its name only return sourcebar"*) — that
-/// birth is `desk_ingest.feed(..)`'s, outside this gate. An unqualified one is
+/// birth is `sourcebar_to_databar(..)`'s, outside this gate. An unqualified one is
 /// refused with a typed reason; a `SourceBar` that has not closed is ignored
 /// and held nowhere (R39).
 ///
@@ -342,19 +343,18 @@ pub fn sourcebar_to_databar(
   )
 }
 
-/// The whole straight line. Its body is a single pipe of steps, each subject
-/// first and returning `Timeframe`, ending at `working_databar_archived(..)`
-/// (R40 / R40-A / R41). `settings` is the one interval's numbers, read by the
-/// caller off the closed `SourceBar` variant (R39 / R46); it is a pipe-call
-/// argument to the steps that need numbers, never a `Timeframe` field.
-/// Infinitely extensible: adding a step is adding one `|>`.
-/// 
+/// The inner pipe straight line. Its body is a single pipe of steps, each
+/// subject first and returning `Timeframe` (R40 / R40-A / R41); archiving
+/// (`working_databar_archived(..)`) is the last step of the OUTER pipe
+/// (`sourcebar_ingested(..)`). The interval comes from `sourcebar_list`'s head
+/// variant and `config.settings_for` supplies each step's own settings slice
+/// as a pipe-call argument, never a `Timeframe` field.
+///
 /// <**human: this function should not accept this IntervalSettings argument**>
 pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
   // Owner 2026-12-07: no settings bag on the pipe. The closed SourceBar at
   // the head of `sourcebar_list` names the interval; derive this interval's
-  // numbers HERE, then hand each step only the value its own body reads —
-  // `IndicatorNumbers` to `indicator`, one `Int` to leaves/branches.
+  // slices HERE, then hand each step only the slice its own body reads.
   // R40 / R40-A / R41: ONE pipe shape, every step takes and returns a
   // Timeframe; adding a step is adding one `|>`.
   // <**human: this timeframe has sourcebar_list so it knows what the interval is.
@@ -404,7 +404,7 @@ pub fn sourcebar_ingested(
   |> working_databar_archived
 }
 
-/// Step: UC-60 admission test on the bar `indicator` just computed (frozen glib
+/// Step: UC-60 admission test on the bar the `calc_*` steps just computed (frozen glib
 /// `timeframe.gleam:380-386, 394, 470-485`). Immediately after the computation
 /// and before any consumer, `indicator.single_bar_test(..)` checks the seven bands
 /// are strictly ordered. A bar it refuses is **not admitted**: its

@@ -64,8 +64,8 @@
 //// birth, no `new`); `put_timeframe(..)` writes the recomputed one back under the
 //// same key in the same step (R50). No type changes: `growing_target_sourcebar`
 //// stays a `Timeframe` field, `sourcebar_gate(..)` stays in `timeframe.gleam`
-//// (R70/R71). The same rule is applied one level up (`desk.broker_at(..)`,
-//// `broker.instrument_at(..)`).
+//// (R70/R71). The same rule is applied one level up
+//// (`broker.instrument_at(..)`).
 ////
 //// R19 status: 3 bodies filled — `timeframe_at(..)` (RED→GREEN via
 //// `test/runtime_publish_test.gleam`) and `get_timeframe(..)` / `put_timeframe(..)`

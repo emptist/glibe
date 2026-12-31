@@ -11,6 +11,7 @@
 //// `k`). No `raw_of` / `mean_of` / `set_mean` closures cross modules.
 
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/option.{type Option, None, Some}
 import glibe/config.{
   type SmaWindowSettings, MovingAverageHuge, MovingAverageLarge,
@@ -90,5 +91,22 @@ pub fn sma_series(
 ///   falls back to `previous`, identical to the old body).
 /// READS: every field of `input`. WRITES: returns one `Float` mean.
 pub fn sma_mean(input: SmaMeanInput) -> Float {
-  todo as "22-08 sma_mean pure recurrence pending RED"
+  case input.previous_mean {
+    None -> input.arriving
+    Some(previous) ->
+      case input.held >= input.window_size {
+        False -> {
+          let divisor = int.to_float(input.held)
+          { divisor *. previous +. input.arriving } /. { divisor +. 1.0 }
+        }
+        True -> {
+          let divisor = int.to_float(input.window_size)
+          let leaving_value = case input.leaving {
+            Some(value) -> value
+            None -> previous
+          }
+          { divisor *. previous +. input.arriving -. leaving_value } /. divisor
+        }
+      }
+  }
 }

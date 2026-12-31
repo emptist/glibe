@@ -36,20 +36,13 @@
 //// LIVE; data moves → this Value is recomputed → the view is its
 //// projection. No actor, scheduler, clock, poll or monitor belongs here.
 ////
-//// R65 §3 / R69 §3 (owner): production had NO birth point for the nested
-//// chain, so a Desk starting empty (`mutate.initial`) could never process one
-//// bar. `broker_at(..)` below is the birth point at THIS level: it reads the
-//// `brokers` Dict and, on a miss, writes the `Broker` constructor directly at
-//// the point of need (R64 — the constructor IS the birth, no `new`). The
-//// recomputed broker is written back by `put_broker(..)` in the same route (R50).
-//// The same rule is applied at the two levels below: `broker.instrument_at(..)`
-//// and `instrument.timeframe_at(..)`. No type changes (shape A′, R65 §4).
-////
-//// R19 status (2026-12-29 核正): `get_broker(..)` / `put_broker(..)` filled;
-//// `broker_at(..)` returns the stored `Broker` on a hit, but its miss branch
-//// is a `todo` (`16-04/17` provider-variant birth under R86 — one of the 9
-//// WAE baseline warnings, see `.planning/GDLTDD.md`). The Desk holds ONE
-//// `brokers` Dict; there is no `DeskId` and no second Desk.
+//// Birth of a missing broker belongs to the ingest boundary (R64 / R86):
+//// `Broker` is a provider variant (`BinanceBroker` or `IBBroker`), and the
+//// provider is known at the feed route, which supplies `missing_broker` to
+//// `ingest_sourcebar` (`22-05-TIMEFRAME-CONTRACT.md` §4). This level provides
+//// the pure `get_broker(..)` / `put_broker(..)` pair over its ONE `brokers`
+//// Dict (R50); a missing key is `Error(Nil)`. There is no `DeskId` and no
+//// second Desk.
 
 import gleam/dict.{type Dict}
 import glibe/broker.{type Broker}
@@ -66,24 +59,6 @@ pub type Desk {
 pub fn get_broker(desk: Desk, id: BrokerId) -> Result(Broker, Nil) {
   let Desk(brokers) = desk
   dict.get(brokers, id)
-}
-
-/// READ down: the broker under this key. The caller writes any recomputed
-/// broker back with `put_broker(..)` in the same step (R50).
-///
-/// MISS BIRTH IS UNRESOLVED (16-04): R86 made `Broker` a provider variant, so
-/// an empty holder must be either `BinanceBroker` or `IBBroker`. Which one is
-/// a real decision owner has not stated — `BrokerId` carries no provider
-/// identity (id.gleam), so this function cannot know. Per R64 a value is born
-/// where it is owned: the provider is known at the feed boundary, which is
-/// Phase 17's job. This birth is deliberately left as `todo`, NOT a fabricated
-/// default — fabricating one would be inventing an owner decision.
-pub fn broker_at(desk: Desk, id: BrokerId) -> Broker {
-  let Desk(brokers) = desk
-  case dict.get(brokers, id) {
-    Ok(broker) -> broker
-    Error(Nil) -> todo as "16-04/17: provider birth belongs to feed (R64, R86)"
-  }
 }
 
 /// WRITE: the recomputed broker back under this key.
