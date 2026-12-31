@@ -615,10 +615,10 @@ pub fn sourcebar_ingested_action_chain_test() {
   let bar1 =
     sourcebar.SourceBarOneMinute(
       timestamp: timestamp.from_unix_seconds(1_499_040_060),
-      open: 11.0,
-      high: 12.5,
-      low: 9.5,
-      close: 11.0,
+      open: 10.5,
+      high: 12.0,
+      low: 9.0,
+      close: 10.5,
       volume: 1,
       closed: Some(True),
     )
