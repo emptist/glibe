@@ -118,6 +118,13 @@ pub fn databar_pushed_grows_chart_immutably_and_keeps_viewport_test() {
   assert bar_stream_chart.len(m0.chart) == 0
   assert bar_stream_chart.len(m1.chart) == 1
   assert bar_stream_chart.len(m2.chart) == 2
+  // bar_stream_chart computes count = bar.idx + 1 (not a self-increment
+  // counter, bar_stream_chart.gleam:393), so `len` alone cannot catch a chart
+  // reset on contiguous idx 0,1. Accumulation is pinned by exact list shape
+  // of the prepended candle shapes (one prepended per push, O(1) prepend).
+  let assert [] = bar_stream_chart.candle_shapes(m0.chart)
+  let assert [_] = bar_stream_chart.candle_shapes(m1.chart)
+  let assert [_, _] = bar_stream_chart.candle_shapes(m2.chart)
   assert bar_stream_chart.latest_close(m2.chart) == Some(12.5)
   assert m2.interval == m0.interval
   assert m2.viewport == m0.viewport
