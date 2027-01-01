@@ -11,9 +11,9 @@
 > - 真正删除或移入 `deprecated/` 任何条目，须等整体架构搭好、进入 GDLTDD 细节/清理阶段并有明确裁定，同步登记 `docs/DELETED-SYMBOLS.txt` 并跑 `check-dead-symbols.sh`；**整理期 AI 不自行清理本档所列项**。
 > - 行号为建档时实测（由 grep 现场生成）；后续若行号漂移以符号名为准重查。
 
-## 一、在 `src/` 内无非注释跨函数读者的 `pub fn`（35 项）
+## 一、在 `src/` 内无非注释跨函数读者的 `pub fn`（33 项；22-15 GREEN 后）
 
-口径：`scripts/check-dead-code.sh` 当前列出 **34** 个 G2 候选；另有 `account_entry_applied` 因 `todo as` 字符串含同名文本而未被脚本 `-w` 计为候选，但它同样无真实调用方且在 `DEAD-CODE-ALLOWED.txt` 中登记，一并列入本索引，合计 **35** 项。
+口径：`scripts/check-dead-code.sh`（以 `bash` 执行）当前列出 **32** 个 G2 候选；另有 `account_entry_applied` 因 `todo as` 字符串含同名文本而未被脚本 `-w` 计为候选，但它同样无真实调用方且在 `DEAD-CODE-ALLOWED.txt` 中登记，一并列入本索引，合计 **33** 项（22-15 移出 4 个已获真实读者的 `branch` 函数到 §1.1、补入 `branch_summary` 与 `databar_pushed` 两个入口，`DEAD-CODE-ALLOWED.txt` 非注释条目同步 35 → 33）。
 
 | 符号 | 位置 | 分类 | 保留 / 未来读者说明 |
 |---|---|---|---|
@@ -24,11 +24,7 @@
 | `fetch_historical_bars` | `src/glibe/ib/sourcebar.gleam:908` | 入口 / IB 骨架 | IB 历史数据接口（IB SKELETON，对应基线 WAE；22-11c 或整体架构后接线） |
 | `subscribe_realtime_bars` | `src/glibe/ib/sourcebar.gleam:976` | 入口 / IB 骨架 | IB 实时 5s bar 订阅接口（IB SKELETON，对应基线 WAE） |
 | `leaf_depth` | `src/glibe/leaf.gleam:118` | 领域度量读者（R105） | glib src/ 亦无生产读者（仅 census 旧注释）；Plushie View/统计投影为潜在读者，数值形态分析见 `docs/ISSUE-2026-12-15-metric-layer-detour.md` §8.6 |
-| `branch_size` | `src/glibe/branch.gleam:134` | 领域度量读者（R105） | glib 由 census / branch_view 读；本阶段 View 未建，留作投影层读者 |
-| `start_end_move` | `src/glibe/branch.gleam:184` | 领域度量读者（R105） | glib branch_view.gleam:91-126 与 census 统计的读者对象；留作投影层读者 |
-| `enter_exit_move` | `src/glibe/branch.gleam:204` | 领域度量读者（R105） | 对应 glib recognised_move 进出窗口度量；留作投影层读者 |
-| `lower_case_type_name` | `src/glibe/branch.gleam:161` | 领域构造子名投影 | 已按 R116.5 / NAMING 1.25 返回 yin_branch/yang_branch；owner 2026-10-21 指定跨模块共用名，供报告/投影读者使用 |
-| `recognised_start_idx` | `src/glibe/branch.gleam:231` | 领域 helper 读者 | 曾供 apply_manual_strategy 早期版本使用；现 apply_manual_strategy 未调它（已核），留作候选索引待整体架构后定去留 |
+| `recognised_start_idx` | `src/glibe/branch.gleam:232` | 领域 helper 读者 | 曾供 apply_manual_strategy 早期版本使用；现 apply_manual_strategy 未调它（已核），留作候选索引待整体架构后定去留 |
 | `account_id_to_string` | `src/glibe/id.gleam:74` | 身份编解码 | string 与 AccountId 互转（R90 对）；provider 账户接口/序列化接线时接回 |
 | `string_to_account_id` | `src/glibe/id.gleam:59` | 身份编解码 | 同上，方向 string -> AccountId |
 | `broker_id_to_string` | `src/glibe/id.gleam:68` | 身份编解码 | BrokerId 序列化；外部接线时接回 |
@@ -52,8 +48,21 @@
 | `binance_stream_update_interval_ms` | `src/glibe/binance/realtime.gleam:62` | Binance WS 参数 | 流推送间隔参数查询；realtime 流接线时调用 |
 | `check` | `src/glibe/trading/price_filter.gleam:91` | 手动把关纯函数 | 22-10 已填体；R115.1 下手下单路径（22-13 研究后）接入调用 |
 | `account_entry_applied` | `src/glibe/trading/trading_management.gleam:76` | 暂停填体骨架 | R115.1 暂停填体（3 条 WAE 挂账）；22-13 Binance API 研究裁定其去留/替换；因 todo 字符串含名暂未被 G2 脚本计为候选 |
+| `branch_summary` | `src/view/branch_projection.gleam:38` | 入口（UI-B 分支投影） | 22-15 新建投影入口，把 4 个 `branch` 度量打包成 `BranchSummary`；供未来 UI 详情面板/报告层调用，按入口类登记在 `DEAD-CODE-ALLOWED.txt` 与 `DEBT-REGISTER.md` §1 |
+| `databar_pushed` | `src/view/chart_app.gleam:88` | 入口（UI-C 图表数据泵入口） | 22-15 新建图表增量推入入口（内部调 `bar_stream_chart.push` 与 `databar_to_chart_bar`）；供 L6 数据泵/外部驱动调用，按入口类登记在 `DEAD-CODE-ALLOWED.txt` 与 `DEBT-REGISTER.md` §1 |
 
-## 二、在其它 `src/` 模块中无跨模块类型名引用的 `pub type`（23 项）
+### 1.1 备查：已在 22-15 接回真实 `src/` 生产读者的原无读者函数（4 项，不再占 G2 与 allowlist）
+
+以下 4 个 `branch.gleam` 函数原列 §1 欠账，22-15 GREEN（commit `bddcf63`）起被 `src/view/branch_projection.gleam` 的 `branch_summary` body 真实调用，已从 `docs/DEAD-CODE-ALLOWED.txt` 移除并退出 G2 候选。备查留此以便索引追溯（它们本身不再是欠账，不需删除）：
+
+| 符号 | 位置（当前实测） | 真实 `src/` 读者位置 |
+|---|---|---|
+| `lower_case_type_name` | `src/glibe/branch.gleam:161`（已按 R116.5 返回 `"yin_branch"`/`"yang_branch"`） | `src/view/branch_projection.gleam:40`（`branch_summary` 字段 `type_name`） |
+| `branch_size` | `src/glibe/branch.gleam:134` | `src/view/branch_projection.gleam:41`（`branch_summary` 字段 `branch_size`） |
+| `start_end_move` | `src/glibe/branch.gleam:185` | `src/view/branch_projection.gleam:42`（`branch_summary` 字段 `start_end_move`） |
+| `enter_exit_move` | `src/glibe/branch.gleam:205` | `src/view/branch_projection.gleam:43`（`branch_summary` 字段 `enter_exit_move`） |
+
+## 二、在其它 `src/` 模块中无跨模块类型名引用的 `pub type`（25 项）
 
 口径：类型名在该定义文件之外的 `src/**/*.gleam` 非注释行出现次数为 0（`grep -w` 实测）。
 **注意**：这类 type 大多被同文件其它 type 字段、函数签名或 `pub` 构造函数使用，**不是死类型**；列入本索引是为了整体架构盘点时统一审视「归属是否正确、`pub` 可见性是否必要、是否正等待外部接线读者」。
@@ -83,10 +92,12 @@
 | `KlineLimit` | `src/glibe/binance/history.gleam:132` | Binance limit 包装类型 | history.gleam 内 kline_limit 与请求参数使用 |
 | `KlineLimitError` | `src/glibe/binance/history.gleam:138` | Binance limit 错误类型 | history.gleam 内 kline_limit 返回错误 |
 | `BinanceRealtimeKline` | `src/glibe/binance/kline.gleam:386` | Binance WS kline type | binance/kline.gleam 内部与 realtime_kline_to_sourcebar 参数使用，WS 接线后跨模块引用 |
+| `BranchSummary` | `src/view/branch_projection.gleam:26` | UI-B 分支投影展示 record | 22-15 新建；当前在 `branch_projection` 自身签名/构造与测试中使用，等 UI 汇总/详情视图消费后产生跨模块引用 |
+| `Model` | `src/view/chart_app.gleam:57` | UI-C Plushie MVU model | 22-15 新建；仅在 `chart_app` 内聚使用（同文件 `initial_model`/`update`/`view`/`databar_pushed`），MVU 模型不跨模块散传属正常内聚 |
 
-## 三、在 `src/` 内未被其它模块 `import` 的边界模块（6 个，暂不删、待组合根/进程接线）
+## 三、在 `src/` 内未被其它模块 `import` 的边界模块（8 个，暂不删、待组合根/进程接线）
 
-口径：模块路径在其它 `src/**/*.gleam` 的 `import <module>` 行出现次数为 0（实测 2027-01-01）。这 6 个全部是**边界或暂停骨架模块**，在整体架构图中有明确位置，等 `main`/进程泵或应用接线后自然获得调用方，**不视为内部死模块**：
+口径：模块路径在其它 `src/**/*.gleam` 的 `import <module>` 行出现次数为 0（实测 2027-01-01，22-15 后复测由 6 个增为 8 个，新增 `view/branch_projection` 与 `view/chart_app`）。这 8 个全部是**边界入口、UI 入口或暂停骨架模块**，在整体架构图中有明确位置，等 `main`/进程泵或应用接线后自然获得调用方，**不视为内部死模块**（`src/view/chart_projection.gleam` 已被 `src/view/chart_app.gleam` import，故不在本表）：
 
 | 模块 | 在整体架构中的位置 | 未来调用方 / 接线点 |
 |---|---|---|
@@ -96,6 +107,8 @@
 | `src/glibe/ib/sourcebar.gleam` | L1 IB 源侧 5s 原生 bar / 合成与转换边界 | IB TWS 事件泵（`to_sourcebar` / `accumulate`）及 IB 订阅入口 |
 | `src/glibe/sourcebar_export.gleam` | L1/出口 ETF 落盘与回放边界（R89） | ETF 录制写出入口与回放数据源泵 |
 | `src/glibe/trading/trading_management.gleam` | L4 交易入口骨架（R115.1 暂停填体） | 由 22-13 Binance API 研究裁定保留/替换/退役；在此之前不接线、不填 body |
+| `src/view/branch_projection.gleam` | L5 UI-B 分支只读投影边界 | 由 UI 汇总/详情面板或 L6 快照分发处调用 `branch_summary`（当前其 4 个内部字段函数已获 `src/` 读者，本模块自身待消费方接线） |
+| `src/view/chart_app.gleam` | L5 UI-C Plushie MVU 应用壳入口（自带 `main`） | 直接由 `gleam run -m view/chart_app` 启动，或由 L6 组合根通过 `chart_plushie_app` + `plushie.start` 多实例启动并喂 `databar_pushed` |
 
 ## 四、已在此前清理中移出 `src/` 的项目（备查，不在本档恢复）
 

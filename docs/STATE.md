@@ -4,7 +4,20 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（当前最新 — owner R116 七条 law 落地；主线转入「先整体架构，后细节」）
+## 2027-01-01（当前最新 — 22-15 L5 Plushie UI 边界 RED→GREEN 闭环；R116.6 无 Rust 实测与 R117 app 语义 law）
+
+- **22-15 DONE**（PLAN `b4c0172` → Step B `468c6d9` + 漏 `Option` 导入修复 `926a049` → R117 更名 `8b10df1`/`05906ba` → 纯 test RED `d8b85b7`（**`215 passed, 10 failures`**，全部为新骨架 `todo` 崩溃）→ 纯 test 补强 `def1f84` → GREEN `bddcf63`（**`225 passed, no failures`**）→ Step E 文档同步）。详见 `22-15-SUMMARY.md`（含 21 条 Step B 临时 WAE 逐行 gap list，GREEN 已全部清零）。
+- **依赖与 Plushie 安装事实（R116.6）**：已 `gleam remove mist`、`gleam remove wisp`（0 import 死 web 依赖），`gleam add plushie_gleam bar_stream_chart`（`plushie_gleam 0.6.0`、`bar_stream_chart 1.2.1`）；根级 `plushie_rust_version = "0.7.1"` 只指定预编译二进制版本，`gleam run -m plushie/download` 实测 `Checksum verified.` **无需 Rust 工具链**（更正 AI 早先推断笔误，非项目 issue）。`README.md` 与 `DEVELOPER_GUIDE.md` 已补官方安装说明。
+- **R117 law 与命名**：`docs/RULINGS.md` 落 R117（`app`/`application` 只能在 BEAM/Elixir 语境理解：OTP `otp_app`、Plushie `App` 描述值 vs `plushie.start` 监督树多 `Instance` 并发、非 SwiftUI 单一 `App`）；`chart_application` 更名 `chart_plushie_app`。
+- **L5 三模块落位**（`src/view/` 边界目录，纯领域 `src/glibe/` 对 `plushie`/`bar_stream_chart` import 实测为 **0**）：
+  - `src/view/chart_projection.gleam`：`databar_to_chart_bar`（`DataBar` 14 同名字段 + `action`→`signal` 四态映射；不映射期权 `SignalCall`/`SignalPut`）。
+  - `src/view/branch_projection.gleam`：`BranchSummary` 与 `branch_summary`（真实调用 `branch.lower_case_type_name`/`branch_size`/`start_end_move`/`enter_exit_move`，4 个函数退出 G2 欠账）。
+  - `src/view/chart_app.gleam`：`Model`/`initial_model`/`databar_pushed`/`update`/`view`/`chart_plushie_app`/`main`（Plushie 0.6.0 `view -> List(Node)`、`app.simple` MVU 壳；K 线 canvas shape 翻译按 R116.7 留到细节阶段）。
+  - **库语义坑点实测**：`bar_stream_chart` 的 `count = bar.idx + 1`（`len` 返回它，**不是推入次数**）；变异 4（清空重推）首轮因此假绿存活，已用 `candle_shapes` 精确列表形状断言补强并在纯测试 commit `def1f84` 中先提交、验变异必红。5 个变异最终全部精确抓红，全程未删 `build/`。
+- **当前实测**：`gleam test` = **225 passed, no failures**；六门禁全过；**WAE = 11**（IB 基线 8 + R115.1 挂账 3，骨架临时 WAE 0）；`DEAD-CODE-ALLOWED` 非注释 33 条（G2 候选 32），`SPLIT-TYPE-ALLOWED` 21 条；`UNUSED-SYMBOLS.md` 同步为 33 个无读者 `pub fn`（另 4 个已接回备查）+ 25 个 `pub type` + 8 个待外部接线模块；`src/` `<**human:` 批注 **0** 处；四机制全绿（须用 `bash` 跑脚本，勿用 `sh`）。
+- **下一步主线（owner 14:47「按照你的规划继续」+ R116.7）**：继续整体架构层推进（L6 组合根/BEAM 进程拓扑与 L1→L2 数据泵接线边界梳理，不填 L1/L4 细节 body、不做 canvas 细节翻译；多进程状态归属边界按 R113 只留在专属待决文档跟踪）。
+
+## 2027-01-01（owner R116 七条 law 落地；主线转入「先整体架构，后细节」）
 
 - **owner 2027-01-01 11:31 七条新 law** 已逐字记入 `docs/RULINGS.md` **R116**（R116.1–R116.7），专属待决文档未在对话展开（按 R113）。
 - **`<**human:` 批注状态**：`src/` 内 **0 处**（原 7 处经逐条核实代码已修复，按 R116.1/R116.4 授权删除于纯注释 commit **`0a37f2f`**；原文均已在 `docs/RULINGS.md` 与各 issue 报告留档，映射表见总纲 §6）。

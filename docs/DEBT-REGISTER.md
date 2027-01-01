@@ -7,17 +7,19 @@
 > 新增候选 ⇒ 退出码 1 ⇒ 必须来这里登记理由）。
 > **人读的那份**（本文件）：三类理由。
 >
-> **处置原则更新（owner R116.3，2027-01-01 第 3 条 law）**：top-down 整理中发现未用到的函数、类型等**一律暂不删除**；跨函数、类型、模块三个维度的可读总索引见 **`docs/UNUSED-SYMBOLS.md`**（35 个 `pub fn` + 23 个跨模块无引用 `pub type` + 6 个待外部接线的边界模块），供以后裁定保留或清理。
+> **处置原则更新（owner R116.3，2027-01-01 第 3 条 law）**：top-down 整理中发现未用到的函数、类型等**一律暂不删除**；跨函数、类型、模块三个维度的可读总索引见 **`docs/UNUSED-SYMBOLS.md`**（33 个无 `src/` 读者的 `pub fn` + 4 个已接回读者备查 `pub fn` + 25 个跨模块无类型名引用的 `pub type` + 8 个待外部接线的边界/入口模块），供以后裁定保留或清理。
 
 ---
 
-## 1. 入口（3 个）—— 它们**就是**读者
+## 1. 入口（5 个）—— 它们**就是**读者或外部驱动的调用入口
 
 | 函数 | 位置 | 为什么留着 |
 |---|---|---|
 | `main` | `src/glibe.gleam:4` | 程序的入口 |
 | `read` | `sourcebar_export.gleam:128` | 导出文件的读入口 |
 | `export` | `sourcebar_export.gleam:97` | 导出文件的写入口 |
+| `branch_summary` | `src/view/branch_projection.gleam:38` | 22-15 新增 UI-B 分支只读投影入口：把 4 个 `branch` 度量投影成 `BranchSummary`；供未来 UI 详情面板/汇总层调用（按入口类登记 allowlist） |
+| `databar_pushed` | `src/view/chart_app.gleam:88` | 22-15 新增 UI-C 图表增量推入入口：外部数据泵把新归档 `DataBar` 推进图表；按入口类登记 allowlist（`src/` 内不伪造自调） |
 
 ## 2. 骨架 —— **owner 的待办**（IB / provider 未接线，不是垃圾）
 
@@ -45,9 +47,9 @@
 | `string_to_symbol` · `string_to_broker_id` · `string_to_account_id` · `from_string` | `api/symbol.gleam` 等 | 外部字符串进模型的入口 |
 | `account_id_to_string` · `broker_id_to_string` | 同上 | 反向 |
 | `leaf_depth` | `leaf.gleam` | owner 2026-12-16 §8.8 准许保留为 function（*"how 'deep' they are? (corner to top)"*）；**22-09 实测 frozen glib `src/` 亦无生产调用方**（`census.gleam:15` 仅为残留注释），不伪造调用；数值形态待裁决（R113 登记在专属文档） |
-| `lower_case_type_name` | `branch.gleam` | 整名 `"yin_branch"`/`"yang_branch"`（22-09 GREEN 已对齐 NAMING 1.25 与 frozen glib `branch.gleam:77`）；glib 读者为 `web/branch_view.gleam:120` 与 `census.gleam:176,306`，glibe 报告/投影层未建 ⇒ 保留欠账 |
-| `enter_exit_move` · `start_end_move` · `branch_size` | `branch.gleam` | glib 读者为 `web/branch_view.gleam:91-126`（`start_end`/`enter_exit`）与 `census.gleam:308,453`；View 投影层按总纲 §5.4 延后 ⇒ 保留欠账（22-09 已补强窗口区分断言并变异验红） |
 | `recognised_start_idx` | `branch.gleam` | 识别起点 |
+
+- **已结清移出欠账（22-15 GREEN `bddcf63`）**：`lower_case_type_name`、`branch_size`、`start_end_move`、`enter_exit_move` 四个函数已由 `src/view/branch_projection.gleam:40-43` 的 `branch_summary` body 真实调用（获得了 22-09 时还未建的真实 UI-B 投影读者），已从 `docs/DEAD-CODE-ALLOWED.txt` 移除；索引备查见 `docs/UNUSED-SYMBOLS.md` §1.1。`leaf_depth` 仍保留欠账（原因见上表）。
 | `accumulate` | `ib/sourcebar.gleam:515` | IB 五秒 bar ⇒ 目标周期的合成；**IB provider 未接线 ⇒ 还没有调用者**（owner 12-16：本来有，后来重写遗漏了应用）⇒ **欠账，登记不删** |
 
 ## 4. 孤儿包装 —— **batch 21-08-2 已删**（2026-12-27）

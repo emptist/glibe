@@ -231,7 +231,7 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 export PATH="/opt/homebrew/bin:$PATH"
 gleam format --check src test && gleam check && gleam docs build \
   && gleam export package-interface --out /tmp/glibe-iface.json \
-  && gleam test && gleam build --warnings-as-errors   # WAE 汇总数字 ≤ 基线 8 + 已登记 gap list 条数（22-08 GREEN 后为 13）且无非基线未登记新增
+  && gleam test && gleam build --warnings-as-errors   # WAE 汇总数字 ≤ 已登记基线/挂账 11（IB 8 + R115.1 3；22-10 起）+ 本批已登记骨架 gap list 条数，且非基线已落地骨架无未消项新增
 bash scripts/check-split-types.sh && bash scripts/check-dead-code.sh && bash scripts/check-dead-symbols.sh \
   && bash scripts/check-provider-boundary.sh
 ```

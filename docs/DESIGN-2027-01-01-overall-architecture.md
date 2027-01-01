@@ -5,7 +5,7 @@
 > 与第 7 条（继续 PDCA 从大到小，整体架构搭好之前不深入细节；已有细节非必要先原样保留）。
 >
 > **本文边界**：只定义层、边界、模块归属、数据流、进程拓扑与缺失骨架清单。
-> **本文不改动任何细节 body、不改 `gleam.toml`、不新建骨架源码文件**；骨架源码与依赖调整在 owner 审阅本文整体架构后，按 R19 Step B 单独立批次落地。
+> **落地状态（2027-01-01 22-15 更新）**：L5 第一批三模块骨架与 body 已按 owner「按照你的规划继续」授权在 22-15 完成 Step B → RED → GREEN（`bddcf63`，225 passed）；L1/L3/L4 细节 body 仍遵守 R116.7 原样保留。下文初版时「本文不改 `gleam.toml`、不新建骨架源码文件」仅指设计文档本身不代写代码，对应落地已在 22-15 单独成批执行并记 `22-15-SUMMARY.md`。
 > 既有更细设计参考：`docs/DESIGN-2026-12-07-top-down-app-structure.md`（S1–S12）、
 > 总纲 `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md` §3/§5、
 > `docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md`（BEAM 进程与 CPU/GPU 资源政策）。
@@ -94,6 +94,8 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 | **UI-B 领域只读投影**（纯函数层） | 从 `Desk` / `Broker` / `Instrument` / `Timeframe` / `DataBranch` 读出界面要显示的事实（分支列表、当前价格、持仓/账户摘要、`leaf_depth`/`branch_size`/`start_end_move`/`enter_exit_move`/`lower_case_type_name` 等 R105 度量天然在此被消费） | `Desk` → 界面展示 record（自定义纯展示类型，带 `View`/`Summary` 类领域可辨后缀，不用泛词 `Model` 进领域） | 同 UI 命名空间下的投影模块（如 `desk_summary` / `branch_view` 类归属，R50 一文件一关系） |
 | **UI-C Plushie 应用壳与渲染翻译**（Elm MVU 壳 + canvas 翻译） | `plushie/app` 的 `Model`/`update`/`view`；`view` 纯函数返回 `plushie/node.Node`；把 `ChartShapes` IR 翻译成 `plushie` canvas shape（参照 `try_plushie/src/fusion_view.gleam`）；本地墙钟显示只在这一层格式化（R30） | 事件 `Msg` + 外部 `Desk` 更新 → `(Model, Command)`；`Model → Node` | 应用壳模块（如 `app_view` / `main` 挂载点）；与 UI-A/UI-B 分层文件 |
 
+> **命名空间定案注记（22-15）**：上表「归属建议」中的候选路径已按 R50/R80/R81 收敛定案为顶层 UI 命名空间 **`src/view/`** 下的三个文件：`chart_projection.gleam`（UI-A）、`branch_projection.gleam`（UI-B）、`chart_app.gleam`（UI-C Plushie MVU 壳）；不放 `src/glibe/` 内层目录，保证纯领域绝不反向 import UI。后续领域只读汇总投影（如 `Desk`/`Timeframe` 摘要）新增时亦归 `src/view/` 下按 R102 专名命名的新模块，不塞进 `chart_app.Model`。
+
 **数据流闭环（与领域状态完成点对齐）**：
 1. 新闭合 `SourceBar` 到达 → 纯领域 `ingest_sourcebar` 产出新 `Desk`（内部 `working_databar_archived` 已完成归档，owner：*"model变(working_databar_archived())view跟着变而已"*）。
 2. UI 侧发现新归档 `DataBar`（`archived_databar` 的 `idx` 变化）→ 调 `databar_to_chart_bar` → `bar_stream_chart.push` 增量得到新 `Chart`（**不遍历 `databar_dict` 全窗重算**）。
@@ -120,9 +122,9 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 
 ---
 
-## 4. 全仓 29 个源文件在整体架构中的归属总表（已有文件先保留）
+## 4. 全仓 32 个源文件在整体架构中的归属总表（已有文件先保留）
 
-> 共 28 个 `src/glibe/**/*.gleam` + 1 个根 `src/glibe.gleam` = **29** 个源文件（与 `check-provider-boundary.sh` 扫描数一致）。按 R116.7，已有细节非必要不改，先归位看清全局。
+> 共 28 个 `src/glibe/**/*.gleam` + 1 个根 `src/glibe.gleam` + 22-15 新增的 3 个 `src/view/*.gleam` = **32** 个源文件（与 `check-provider-boundary.sh` 实测扫描 32 个源文件一致）。按 R116.7，已有细节非必要不改，先归位看清全局。
 
 | 层 | 现有模块文件 | 整体架构定位与当前状态 |
 |---|---|---|
@@ -136,7 +138,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 | L3 Holder 树 | `desk.gleam`、`broker.gleam`、`instrument.gleam`、`timeframe.gleam`（type 与 holder/pipe 函数） | `Desk` 根值 → `Broker`（两 provider 变体）→ `Instrument`（`Dict(Interval, Timeframe)`）→ `Timeframe`（内外管、指标/叶/枝/`Action` 计算步） |
 | L3 领域值与指标 | `databar.gleam`、`sma.gleam`、`bollinger.gleam`、`kdj.gleam`、`indicator.gleam`、`leaf.gleam`、`branch.gleam`、`move.gleam`、`action.gleam` | `DataBar`（含 `rsv`、`action`）、O(1) 指标递推、`single_bar_test` 准入测试、阴阳叶/枝、`Move`、四态 `Action`；未接读者的度量函数已按 R116.3 登记不删 |
 | L4 交易边界 | `trading/price_filter.gleam`、`trading/trading_management.gleam`、`broker.gleam`/`binance/account.gleam`/`ib/account.gleam` 中的账户字段 | `price_filter.check` 已填体；`trading_management` 的 `AccountEntry`/`account_entry_applied` 按 R115.1 暂停挂账，待 22-13 Binance API 研究裁定替换/退役 |
-| L5 Plushie UI 输出边界 | **当前 `src/` 尚无** | 旧 `src/plushie_view/`、`src/plushie_update/` 0 字节空目录已于 2026-12-29 移入 `deprecated/`；按 R116.6 在整体架构骨架批次**新建 Plushie UI 边界骨架模块**（见 §5） |
+| L5 Plushie UI 输出边界 | `src/view/chart_projection.gleam`（UI-A）、`src/view/branch_projection.gleam`（UI-B）、`src/view/chart_app.gleam`（UI-C） | **22-15 已落地（GREEN `bddcf63`）**：UI-A 纯转换 `databar_to_chart_bar`；UI-B 纯投影 `BranchSummary`/`branch_summary`（接回 4 个 `branch` 读者）；UI-C Plushie 0.6.0 MVU 壳 `Model`/`update`/`view`/`chart_plushie_app`/`databar_pushed`/`main`（窗口 + 4 个 zoom/pan 按钮 + 状态文本）。canvas shape 翻译留细节阶段 |
 
 > **总纲旧文纠偏（按 R116.4 授权同步修订）**：总纲 §3.3 与 §5.4 旧行中提到的 `src/glibe/trading/signal.gleam` / `DataBar.signal` 已被 22-06 落地的 `src/glibe/action.gleam`（`Action` 四态）与 `DataBar.action` 取代（实测 `src/glibe/trading/` 现只有 `price_filter.gleam` 与 `trading_management.gleam` 两文件），本次同步总纲相应文字，防旧描述误导后续骨架命名。
 

@@ -29,8 +29,8 @@ ownership 决定，在 P 阶段就定好。
 | ① | **Doc（D 的一半）** | 在**代码文件内**写 `////` 模块文档（点名它实现的 `.planning` plan item）、每个 type 和 fn 的 `///` spec、写清 READS/WRITES 谁的值（R47） | `////`/`///` 齐全；`gleam docs build` 把它渲进 `package-interface.json`（编译器自己的 anti-drift） |
 | ② | **Types** | 先把 closed set 写成 custom type（R13），标识符 wrap 成专有类型；写错误类型（每个业务失败一个 ctor）。`case` 不许 `_` 兜底自己的类型 | 只编译类型定义的探针 0 error |
 | ③ | **Skeleton（D 的另一半）** | 所有 fn 写完整签名 + `todo as "<plan item> …"`；所有参数真正出现（不 bulk `_` 静音，R48） | `gleam check` 0 error；WAE 会报 Todo/unused——逐条读，不归类为"骨架预期" |
-| ④ | **RED（C 的开始）** | 写 `test/*.gleam`：`assert` / `let assert` / 类型绑定 pin 形状。然后**真跑** `gleam test`，必须看到失败（todo crash 或断言红） | **截图/日志里的真实 RED 数字**（R56：没跑过 RED 的测试不算测试）。若事后才补测试，用变异测试补证：注入一个真缺陷、先 `rm -rf build/dev`、证明测试会红、还原、再 `rm -rf build/dev` |
-| ⑤ | **GREEN（D 的完成）** | 一次只填一个 body → compile → 下一个。不让 body 跑在它的 `///` 前面；不写 catch-all | `gleam test` 全绿；WAE 不超过基线 8（22-08 起），且本模块骨架 Todo 清零（IB SKELETON 与 R115 修订后的账户入口骨架均处置完后总 WAE = 0） |
+| ④ | **RED（C 的开始）** | 写 `test/*.gleam`：`assert` / `let assert` / 类型绑定 pin 形状。然后**真跑** `gleam test`，必须看到失败（todo crash 或断言红） | **截图/日志里的真实 RED 数字**（R56：没跑过 RED 的测试不算测试）。若事后才补测试，用变异测试补证：先备份干净源码，注入真缺陷后**自然时钟单次跑** `gleam test` 证明会红，恢复备份并 `diff` 字节一致，复测全绿（相邻变异间隔 >20s；**永不删 `build/` 或 `build/dev`**，不人为改未来/过去 mtime） |
+| ⑤ | **GREEN（D 的完成）** | 一次只填一个 body → compile → 下一个。不让 body 跑在它的 `///` 前面；不写 catch-all | `gleam test` 全绿；WAE 不超过当前已登记基线（见下，22-10 起为 **11**），且本模块骨架 Todo 清零（IB SKELETON 与 R115 修订后的账户入口骨架均处置完后总 WAE = 0） |
 | ⑥ | **Check + Act** | 六门禁全跑（见下）；真跑证据（get_tree 各层 shape 计数 + 交互）；把偏差/发现写进 `*-SUMMARY.md`，更新 ROADMAP / docs；一个 concern 一个 commit | `*-SUMMARY.md` 存在 = 该 plan 完成 |
 
 ## 六门禁（每个 plan 的 verification，固定、不可裁剪）
@@ -50,6 +50,7 @@ gleam build --warnings-as-errors       # 目标 0；IB 基线 = 8（见下）
 原第 9 条 `src/glibe/desk.gleam` `broker_at` miss Todo 已在 22-08 随 `broker_at` 整函数删除（miss birth 由 `ingest_sourcebar` 的显式 `missing_broker` 承担，契约 §4）消项。
 22-08 GREEN 实测总 WAE = **13** = IB 基线 **8** + `trading/price_filter.gleam` `check` 骨架 **2**（22-10 消）+ `trading/trading_management.gleam` `account_entry_applied` 骨架 **3**（R115.1 暂停至 22-13 裁定）。
 22-10 GREEN（`0e936d5`）后实测总 WAE = **11** = IB 基线 **8** + `trading/trading_management.gleam` `account_entry_applied` 骨架 **3**（R115.1 暂停至 22-13）；`price_filter.check` 2 条骨架 WAE 已全部消项，非基线已裁定骨架 WAE 清零。
+22-15 GREEN（`bddcf63`）后实测总 WAE 维持 **11**（L5 `src/view/` 三模块 Step B 的 21 条临时骨架 WAE 逐行 gap list 见 `22-15-SUMMARY.md` §3，GREEN 已全部清零；`main` 的 `todo` 也换成真实 `plushie.start` 体）。
 （历史：2026-12-29 22-03 时基线为 9 = 4 Todo + 5 Unused，含 `broker_at` 1 条。）
 规则：
 - **基线不是"期望"**：R48 禁止把 warning 归类为"骨架预期"后不再看；骨架阶段的 Todo 必须逐条读（每条 todo 是一个未填 body），
@@ -63,8 +64,9 @@ gleam build --warnings-as-errors       # 目标 0；IB 基线 = 8（见下）
 
 **注意**（实测教训）：`gleam format` 会重排代码使行号失效——不用行号盲改，用 editor
 exact-string replace / `ed` / `awk`（owner 2026-11-23）。`sed -i '' '…'` 在本机是
-toybox，静默不生效；不用 Python 做文件操作。每次结果与预期不符，先
-`rm -rf build/dev` 排除增量缓存，再怀疑代码。
+toybox，静默不生效；不用 Python 做文件操作。每次结果与预期不符（含变异测试或批量改文件后），
+**严禁删 `build/` 或 `build/dev`、严禁人为 `touch -t` 造未来/过去时间戳**：先确认脚本已用 `set -e`
+与 `bash` 执行、恢复源码后用 `diff` 核对字节一致、在自然时钟下隔秒重跑一次 `gleam test`（观察日志含 `Compiling glibe`）再判断。
 
 ## 历史验收（Phase 08，已废弃 2026-11-27）
 

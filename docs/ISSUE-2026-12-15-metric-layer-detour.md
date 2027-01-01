@@ -895,3 +895,7 @@ window=2、closes 10 → 20 → 30 ⇒ **10 / 15 / 25**（手算：`(1·10+20)/2
 
 **165 passed · 六门禁 0 · WAE 9（基线）**（batch 4 前 168：删 7 个追认数字游戏的旧测试
 + 4 个新断言）。
+
+### 22-15 新增登记：`src/view/chart_app.gleam:update`（2027-01-01）
+
+`update(model: Model, event: Event) -> #(Model, command.Command(Event))` 返回 2-tuple 触发 R107 机械规则，但这是 **Plushie 0.6.0 框架自己的 MVU 回调类型契约**：`plushie/app.simple`（`plushie_gleam/src/plushie/app.gleam:98-102`）要求参数类型恰为 `fn(model, Event) -> #(model, Command(Event))`，参数改收单个 record 或返回值改 custom type 都无法传给 `app.simple`。参数 `Model` 与 `Event` 不来自同一 record（不属 R107 拆同一 type）；`#(Model, Command)` 中 `Command` 是 Plushie 运行时的副作用描述值（owner R117 语境下与 `Model` 是两个不同领域的值），非把一个业务 record 拆成无名槽位。故按机制允许清单登记理由，不为消除脚本告警篡改框架回调签名。

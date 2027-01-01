@@ -1,8 +1,12 @@
 # glibe
 
 Gleam on the BEAM (`target = "erlang"`). Pure domain model on branch
-`some-list-to-dict` (**176 tests green, 2026-12-29**; six gates + WAE baseline 9).
-`src/glibe.gleam` is still a placeholder entry (`Hello, world!`) — no app loop is wired.
+`some-list-to-dict` (**225 tests green, 2027-01-01**; six gates green; WAE **11** =
+IB skeleton baseline 8 + R115.1 suspended `account_entry_applied` 3).
+`src/glibe.gleam` is still a placeholder composition-root entry (`Hello, world!`) — no
+L6 process loop is wired there yet (R116.7 overall architecture before details). The
+L5 UI boundary lives in `src/view/` (Plushie MVU shell `chart_app`, `chart_projection`,
+`branch_projection`) and can be launched standalone with `gleam run -m view/chart_app`.
 
 **Starting a new session?** Read `docs/HANDOVER-2026-12-29-top-down.md` and
 `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md` (top-down rebuild of the skeleton
@@ -11,13 +15,15 @@ and disposition of the current implementation). Older handover docs are historic
 
 ## Source tree layout
 
-Current reality (2026-12-29): the domain code lives in `src/glibe/` (`api/` `binance/` `ib/`
-`trading/` plus the root domain modules `desk` `broker` `instrument` `timeframe` `databar`
+Current reality (2027-01-01): the pure domain code lives in `src/glibe/` (`api/` `binance/`
+`ib/` `trading/` plus the root domain modules `desk` `broker` `instrument` `timeframe` `databar`
 `indicator` `sma` `bollinger` `kdj` `leaf` `branch` `move` `config` `id` `desk_ingest`
-`sourcebar_export`). `src/glibe.gleam` holds `main`. The VU layer was deleted on 2026-11-27;
-the empty leftover `src/plushie_view/` / `src/plushie_update/` (0-byte `README.md` only) and the
-unreferenced zero-field placeholder `src/glibe/account.gleam` were moved to
-`deprecated/2026-12-29-placeholder-cleanup/` on 2026-12-29.
+`sourcebar_export` `action`) and never imports Plushie or `bar_stream_chart`. `src/view/`
+holds the one-way UI output boundary (R116.6/R117): `chart_projection`, `branch_projection`,
+and `chart_app`. `src/glibe.gleam` holds the future L6 `main`. The VU layer was deleted on
+2026-11-27; the empty leftover `src/plushie_view/` / `src/plushie_update/` and the unreferenced
+`src/glibe/account.gleam` were moved to `deprecated/2026-12-29-placeholder-cleanup/` on
+2026-12-29 (overall architecture design: `docs/DESIGN-2027-01-01-overall-architecture.md`).
 
 ## UI stack and Plushie installation (no Rust required, R116.6)
 
@@ -34,7 +40,7 @@ gleam add plushie_gleam bar_stream_chart
 # plushie_rust_version = "0.7.1"
 gleam deps download
 gleam run -m plushie/download   # downloads precompiled renderer + verifies SHA256
-gleam run -m view/chart_app     # runs the Plushie window module's `main` (once GREEN)
+gleam run -m view/chart_app     # runs the Plushie window module's `main` (GREEN 22-15 landed)
 ```
 
 Never run `gleam run -m plushie/build` unless intentionally building custom native Rust widgets
