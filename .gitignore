@@ -1,6 +1,7 @@
 # Gleam / Erlang — generated output in ANY package, at ANY depth.
 # One rule, so adding a new probe/package never needs a remembered edit here.
 build/
+bin/
 *.beam
 *.ez
 erl_crash.dump

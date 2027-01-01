@@ -26,12 +26,21 @@
 表格里只有 `:N` 的行号，承该表标题所指的同一个文件。参照实现只读、
 不是规格、不是词库（R44 / R45）。
 
-**源码目录归属（2026-12-29 实测更新）**：`src/` 下只有一个包目录 `src/glibe/`
-加根入口 `src/glibe.gleam`：
+**源码目录归属（2027-01-01 R116.6 更新）**：`src/glibe/` 是纯领域目录，`src/view/` 是
+Plushie UI 输出边界目录（依赖方向单向：`view` 读领域与图表库，领域绝不 import UI 库）：
 
 | 目录 | 管什么 | 现状 |
 |---|---|---|
 | `src/glibe/`（含 `api/`、`binance/`、`ib/`、`trading/`） | **纯领域 model** — `Desk ▸ Broker ▸ Instrument ▸ Timeframe`、`DataBar`/`SourceBar`、指标（`sma`/`kdj`/`bollinger`/`leaf`/`branch`）、`config`、`id`、provider 边界与各自 Account type | 26 个 `.gleam`（另有入口 `src/glibe.gleam`） |
+| `src/view/` | **Plushie UI 输出边界** — `DataBar`→`bar_stream_chart.Bar` 转换、`DataBranch` 只读展示投影、Plushie MVU 应用壳（R116.6：Plushie + `bar_stream_chart`） | 22-15 建立骨架 |
+
+**Plushie 安装与运行（无需 Rust 工具链）**：官方文档
+<https://plushie-gleam.hexdocs.pm/getting-started.html>。依赖用 `gleam add plushie_gleam bar_stream_chart`；
+`gleam.toml` **根级**（`[dependencies]` 之前，不在 `[plushie]` 段下）写 `plushie_rust_version = "0.7.1"`；
+运行 `gleam run -m plushie/download`（纯 Gleam 下载器 `plushie/download` 下载官方预编译 renderer、
+校验 SHA256、落盘到 `build/plushie/bin/`；`plushie/binary.find()` 第 2 优先路径直接命中该文件）。
+**全程不编译 Rust**；`gleam run -m plushie/build` 仅用于从源码构建带自定义原生 widget 的 renderer，
+不要误用。R116.6 补充核实（owner 2027-01-01 14:47）见 `docs/RULINGS.md`。
 
 原空占位目录 `src/plushie_view/`、`src/plushie_update/`（各只有一个 0 字节 README）与
 零字段占位 `src/glibe/account.gleam` 已于 2026-12-29 移入

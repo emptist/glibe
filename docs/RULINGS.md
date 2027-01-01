@@ -9882,3 +9882,21 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
   1. 核对并画清整体架构边界图：provider 边界（Binance 主、IB）→ 源侧完结判定与合成（R115.2）→ 门与薄路由摄入（`sourcebar_gate` / `ingest_sourcebar`）→ 纯领域 holder 树（`Desk → Broker → Instrument → Timeframe`）与外管/内管纯 `Timeframe` 管道 → 简单手工策略 `Action` 步 → broker API 交易边界（R115.1，Binance 主，先留边界位置与归属）→ **Plushie UI 输出边界（含 `bar_stream_chart` 适配，R116.6）** → 顶层 BEAM 进程并发边界（每 broker×instrument×interval 进程模型见 `docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md`，域内纯函数无 actor）。
   2. 已有代码细节（IB 8 条基线 WAE、`trading_management` 3 条 R115.1 挂账、`apply_manual_strategy` 内部 dict 查找等）除为对齐整体边界**确有必要**外，**原样保留不填体、不重构**。
   3. 整体架构中**缺失的边界骨架模块**按 R19 Step B 只立 `////`/`///`/types/`todo`（不提前填 body、不用 `_` 静音，超基线 WAE 逐条挂账），立骨架范围先落 PLAN 并交 owner 审阅整体架构后再批量创建。
+
+### R116.6 补充核实（owner 2027-01-01 14:47 指示 + 官方文档与实测）：Plushie 全程用 Gleam CLI，不需要 Rust
+
+**owner 原话（逐字）**：
+> 可以，你做的很好，按照你的规划继续；rust端编译是你的笔误还是项目存在的issue？ plushie的使用，还是用gleam命令行完成的，包含安装lib，不需要rust，原来的README或develop guide中如果没有写，你可以查一下gleam plushie官网的文档。
+
+**结论**：是 **AI 的笔误/未核实推断**，**不是项目 issue**。此前设计文档担心「引入 `plushie_gleam` 会触发 Rust 原生渲染端构建」是把根级版本键 `plushie_rust_version` 误当成源码编译开关，未查官方安装文档所致。
+
+**官方文档与实测证据（AI 核查）**：
+- 官方 getting-started：<https://plushie-gleam.hexdocs.pm/getting-started.html> — 先决条件只有 Gleam 1.x 与 Erlang/OTP 26+；安装 renderer 一节为下载预编译二进制（Download the precompiled binary）。
+- `plushie_gleam` 0.6.0 官方 README 原话：*"The renderer is built on Iced and ships as a precompiled binary, no Rust toolchain required."* 与 *"The precompiled binary requires no Rust toolchain."*、*"You don't need Rust to use plushie."*
+- 唯一使用 Rust/cargo 的路径是显式执行 `gleam run -m plushie/build`（从源码编译 renderer，或自定义 native Rust widget 时才需要）；`gleam build` 与 `gleam test` 不会调用它。
+- 本仓实测（2027-01-01）：
+  1. `gleam remove mist`、`gleam remove wisp`（二者在 `src/` 与 `test/` 均 0 import，一并清掉零引用的旧 web 栈），`gleam add plushie_gleam bar_stream_chart`（解析到 hex `plushie_gleam 0.6.0` 与 `bar_stream_chart 1.2.1`）。
+  2. `gleam.toml` 根级写入 `plushie_rust_version = "0.7.1"`（仅告诉下载器去哪个 release 拉对应预编译二进制）。
+  3. `gleam build` 全 Gleam 编译通过（日志无任何 Rust/cargo 步骤）。
+  4. `gleam run -m plushie/download` 成功下载 `plushie-renderer-darwin-aarch64`（14 MB），输出 `Checksum verified.` 与 `Created symlink bin/plushie-renderer -> build/plushie/bin/plushie-renderer-darwin-aarch64`。附注：该 `bin/plushie-renderer` 软链写的是相对 cwd 的目标字符串（在 `bin/` 下看是断链），但 `plushie/binary.find()` 第 2 优先路径直接检查 `build/plushie/bin/plushie-renderer-{platform}-{arch}` 实体文件，运行时定位不受影响；`bin/` 已加入 `.gitignore`。
+- README 与 DEVELOPER_GUIDE 原先均未写这套安装步骤，现已补入（owner 指示「如果没有写」则补齐）。

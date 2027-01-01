@@ -100,9 +100,9 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 3. `view` 纯函数从 `Chart`（`shapes`/`candle_shapes`）+ UI-B 的只读投影组装 Plushie `Node`；窗口 zoom/pan 只改 `Viewport` 并复用已生成图形。
 4. 手动交易在 UI 触发 → 先过纯函数 `price_filter.check` → `PriceCheckSilent` 才进入 Binance 下单适配（L4）；`PriceCheckVoiceConfirmation` 由 UI/语音边界发起语音确认（R115.1：下单 types 等 22-13 研究，不在本阶段预造）。
 
-**UI 依赖落地注意（架构事实，非代码改动）**：
-- `plushie_gleam` 带 Rust 渲染后端（`plushie_rust_version = "0.7.1"`），`try_plushie/bin` 存有先遣构建产物；glibe 骨架引入 `plushie_gleam` 时先核 Rust 工具链/预编译二进制获取方式，再跑 `gleam build`（避免把域内纯函数测试阻塞在 Rust 编译上）。
-- 当前 `glibe/gleam.toml` 还声明着 VU 删除后已无用的 web server 依赖 **`mist` 与 `wisp`**（在 `src/` 与 `test/` 实测 **0 import**；`gleam_http`/`gleam_httpc` 仍被 `binance/history.gleam` 使用，`simplifile` 被 `sourcebar_export.gleam` 使用，均保留）。整体架构骨架批次建议：`gleam remove mist` / `gleam remove wisp`（移除死 web 栈依赖）并添加 hex 包 `plushie_gleam` 与 `bar_stream_chart`。
+**UI 依赖落地状态（22-15 已实测对齐）**：
+- **全程无需 Rust 工具链**（R116.6 补充核实，owner 2027-01-01 14:47 更正 AI 早先推断笔误）：renderer 以官方预编译二进制分发，用 `gleam run -m plushie/download` 纯 Gleam 下载器下载并做 SHA256 校验；根级 `plushie_rust_version = "0.7.1"` 只指定预编译包 release 版本，不触发 Rust 编译。仅显式运行 `gleam run -m plushie/build`（自定义原生 widget 源码构建）才用 Rust/cargo。官方出处：<https://plushie-gleam.hexdocs.pm/getting-started.html>。
+- `mist` 与 `wisp`（`src/` 与 `test/` 实测 0 import 的 VU 后遗留 web server 依赖）已通过 `gleam remove` 移除（连带清掉只被它们传递引入的包），`gleam_http`/`gleam_httpc` 与 `simplifile` 仍在使用而保留；已添加 hex `plushie_gleam 0.6.0` 与 `bar_stream_chart 1.2.1`，`gleam build` 纯 Gleam 编译通过。
 
 ---
 
@@ -146,18 +146,18 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 
 > 原则：只补**整体边界上缺的骨架位置**；不为了凑模块数预建空壳（R46/R47/R114）；每个骨架带 `////` 归属与 `READS`/`WRITES`、types、逐 item `///`、`todo as "..."`（不用 `_` 静音），并配 Step B 形状测试（验证类型存在与函数签名，不验细节数值）。所有新增 `todo`/参数 WAE 逐条写入 PLAN gap list 与 `docs/UNUSED-SYMBOLS.md` 或对应 allowlist（只增有理由的骨架登记，owner 批注纪律照旧）。
 
-建议第一批整体架构骨架（Step B 范围，预计 3–5 个源码文件 + `gleam.toml` 依赖对齐 + 对应形状测试）：
+第一批整体架构边界模块（在 22-15 批次按 GDLTDD Step B → RED → GREEN 完整落地，模块名已定案）：
 
-1. **UI-A 图表增量适配骨架**（候选模块名 `src/view/chart_projection.gleam` 或 R102 更准名，PLAN 时查重定案）：
-   - `pub fn databar_to_chart_bar(...)`（输入收单个 record 或 `DataBar` 加显式所需字段——注意 R107 判据：若同时需要 `DataBar` 两个以上字段，直接收 `data_bar: DataBar`；不拆 14 个散参！）：返回 `bar_stream_chart.Bar`。
-   - `pub fn action_to_chart_signal(action: Action) -> bar_stream_chart.Signal`？**先核 R88**：若仅把 4 态映射到另一闭集 4 态，是跨类型转换而非「返回字段访问器」，R88 不禁；但也可并入 `databar_to_chart_bar` 内部私有 helper，减少公开面（优先后者，私有 helper 零 G2 负担）。
-   - 推进函数：输入 `(chart, bar)` 推进 `bar_stream_chart.Chart`（若只调库函数 `push` 形成纯转发包装，按 R88/R102 反包装精神**不建多余转发函数**，直接由 UI-C 调 `bar_stream_chart.push`；本模块只负责领域 `DataBar` → `chart.Bar` 转换与 `Chart` 投影初始化）。**骨架文件数因此进一步收敛：纯转换与展示投影合并考量，不为一步纯库调用单开壳模块。**
-2. **UI-B 分支/Desk 只读投影骨架**（如 `src/view/branch_projection.gleam` 或并入一个内聚的 `desk_projection.gleam`，按 R50/R81「同一归属函数不散落」定一个投影模块优先）：
-   - 集中放从 `Desk`/`Timeframe` 读取界面展示数据的纯函数，并在此**真实消费** `branch_size`/`start_end_move`/`enter_exit_move`/`lower_case_type_name` 中确实属于界面展示项的部分（21-09/22-09 的 R105 欠账由此获得真实 `src/` 读者）；`leaf_depth` 形态未定部分不强接进策略，可在展示投影明确标注仅作展示数值（形态裁定仍走专属文档）。
-   - 返回自有的展示 record（含 `branch` 类型名、进出价/收益 `Move`、bar 数等纯展示字段），不 import `plushie` 类型（纯 Gleam record，可独立单测）。
-3. **UI-C Plushie App 壳骨架**（如 `src/plushie_app.gleam` 或归入 `src/glibe.gleam` `main` 旁的应用模块，PLAN 按 R50 归属定）：
-   - `Model` record（持有最新 `Desk` 或当前展示所需的 `Desk`、`bar_stream_chart.Chart` 与展示选项）+ `Msg` 闭集 type（如新 bar 到达、切换 `Interval`、zoom/pan、手动下单确认结果）+ `init`/`update`/`view` 函数签名 `todo`（纯 MVU 签名先用类型钉住，body 在整体架构搭好后的 GDLTDD 阶段填）。
-   - 依赖引入与死依赖清理（同批 Step B）：`gleam remove mist`、`gleam remove wisp`，添加 hex `plushie_gleam` 与 `bar_stream_chart`（先验证 `gleam build` 与六门禁在无 body 实现下通过，Rust 侧工具链若需准备单独记录）。
+1. **UI-A 图表输入转换 `src/view/chart_projection.gleam`**（只依赖 `bar_stream_chart` 与 `glibe/databar`、`glibe/action`，零 Plushie 依赖）：
+   - `pub fn databar_to_chart_bar(data_bar: DataBar) -> bar_stream_chart.Bar`：直接收整根 `DataBar`（R107，不拆 15 个散参）；14 个同名字段直搬，`action` → `signal` 由模块内私有 `action_to_signal(Action) -> bar_stream_chart.Signal` 4 臂穷尽映射（`Buy`/`Hold`/`Sell`/`Watch` → `SignalBuy`/`SignalHold`/`SignalSell`/`SignalWatch`；库内 `Signal` 共 6 个构造子，其中 `SignalCall`/`SignalPut` 属期权信号，领域 `Action` 不产生也不伪造映射）。
+   - 不为 `bar_stream_chart.push` 单写转发包装函数；增量推进由 `chart_app.databar_pushed` 调用 `push(databar_to_chart_bar(...))`。
+2. **UI-B 分支只读展示投影 `src/view/branch_projection.gleam`**（纯 Gleam record，零 Plushie/图表库依赖）：
+   - `pub type BranchSummary { BranchSummary(type_name: String, branch_size: Option(Int), start_end_move: Option(Move), enter_exit_move: Option(Move)) }` 与 `pub fn branch_summary(branch: DataBranch) -> BranchSummary`。
+   - **真实消费** `branch.lower_case_type_name` / `branch_size` / `start_end_move` / `enter_exit_move` 四个函数（22-09 的 R105 欠账读者由此落地），四者在 GREEN 时退出 `DEAD-CODE-ALLOWED.txt`。`leaf_depth` 因数值形态未裁定不混入本投影。
+3. **UI-C Plushie MVU 壳 `src/view/chart_app.gleam`**（同文件内聚 `Model`/`initial_model`/`update`/`view`/`databar_pushed`/`chart_application`/`main`，符合 R81 同一 MVU 单元不散落）：
+   - `Model(chart: bar_stream_chart.Chart, viewport: bar_stream_chart.Viewport, interval: Interval)`（只存 UI 渲染状态与图表增量状态，不复制一棵影子 `Desk`，R33/R116.5）。
+   - `update` 用官方 `Event` 处理 `view` 实际渲染的 4 个缩放/平移按钮（调库 `zoom_step`/`pan_step`）；`view` 返回 `List(Node)`（0.6.0 真实签名），最小壳渲染窗口 + 标题 + 4 个按钮 + 状态文本；**K 线 canvas 图形翻译属细节实现，按 R116.7 留到整体架构搭好后的细节批次**（壳阶段不提前铺 canvas 细节）。
+   - 依赖对齐与死依赖清理：已完成 `gleam remove mist`、`gleam remove wisp`（实测 `src/`+`test/` 0 import）与 `gleam add plushie_gleam bar_stream_chart`；`gleam run -m plushie/download` 已实测下载预编译二进制成功，**无 Rust 编译**。
 4. **交易边界骨架不在本批新建**：L4 的 Binance 下单/账户 types 必须等 22-13 API 研究结果（R115.1），整体架构图已留位（L4），不为「图上有框」提前造通用 trading types。
 5. **provider 边界骨架已齐，不重复新建**：Binance（`kline`/`history`/`realtime`）与 IB（`ib/sourcebar`）L1 模块与函数签名都在，按 R116.7 细节原样保留，等整体架构确认后的 GDLTDD 细节批次再填 body 与接 `main` 进程泵。
 

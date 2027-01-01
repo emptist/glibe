@@ -19,6 +19,28 @@ the empty leftover `src/plushie_view/` / `src/plushie_update/` (0-byte `README.m
 unreferenced zero-field placeholder `src/glibe/account.gleam` were moved to
 `deprecated/2026-12-29-placeholder-cleanup/` on 2026-12-29.
 
+## UI stack and Plushie installation (no Rust required, R116.6)
+
+UI uses **Plushie** (`plushie_gleam` on hex, pure Gleam MVU on BEAM `erlang` target) and
+**`bar_stream_chart`** (incremental candlestick chart library, pure Gleam). Official docs:
+<https://plushie-gleam.hexdocs.pm/getting-started.html>.
+
+The renderer ships as a **precompiled binary** — *"The precompiled binary requires no Rust
+toolchain"* (official README, `plushie_gleam` 0.6.0). Install and run entirely with `gleam` CLI:
+
+```sh
+gleam add plushie_gleam bar_stream_chart
+# gleam.toml root level (before [dependencies], read by the downloader, NOT a Rust build):
+# plushie_rust_version = "0.7.1"
+gleam deps download
+gleam run -m plushie/download   # downloads precompiled renderer + verifies SHA256
+gleam run -m view/chart_app     # runs the Plushie window module's `main` (once GREEN)
+```
+
+Never run `gleam run -m plushie/build` unless intentionally building custom native Rust widgets
+from source; `gleam build` and `gleam test` never compile Rust. Pure domain code in `src/glibe/`
+never imports `plushie` or `bar_stream_chart`; UI output-boundary modules live in `src/view/`.
+
 ## Name and lineage (owner, 2026-11-21)
 
 **Name拆解** — owner 逐字：*"glibe，拆解：gl - gleam， ib- ib， b-binance， be- BEAM， e- erlang and elixir"*
