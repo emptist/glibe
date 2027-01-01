@@ -273,6 +273,15 @@ pub fn update_ignores_unrelated_stream_tag_and_non_bitarray_payload_test() {
   let #(after_other_tag, _) = chart_app.update(m1, other_tag_event)
   assert after_other_tag == m1
 
+  // A foreign tag carrying a VALID ETF payload for the contiguous next bar must
+  // still be rejected by the tag guard alone (not saved only by try_call catch).
+  let assert Stream(StreamEvent(tag: _, value: bar1_value)) =
+    chart_app.databar_feed_event(sample_databar(1, 102.5))
+  let wrong_tag_valid_etf =
+    Stream(StreamEvent(tag: "some_other_feed", value: bar1_value))
+  let #(after_wrong_tag_etf, _) = chart_app.update(m1, wrong_tag_valid_etf)
+  assert after_wrong_tag_etf == m1
+
   // Private feed tag carrying a non-BitArray Dynamic is rejected by decoder.
   let non_bits_event =
     Stream(StreamEvent(
