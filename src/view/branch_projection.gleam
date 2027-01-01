@@ -14,6 +14,7 @@
 //// `BranchSummary` value; no `plushie` import, no `bar_stream_chart` import,
 //// no mutation, no IO.
 
+import gleam/option.{type Option}
 import glibe/branch.{type DataBranch}
 import glibe/move.{type Move}
 
