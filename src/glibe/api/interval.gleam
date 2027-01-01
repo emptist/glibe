@@ -41,13 +41,8 @@
 //// R19 status: bodies filled — `to_string(..)` / `from_string(..)` (the
 //// `Interval` codec pair) and `sourcebar_closed(..)` (the UTC unix-second
 //// grid predicate for all nine intervals, R27 / R29; exchange-session and
-//// DST alignment stays R29 market-calendar debt). No `todo` remains here.
-////
-//// OWNER ANNOTATION (verbatim, closed in 22-08): originally above `all()`;
-//// that list is gone from `src/` (per-interval values come from total `case`
-//// functions in `config.gleam` and literal lists in tests), owner text kept
-//// verbatim and unmodified:
-//// <**human: 这里的 Interval 明显是一个多变体type呀，也就是其他语言的enum，为什么使用方要用到他的list？这不是头上长头吗？**>
+//// DST alignment stays R29 market-calendar debt). Per-interval defaults come
+//// from total `case` functions in `config.gleam` (no `Interval` list accessor).
 
 import gleam/time/timestamp.{type Timestamp}
 

@@ -225,10 +225,9 @@ pub fn recognised_this_bar(branch: Option(DataBranch), idx: Int) -> Bool {
   }
 }
 
-/// `start_bar.idx` of a branch that was recognised, and `None` otherwise.
-/// `timeframe.apply_manual_strategy(..)` reads it only on the bar a branch was recognised
-/// (R4 / R11); `recognised` is that step's answer from
-/// `recognised_this_bar(..)`, so no branch is looked up a second time.
+/// `start_bar.idx` of a branch when `recognised` is `True`, `None` otherwise.
+/// Currently has no non-test caller in `src/` (indexed in
+/// `docs/UNUSED-SYMBOLS.md` under owner R116.3: registered, not deleted).
 pub fn recognised_start_idx(
   branch: Option(DataBranch),
   recognised: Bool,

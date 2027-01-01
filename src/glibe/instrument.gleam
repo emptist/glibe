@@ -1,10 +1,3 @@
-//// <**human: 我在你的 instrument.gleam 发现引用数据源的数据源内部sourcebar
-//// 类型，说明你没有按照设计做。
-//// 按照设计，数据源数据类型是不得进入系统内部的，在数据源模块完成向标准SourceBar
-//// 对应interval变体的转换，进入系统instrument module内部的必须是glibe 标准的
-//// SourceBar变体，你现在的实现是错误的，混乱的，必然导致严重bug的。
-//// 这个问题，你需要单独报告 issue，并且先简单评估一下，到底有多少地方出现这样的错
-//// 误影响哪些地方，是否需要在做下一步类型改换之前完成纠正。**>
 //// One instrument and the timeframes it holds. Implements
 //// `.planning/BRIEF.md`.
 ////

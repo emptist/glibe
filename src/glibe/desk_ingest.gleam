@@ -1,6 +1,5 @@
-//// <**human: this whole thing is a mess, why should you insert so many different things into one function, and why should this function be a separate module?**>
-//// 
-//// Ownership (contract `22-05-TIMEFRAME-CONTRACT.md` §4, implements
+//// Thin cross-holder ingest route. Ownership (contract
+//// `22-05-TIMEFRAME-CONTRACT.md` §4, implements
 //// `.planning/phases/22-top-down-rebuild/22-08-PLAN.md` §1.7): merging this
 //// cross-three-level route INTO `desk.gleam` was rejected by R50 (owner:
 //// *"you ask a desk to do the things that should be done by the instrument?

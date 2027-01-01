@@ -270,9 +270,9 @@ pub type Timeframe {
 /// The closed `SourceBar` carries its own interval as a variant, read by
 /// `sourcebar.interval(of:)`; there is no separate `interval` argument
 /// (owner 2026-11-21 二选一). This gate is a stateless DOOR (R95): it takes no
-/// `Timeframe`, holds no state, and touches no `idx`.
-///
-/// <**human: this function isnot fixed yet**>
+/// `Timeframe`, holds no state, and touches no `idx`. An unclosed bar
+/// (`closed == Some(False)`) is refused with `SourceBarRejectionNotClosed`;
+/// `None` means the source API carries no closed flag (not unclosed, R115.2).
 pub fn sourcebar_gate(
   sourcebar: SourceBar,
 ) -> Result(SourceBar, SourceBarRejection) {
@@ -337,18 +337,12 @@ pub fn sourcebar_to_databar(
 /// (`sourcebar_ingested(..)`). The interval comes from `sourcebar_list`'s head
 /// variant and `config.settings_for` supplies each step's own settings slice
 /// as a pipe-call argument, never a `Timeframe` field.
-///
-/// <**human: this function should not accept this IntervalSettings argument**>
 pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
   // Owner 2026-12-07: no settings bag on the pipe. The closed SourceBar at
   // the head of `sourcebar_list` names the interval; derive this interval's
   // slices HERE, then hand each step only the slice its own body reads.
   // R40 / R40-A / R41: ONE pipe shape, every step takes and returns a
   // Timeframe; adding a step is adding one `|>`.
-  // <**human: this timeframe has sourcebar_list so it knows what the interval is.
-  // So it just needs to pass the interval information, or generate the settings
-  // here, however, what are in this settings? if more than anyone would use, then
-  // why send this big thing to each one?**>
   //
   // Owner 2026-12-11 (R95): this is the INNER pipe — it works on the bar in
   // hand (`working_databar`). It does NOT archive: `working_databar_archived(..)`
