@@ -47,12 +47,16 @@
 //// `dynamic.bit_array` (the same zero-codec `term_to_binary` / `binary_to_term`
 //// BIFs as `sourcebar_export.gleam:58-64` — no JSON codec, no unchecked
 //// `Dynamic` cast external, no timer, no poll, no system clock). The private
-//// stream tag and `decode.run(value, decode.bit_array)` check keep unrelated
-//// or non-`BitArray` payloads away from `binary_to_term`.
+//// stream tag, `decode.run(value, decode.bit_array)` check and Plushie runtime's
+//// own `platform.try_call` guard (BEAM `try/catch`, the same guard Plushie uses
+//// around user `update` callbacks) keep unrelated, non-`BitArray` or non-ETF
+//// payloads from ever crashing the window `Runtime` actor.
 ////
-//// R19 status: 22-15 bodies GREEN (`bddcf63`); 22-16 live-feed seam in Step B.
+//// R19 status: 22-15 bodies GREEN (`bddcf63`); 22-16 live-feed seam GREEN.
 
 import bar_stream_chart
+import gleam/dynamic
+import gleam/dynamic/decode
 import gleam/int
 import gleam/io
 import glibe/api/interval.{type Interval, IntervalOneMinute}
@@ -60,11 +64,29 @@ import glibe/databar.{type DataBar}
 import plushie
 import plushie/app
 import plushie/command
-import plushie/event.{type Event, Click, EventTarget, Widget}
+import plushie/event.{
+  type Event, Click, EventTarget, Stream, StreamEvent, Widget,
+}
 import plushie/node.{type Node}
+import plushie/platform
 import plushie/ui
 import plushie/widget/window
 import view/chart_projection
+
+// Private stream tag for this window's domain-bar feed (never typed by callers:
+// external producers construct the event with `databar_feed_event(..)`).
+const chart_feed_stream_tag: String = "chart_feed"
+
+// Erlang native term serialization BIFs — the exact two externals already used
+// by `src/glibe/sourcebar_export.gleam:58-64` (R89 zero-codec term round-trip).
+// `binary_to_term` is only called on `BitArray` values that (a) passed
+// `decode.run(value, decode.bit_array)` and (b) arrived under this module's
+// private `chart_feed_stream_tag`, which only `databar_feed_event` produces.
+@external(erlang, "erlang", "term_to_binary")
+fn term_to_binary(term: a) -> BitArray
+
+@external(erlang, "erlang", "binary_to_term")
+fn binary_to_term(bits: BitArray) -> DataBar
 
 /// Local view state of one chart window: the incrementally grown chart, the
 /// visible bar window (`viewport`), and which `interval` this window shows.
@@ -107,23 +129,29 @@ pub fn initial_model(interval: Interval) -> Model {
 /// gap/out-of-order bar (`idx > len`) returns `model` unchanged. Ordering and
 /// gap backfill belong to the L6 pump, never to this UI shell.
 pub fn databar_pushed(model: Model, data_bar: DataBar) -> Model {
-  Model(
-    ..model,
-    chart: bar_stream_chart.push(
-      model.chart,
-      chart_projection.databar_to_chart_bar(data_bar),
-    ),
-  )
+  case data_bar.idx == bar_stream_chart.len(model.chart) {
+    True ->
+      Model(
+        ..model,
+        chart: bar_stream_chart.push(
+          model.chart,
+          chart_projection.databar_to_chart_bar(data_bar),
+        ),
+      )
+    False -> model
+  }
 }
 
 /// Handle Plushie toolbar clicks: `"chart_zoom_in"`, `"chart_zoom_out"`,
 /// `"chart_pan_left"`, `"chart_pan_right"` delegate to `bar_stream_chart`
 /// `zoom_step` / `pan_step` over the current chart length (`len` is O(1)).
 /// Also handles the live-feed event produced by `databar_feed_event(..)`:
-/// `Stream(StreamEvent(tag:, value:))` with the private feed tag decodes the
-/// ETF `BitArray` via `decode.bit_array` and calls `databar_pushed(..)`.
-/// Any other button, stream tag, non-`BitArray` payload or non-click event
-/// leaves `model` unchanged and returns `command.none()`.
+/// `Stream(StreamEvent(tag:, value:))` with the private feed tag checks
+/// `decode.bit_array` and unwraps ETF inside `platform.try_call` (on BEAM a
+/// `String` is also a `BitArray`, so non-ETF bytes would make `binary_to_term`
+/// raise `Badarg` without `try_call`; with it they are cleanly ignored).
+/// Any other button, stream tag, invalid payload or non-click event leaves
+/// `model` unchanged and returns `command.none()`.
 pub fn update(model: Model, event: Event) -> #(Model, command.Command(Event)) {
   case event {
     Widget(Click(target: EventTarget(id: button_id, ..))) ->
@@ -174,6 +202,22 @@ pub fn update(model: Model, event: Event) -> #(Model, command.Command(Event)) {
         )
         _ -> #(model, command.none())
       }
+    Stream(StreamEvent(tag: tag, value: value)) ->
+      case tag == chart_feed_stream_tag {
+        True ->
+          case decode.run(value, decode.bit_array) {
+            Ok(bits) ->
+              case platform.try_call(fn() { binary_to_term(bits) }) {
+                Ok(data_bar) -> #(
+                  databar_pushed(model, data_bar),
+                  command.none(),
+                )
+                Error(_) -> #(model, command.none())
+              }
+            Error(_) -> #(model, command.none())
+          }
+        False -> #(model, command.none())
+      }
     _ -> #(model, command.none())
   }
 }
@@ -215,7 +259,10 @@ pub fn view(model: Model) -> List(Node) {
 /// `Stream(StreamEvent(tag:, value: dynamic.bit_array(..)))` under a private
 /// stream tag; no JSON codec and no system clock are involved.
 pub fn databar_feed_event(data_bar: DataBar) -> Event {
-  todo as "22-16 chart_app.databar_feed_event ETF BitArray Stream event; RED next"
+  Stream(StreamEvent(
+    tag: chart_feed_stream_tag,
+    value: dynamic.bit_array(term_to_binary(data_bar)),
+  ))
 }
 
 /// Bundle `initial_model`, `update` and `view` into a Plushie `App` descriptor

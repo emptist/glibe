@@ -10,7 +10,7 @@ binance_stream_update_interval_ms
 branch_summary
 broker_id_to_string
 check
-databar_pushed
+databar_feed_event
 describe_error
 export
 fetch_historical_bars
