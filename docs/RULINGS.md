@@ -10050,3 +10050,24 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 
 ### 6. 执行安排（积分预算纪律）
 本批（commit 记录见 22-18 任务单）**只写文档、不改 `src/`/`test/`**。下次执行入口 = `.planning/phases/22-top-down-rebuild/22-18-PLAN.md`（含精确文件行号、RED 测试清单、迁移纪律与禁做项）。
+
+---
+
+## R120.1 — **根 `Desk` 放在整个项目的 `main` 函数里面持有**（owner 2027-01-01 19:52 law）
+
+**owner 逐字原话**（2027-01-01 19:52）：
+> desk 可以放在整个项目的main函数里面
+
+### 1. 落点与出处衔接
+- 落点文件 = `src/glibe.gleam` 的 `pub fn main`：该文件头部早已按 owner 2026-11-27 口述恢复记录 *"将来 app 的 main 放在这个文件中"*（`src/glibe.gleam:1-2`），本条把根 `Desk` 的存放位置一并定死在这里。
+- 与既有 law 完全咬合：R42 owner *"但是他上面不再有东西，这是设计要求"*（`docs/RULINGS.md:22` 引述 / R42 段）⇒ 根 `Desk` 上面不再包一层 `AppConfig`/外部容器，也不需要全局注册表或 `Application.get_env`；R50 *"there will always be only one desk in the system"* ⇒ 全系统只有 `main` 里这一份根 `Desk`，没有第二份副本。
+
+### 2. AI 落地解释（标明为 AI 对接线的具体化，非 owner 逐字；22-18 按此执行）
+1. **「`Desk` 放在 `main` 里」指的是根值的生命周期与持有状态在 `main`**：在 `main` 内构造初始 `Desk`（如 `Desk(brokers: dict.new())` 或初始 brokers），作为 `main` 所在进程的**局部循环状态**持有（Gleam 不可变值：用 `let` 局部绑定或尾递归循环参数 `loop(desk)` 传递新 `desk`，不做模块级可变全局量——Gleam 本来也没有 `var`）。**不是**把所有业务函数都写进 `glibe.gleam`；`glibe.gleam` 只放组合根接线。
+2. **它直接回答了 R120 关注点 1 的「唯一根 `Desk` 持有者是谁」**：
+   - **唯一持有者 = `main` 所在 BEAM 进程的循环**。只有这个循环把完成的 `Timeframe` 变更沿各层自己的 `put_timeframe → put_instrument → put_broker` 写回成新 `desk` 并绑定/递归传入下一轮；并发 worker 进程只持有/计算各自的 **`Timeframe`**，**绝不各自持有整棵 `Desk` 副本**（据此消除旧 `DESIGN` §3 第 116 行「局部 `Desk` 副本 vs 顶层 `Desk` 二选一」的悬案：选根 `Desk` 只在 `main`，worker 无 `Desk`）。
+   - **并发防丢更新由 BEAM 邮箱天然串行化保证**：各 worker 算完自己那一根后把 `(定位 key, 新 Timeframe)` 发消息给 `main` 的 `Subject`/`Receiver`；`main` 的 `receive` 循环一条一条取出，在**自己手上最新的 `desk`** 上做纯 `put_*` spine 写回再替换局部 `desk`。不需要锁、不需要 ETS 全局表、不会出现两个 worker 基于同一旧快照互相覆盖。
+   - **同步顺序场景更简单**：`main` 循环里直接对目标槽位调 Timeframe 层入口拿新 `Timeframe`，紧接着在本进程内沿 spine `put_*` 写回 `let desk = ...`，再处理下一条。
+3. **与 R119 `emit` 的分工不变**：`emit` 闭包由 `main` 在接线时构造并捕获目标 Plushie `Instance`（闭包里从 `archived_timeframe.archived_databar` 取 bar 调 `plushie.dispatch_event`），作为参数传进 `sourcebar_ingested` → `working_databar_archived`。归档瞬间 view 立即更新，**不经过 `main` 的 `receive` 邮箱排队、不等根 `desk` 合并完成**；`main` 循环随后（或并发的消息到达时）再把新 `Timeframe` 槽位合并进局部 `desk`。
+4. **可测试性约束（GDLTDD）**：`main` 本身是会阻塞/常驻的组合根入口，**单测绝不直接调 `main()` 去测无限循环**；把 `main` 循环里「收到一条完成的 `Timeframe` 槽位更新 ⇒ 在最新 `Desk` 上 spine 写回出新 `Desk`」的纯合并步骤拆成普通纯函数（组合接线性质，只调各层 `put_*`，不含 gate/SourceBar 业务、不写进 `desk.gleam` 越层模块函数），单测 RED→GREEN 直接测这个纯合并函数 + Timeframe 入口契约；`main` 只负责 `let` 初始 `Desk`、起 worker/窗口、构造 `emit` 闭包、跑 `receive` 循环调用该纯函数。
+5. **依赖方向单向**：`src/glibe.gleam`（`main`）import 领域模块与各出口；纯领域模块（`timeframe`/`instrument`/`broker`/`desk`）**绝不 import `glibe` 根模块或反向找 `main`**。

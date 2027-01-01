@@ -64,7 +64,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
    - **输入信息**：自动路径消费分析产出的 `Action`；手动路径用 branch 的进出 bar（owner R11 与 R116.2）。具体下单请求/撤单/回报/账户持仓字段**一律来自 Binance 官方 API 研究（22-13）**，参考 seib 与 ibOptions 的真实交易实现；**禁止预抽象通用 `Order`/`Fill`/`AccountEntry`**（「这不是 OOP」）。
    - 现有 `trading/trading_management.gleam` 的 `AccountEntry` / `account_entry_applied` 按 R115.1 暂停填体（3 条 WAE 挂账），22-13 裁定去留；IB 账户/交易细节同样等各自 provider 接线期，不提前展开。
 5. **L5 Plushie UI 输出边界（R116.6，本次正式纳入整体架构）**：见 §2 专节。
-6. **L6 组合根与 BEAM 进程拓扑**：见 §3 专节。`src/glibe.gleam` 是 owner 指定的 app `main` 落点（owner 2026-11-27），目前 `main()` 只是 `"Hello, world!"` 占位，待整体架构骨架确认后在组合根接线。
+6. **L6 组合根与 BEAM 进程拓扑**：见 §3 专节。`src/glibe.gleam` 是 owner 指定的 app `main` 落点（owner 2026-11-27）与唯一根 `Desk` 的持有处（owner R120.1，2027-01-01 19:52），目前 `main()` 只是 `"Hello, world!"` 占位，待 22-18 在组合根接线。
 
 ---
 
@@ -113,13 +113,15 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 
 1. **并行单位 = BEAM 进程**（`docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` §3，owner 既定运行时政策）：
    - 多核并行靠多进程，不是单管道内并行；单根 bar 的管道是纯串行函数调用（O(1) 流式）。
-   - 目标拓扑按 **broker × instrument × interval** 的 `Timeframe` 工作单元划分分析进程（每个进程持有一份局部 `Desk`/`Timeframe` 状态或通过 `ingest_sourcebar` 归并到顶层 `Desk` 值；**最终状态归属在整体架构骨架 PLAN 里按 R33 `Desk` 唯一顶层值与跨周期策略消费关系二选一定死**，防出现两个各自为政、互相漂移的 `Desk` 副本）。
-   - 进程间只传消息（owner 的领域 type 或消息包装 type），**领域模块内部不出现 `actor`/`timer`/系统时钟驱动循环**（R33）；WS/HTTP/socket 阻塞 IO 留在各自 provider 进程壳内，算完一根纯 `SourceBar` 再交给纯 `Desk → Desk` 变换。
+   - 目标拓扑按 **broker × instrument × interval** 的 `Timeframe` 工作单元划分分析进程。**根 `Desk` 归属已由 R120.1 定死（owner 2027-01-01 19:52：「desk 可以放在整个项目的main函数里面」）**：全系统唯一的根 `Desk` 作为局部循环状态放在 `src/glibe.gleam` 的 `main` 所在进程里；各 worker 进程只持有/计算自己的 `Timeframe`，**不持有整棵 `Desk` 副本**（不再有局部 `Desk` 副本漂移问题）。
+   - 进程间只传消息（owner 的领域 type 或消息包装 type），**领域模块内部不出现 `actor`/`timer`/系统时钟驱动循环**（R33）；WS/HTTP/socket 阻塞 IO 留在各自 provider 进程壳内，算完合格的 `SourceBar` 后在 Timeframe 层推进（`sourcebar_ingested(tf, bar, emit)`，归档内 `emit` 直接驱动 view，R119/R120），完成的 `Timeframe` 槽位结果发回 `main` 进程合并。
 2. **三个外部泵与两个出口**：
    - 三个数据源泵：Binance REST 回补 + WS 实时（L1）、IB TWS 5s 实时 + 历史回补（L1）、ETF 文件回放（L1/出口，`sourcebar_export.read`）。
    - 两个消费出口：分析归档驱动 Plushie View（L5，只读投影 + `bar_stream_chart` 增量）与交易边界（L4，价格把关 + broker API 下单适配）。
-3. **组合根 `src/glibe.gleam` `main`**：
-   - 负责读用户配置（`config.gleam` 派生前的用户可设值）、启动 Plushie app instance 与数据泵/分析进程、保持主进程存活（参照 `try_plushie` `main` 的 `plushie.start` + supervisor 阻塞模式），不在这里写指标/策略算术。
+3. **组合根 `src/glibe.gleam` `main`（唯一根 `Desk` 的家，R120.1）**：
+   - **持有根 `Desk`**：在 `main` 内构造初始 `Desk` 并作为局部循环状态（尾递归循环参数 `loop(desk)` 或 `let` 绑定）持有，是 R50「系统里只有一个 `Desk`」与 R42「`Desk` 上面不再有东西」的唯一根值所在。
+   - **串行合并提交**：在 `main` 进程里跑 `receive` 循环接收 worker 发来的已完成 `Timeframe` 槽位更新，调用纯合并函数（只调 `instrument.put_timeframe` → `broker.put_instrument` → `desk.put_broker` 的 spine 接线，单测测这个纯函数而不调无限循环的 `main()`）在最新 `desk` 上写回并替换局部 `desk`；天然无 lost update。
+   - **接线职责**：读用户配置（`config.gleam`）、启动 Plushie `Instance` 与数据泵/Timeframe worker 进程、为每个目标窗口构造捕获 `Instance` 的 `emit` 闭包传给 Timeframe 入口（归档内触发 view，不经 `main` 邮箱排队）。`main` 里不写指标/策略算术，纯领域模块不反向 import `glibe` 根模块。
 
 ---
 

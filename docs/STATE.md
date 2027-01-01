@@ -10,7 +10,8 @@ sections are kept as history, not as the current answer.
 - **事实核查**：`Desk` record 本身只有 `brokers`（`src/glibe/desk.gleam:54-56`），无 `SourceBar` 字段；`SourceBar` 存在 `Timeframe.growing_target_sourcebar`/`sourcebar_list`（`timeframe.gleam:177-179`）属既有设计。把 `SourceBar` 放到 Desk 入口的是 AI 方案乙 `desk_ingest.ingest_sourcebar(desk, IngestRequest(..., sourcebar, missing_broker), emit)`（`desk_ingest.gleam:34-41,68-110`）。
 - **AI 实判（已标非 owner 逐字）**：owner 直觉对，`desk_ingest` 作为 SourceBar 入口不恰当——越层 gate 与 `:94` 查 `databar_dict` 猜归档（违 R50/R110）、夹带 `missing_broker` 接生职责、把 `Desk -> Desk` 当每根 bar 并发单元会旧快照互相覆盖丢更新。
 - **结论方向（详见 R120）**：view 的 `emit` 保持 R119 在 `working_databar_archived` 内立即触发、不等根 `Desk`；整体 `Desk` 在本根 `Timeframe` 算完后沿 `put_timeframe → put_instrument → put_broker` spine 一次性写回，并由**唯一根 `Desk` 持有者**串行合并替换（同步单流在下一根前立即提交；并发单元不得各拿旧 `Desk` 快照整棵覆盖）。跨层写回只是组合接线，不含 SourceBar gate/`idx` 逻辑。
-- **本批代码零改动**：仅文档（RULINGS R120、`.planning/phases/22-top-down-rebuild/22-18-PLAN.md` 完整下次执行清单、ROADMAP、STATE、memory）。当前实测基线仍为 22-17 GREEN 收尾时的 **`235 passed, no failures`**、WAE **11**、R107 **23**、G2 **32** / allowlist **33**。
+- **R120.1（owner 19:52 law，逐字「desk 可以放在整个项目的main函数里面」）**：唯一根 `Desk` 的家定死在 `src/glibe.gleam` 的 `main` 函数里（作局部循环状态 `loop(desk)` / `let` 绑定持有），这同时定死了 R120 的「唯一 Desk 持有者 = `main` 所在进程循环」并消除旧 DESIGN §3 的「局部 `Desk` 副本 vs 顶层 `Desk` 二选一」悬案——worker 进程只持有/计算 `Timeframe`、无整棵 `Desk` 副本；并发结果发回 `main` 邮箱串行合并进最新 `desk`（纯合并函数供单测直接 RED→GREEN，测试不调 `main()` 无限循环）；view 的 `emit` 仍由闭包在归档内立即触发、不经 `main` 邮箱排队。
+- **本批代码零改动**：仅文档（RULINGS R120/R120.1、`.planning/phases/22-top-down-rebuild/22-18-PLAN.md` 完整下次执行清单、DESIGN §2/§3、ROADMAP、STATE、memory）。当前实测基线仍为 22-17 GREEN 收尾时的 **`235 passed, no failures`**、WAE **11**、R107 **23**、G2 **32** / allowlist **33**。
 
 ## 2027-01-01（22-17 闭环 — R119 Timeframe 层入口 + 归档内 emit）
 
