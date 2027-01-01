@@ -3,6 +3,23 @@
 //// and `docs/DESIGN-2027-01-01-overall-architecture.md` §2/§5 (R116.6 UI = Plushie
 //// + `bar_stream_chart`).
 ////
+//// BEAM / ELIXIR MEANING OF `app` HERE (R117, owner 2027-01-01 15:04 law):
+//// `app` is read strictly in the BEAM/Elixir sense, never as a SwiftUI `App`.
+//// Three distinct layers:
+////   1. OTP `application` is a code/supervision loading unit (`otp_app` in hex
+////      manifests, `.app` resource file). Nothing in this file is an OTP
+////      `.app` loader or a global container.
+////   2. Plushie `app.App(model, msg)` (`plushie/app.gleam:77`) is an opaque
+////      descriptor value of MVU callbacks. `plushie.start(app, opts)`
+////      (`plushie.gleam:182`) launches one descriptor under an OTP
+////      `RestForOne` supervisor as an independent `Instance(model)` with its
+////      own Bridge, Runtime actor, and renderer child process.
+////   3. Concurrency follows `try_plushie` (`try_plushie.gleam:4-5,769`): each
+////      instrument/interval view that must run independently gets its OWN
+////      instance via its own `plushie.start` call (as in multi-instance
+////      concurrent actors), NOT one SwiftUI-style process-wide `App` scene
+////      holding global UI state.
+////
 //// OWNERSHIP (R50 / R81): owns the chart window's local view model and the
 //// three MVU callbacks `update` / `view` plus the application constructor.
 //// `Model` holds only UI-local state (`bar_stream_chart.Chart` incremental
@@ -69,14 +86,18 @@ pub fn view(model: Model) -> List(Node) {
   todo as "22-15 chart_app.view; RED next"
 }
 
-/// Bundle `initial_model`, `update` and `view` into a Plushie `app.simple`
-/// application for a window displaying `interval`.
-pub fn chart_application(interval: Interval) -> app.App(Model, Event) {
-  todo as "22-15 chart_app.chart_application; RED next"
+/// Bundle `initial_model`, `update` and `view` into a Plushie `App` descriptor
+/// value (`plushie/app.simple`) for a window displaying `interval`. This is a
+/// plain immutable value: pass it to `plushie.start` to create an independent
+/// supervised instance (call `plushie.start` per independent instrument /
+/// interval instance for concurrent windows, per R117 / `try_plushie`).
+pub fn chart_plushie_app(interval: Interval) -> app.App(Model, Event) {
+  todo as "22-15 chart_app.chart_plushie_app; RED next"
 }
 
-/// Entry point for `gleam run -m view/chart_app`: starts a default 1-minute
-/// chart window and blocks until it closes; on start failure prints the
+/// Entry point for `gleam run -m view/chart_app`: launches ONE default
+/// 1-minute chart window instance via `plushie.start` (under its own OTP
+/// supervisor) and blocks until it closes; on start failure prints the
 /// Plushie error description to stderr without panicking. Requires the
 /// precompiled renderer fetched by `gleam run -m plushie/download` (no Rust).
 pub fn main() -> Nil {

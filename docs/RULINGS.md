@@ -9900,3 +9900,23 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
   3. `gleam build` 全 Gleam 编译通过（日志无任何 Rust/cargo 步骤）。
   4. `gleam run -m plushie/download` 成功下载 `plushie-renderer-darwin-aarch64`（14 MB），输出 `Checksum verified.` 与 `Created symlink bin/plushie-renderer -> build/plushie/bin/plushie-renderer-darwin-aarch64`。附注：该 `bin/plushie-renderer` 软链写的是相对 cwd 的目标字符串（在 `bin/` 下看是断链），但 `plushie/binary.find()` 第 2 优先路径直接检查 `build/plushie/bin/plushie-renderer-{platform}-{arch}` 实体文件，运行时定位不受影响；`bin/` 已加入 `.gitignore`。
 - README 与 DEVELOPER_GUIDE 原先均未写这套安装步骤，现已补入（owner 指示「如果没有写」则补齐）。
+
+## R117 — **在 BEAM/Elixir 语境理解 `app` / `application`：多实例并发，非 SwiftUI App，亦勿混 OTP application**（owner 2027-01-01 15:04 law）
+
+**owner 逐字原话**（2027-01-01 15:04）：
+> 在elixir世界里面 app/application 的含义和使用习惯与其他地方的通用习惯不同，注意一下。例如 try_plushie 用了多app来实现多线程并发，app 这里的含义跟 swiftUI app 完全不同。只能在Elixir语言环境中去理解这些概念。
+
+### R117.1 三个概念层必须分清（AI 依 owner 指示在 BEAM/Elixir 源码环境核实的解释，附出处）
+1. **OTP `application`（Erlang/OTP 运行时概念）**：BEAM 上被加载、启动、停止的代码与监督单元（`.app` 资源文件，hex `manifest.toml` 里每个包都有自己的 `otp_app = "..."`，如 `manifest.toml` 中 `otp_app = "plushie_gleam"`；Erlang 侧对应 `:application` 模块）。它不是 UI 窗口、不是进程内大容器。命名时避免用通用 `application` 去泛指 UI「应用/窗口包」，以免与 OTP `application` 撞语义。
+2. **Plushie `App(model, msg)` 描述值 vs `Instance(model)` 运行实例**（BEAM 监督进程语境）：
+   - `App` 只是一个 **opaque 不可变描述值**（`plushie_gleam/src/plushie/app.gleam:77-88`），打包 `init`/`update`/`view`/`subscribe` 等回调，本身**不是**一个窗口、一个进程或全局单例。
+   - `plushie.start(app, opts)`（`plushie_gleam/src/plushie.gleam:182-194`）把一个 `App` 描述值放到 **OTP `RestForOne` supervisor** 下启动成一个独立的 `Instance(model)`：先起 `Bridge`（打开与 renderer 二进制子进程的 port），再起 `Runtime`（BEAM actor，跑 Elm update loop）。**因此每个实例有自己的 BEAM 进程/actor 与 renderer 子进程，天然隔离、并行运行。**
+   - 同一个 `App` 描述值可以被 `plushie.start` 启动多次，得到互不共享 model 的多个独立实例。
+3. **并发方式 = 多个 `App` 实例并行，而非 SwiftUI 单一 `App` scene**：
+   - `try_plushie` 实证（`try_plushie/src/try_plushie.gleam:4-5,769-790`）：逐字注释 *"每个交易对象是一个独立 App：`main` 调三次 `plushie.start`，每次生成全新的 bridge/runtime actor 与 renderer 子进程，各自持自己的 model、stream、订阅"*；`btc`、`soxl`、`desk` 三个 App 各占一个 runtime actor 与 renderer 进程，真正并行。
+   - 这与 SwiftUI 的 `@main struct X: App`（整个 GUI 进程唯一的场景根声明、共享进程生命周期）**完全不同**。在 glibe 谈 Plushie `app` 时一律指 BEAM 监督下的实例/描述值模型；未来多标的、多周期并行图表按 `try_plushie` 模式起多个实例，不在一个全局单例 `App` 里塞多窗口全局状态。
+   - 进程数/并发度仍受 `docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` 的 CPU 上限与「不假设独占机器」政策约束。
+
+### R117.2 22-15 骨架命名与代码落地调整
+- 将原计划的 `chart_application(interval)` 更名为 **`chart_plushie_app(interval: Interval) -> app.App(Model, Event)`**：名字直接指回 Plushie `App` 描述值类型，不冒用 OTP `application` 词，也不暗示 SwiftUI 式单例 App。
+- 模块 `src/view/chart_app.gleam` 保留 `chart_app` 名，但在 `////` 中写明：`app` 在此指 Plushie/BEAM 监督实例语境的 `App` 描述值（多实例并发靠多次 `plushie.start`），不是 SwiftUI `App`、不是 OTP `.app`。
