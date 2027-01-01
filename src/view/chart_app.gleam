@@ -40,11 +40,17 @@
 //// window, toolbar (real zoom/pan controls wired to `bar_stream_chart`),
 //// and state text; candle drawing is intentionally not half-baked here.
 ////
-//// LIVE FEED SEAM (22-16, L5 <- L6 boundary, R117 / R33): a running Plushie
+//// LIVE FEED SEAM (22-16, L5 <- L6 boundary, R117 / R33 / R118): a running Plushie
 //// window's `Model` is owned by its `Runtime` actor and changes ONLY inside
-//// `update`. External producers holding `plushie.Instance(Model)` (one
-//// `plushie.start` per instrument/interval view, R117) inject one archived
-//// domain `DataBar` with the official public API
+//// `update`. The model-to-view control trigger node in L6 fires ONLY at the
+//// quiescent instant right after `working_databar_archived(..)` completed
+//// (the last step of outer pipe `sourcebar_ingested`, after `databar_processing`):
+//// `archived_databar` holds the new complete `DataBar` and `working_databar` is
+//// `None`, before the next `SourceBar` arrives (R118, owner 2027-01-01). The L6
+//// control caller reads `timeframe.archived_databar` directly (no dict lookup,
+//// no `idx`-diff polling) and injects that one archived domain `DataBar` into
+//// the target window's `plushie.Instance(Model)` (one `plushie.start` per
+//// instrument/interval view, R117) with the official public API
 //// `plushie.dispatch_event(instance, databar_feed_event(bar))`. The event is
 //// a Plushie `Stream(StreamEvent(tag, value: Dynamic))` (`event.gleam:49,310`)
 //// carrying the bar as an Erlang ETF `BitArray` wrapped by stdlib
@@ -256,10 +262,13 @@ pub fn view(model: Model) -> List(Node) {
 }
 
 /// Build the Plushie `Event` that feeds one newly archived domain `data_bar`
-/// into a running chart window's `Runtime` loop. External producers call
-/// `plushie.dispatch_event(instance, databar_feed_event(bar))` on the specific
-/// `Instance(Model)` started for this instrument/interval (multi-instance
-/// isolation, R117). The bar travels as an Erlang ETF `BitArray` inside
+/// into a running chart window's `Runtime` loop. The L6 model-to-view control
+/// node calls `plushie.dispatch_event(instance, databar_feed_event(bar))` on
+/// the specific `Instance(Model)` started for this instrument/interval
+/// (multi-instance isolation, R117) ONLY at the quiescent point right after
+/// `working_databar_archived(..)` produced the new `archived_databar` and cleared
+/// `working_databar` to `None` (R118), never mid-processing or on rejected bars.
+/// The bar travels as an Erlang ETF `BitArray` inside
 /// `Stream(StreamEvent(tag:, value: dynamic.bit_array(..)))` under a private
 /// stream tag; no JSON codec and no system clock are involved.
 pub fn databar_feed_event(data_bar: DataBar) -> Event {

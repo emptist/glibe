@@ -9940,3 +9940,32 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
    - `plushie.start(app_desc, opts)`（`plushie.gleam:182-235`）是普通 Gleam 函数，直接用 `supervision` 起一棵 `RestForOne` 监督子树（`Bridge` + `Runtime` actor）并返回 `Instance(model)`；它**不是** OTP application controller 调 `mod: {Mod, args}` 的 `Application.start/2` 回调。
    - 所以「多窗口/多标的并发」在 Plushie 里是**同一个 `App` 描述值被 `plushie.start` 多次**，得到多个独立 `Instance`；每个 `Instance` 属于运行它的监督子树，而**不是**多个 OTP `application`。反之，若一个组件本身以 Elixir `Application`（`mod: {..., []}`）启动，它就是该节点全局唯一的监督根生命周期单元。
    - 在 glibe（Gleam，target=erlang）里：本仓 `gleam.toml` 产物的 `otp_app` 只说明库/包在 BEAM 发行层面的归属；写领域代码提到 `application` 时，**一律按 Elixir 的上述行为/监督树/节点级生命周期含义理解**，不得拿 `.app` 文件名去稀释它，也不得把 Plushie 的 `App` 描述值或一次 `plushie.start` 出的窗口实例称作一个 `application`。
+
+## R118 — **model → view 的 control 触发节点：在 `working_databar_archived` 完成后的静止瞬间触发 UI 更新**（owner 2027-01-01 19:30 law）
+
+**owner 逐字原话**（2027-01-01 19:30）：
+> 注意，你从model到view这个control的节点，放在那里？建议放在 databar_processing 中或之后，要看你的 databar_archived() 放在什么地方，一旦做完这一步，产生了 archived_databar 新值，并且在这个瞬间，working_databar 为空，此时此刻，timeframe 处在静止状态，model的下一个资料还没有送达，上一个资料已经处理完毕，此时control来出发ui更新是最好节点
+
+### 1. 按 owner 条件判据直接落到本仓代码位置（owner law 的判定结果）
+- owner 给定二选一规则：control 节点放在 `databar_processing` 中或之后，**取决于 `databar_archived()`（本仓函数名 `working_databar_archived(..)`）放在哪里**。
+- 本仓实测位置（`src/glibe/timeframe.gleam`）：
+  - `databar_processing`（`:340-369`）是**内管**，处理期间 `working_databar` 一直是 `Some(working_databar)`，它**不归档**（`:348` 注释与实现一致）。
+  - `working_databar_archived`（`:783-808`）是**外管 `sourcebar_ingested` 的最后一步**（`:383-386`：`sourcebar_to_databar |> databar_processing |> working_databar_archived`）。它在**同一次 `Timeframe` record 更新**里同时写 `working_databar: None`（`:793`）、`archived_databar: Some(working_databar)`（`:800`）、`databar_dict` 插入该 bar（`:801-805`）。
+- ⇒ **本仓 control 触发点唯一确定 = `working_databar_archived` 刚完成之后**（即外管归档之后、`databar_processing` 之后），**不在内管步骤中、不在归档之前**。
+  - 对照 frozen glib 旧代码：`../glib/src/glib/timeframe.gleam:448` 曾在 `:462` 的 `working_databar_archived(timeframe)` **之前**调 `publish_model(timeframe)`，那时 `working_databar` 仍是 `Some`；owner 后来在 glib `docs/SYSTEM_MODEL.md:1356` 裁定 *"the model changes at `working_databar_archived()` and the view follows"*，并在 R58（`docs/RULINGS.md:6419`）重申 *"view的update 跟且仅跟 working_databar_archived() 有关"*。本条 R118 把那一刻的状态与原因完整钉死。
+
+### 2. 该瞬间同时成立的四个事实（owner 给出的模型完整性判据）
+1. **`archived_databar` 已产生新值**（`Some` 刚归档的那根完整 `DataBar`，指标、`leaves`/`branches`、`action` 全已写完）。
+2. **`working_databar` 为空（`None`）** —— 没有半成品 bar 留在工作位（对照 `RULINGS.md:5596-5602`：`Some` = model 不完整 = 禁止更新 view）。
+3. **`Timeframe` 处于静止状态** —— 上一根已处理完毕，下一根资料尚未送达（`sourcebar_to_databar` 尚未为下一根运行）；与 R33 owner *"如果没有数据，系统也就不动了，睡觉，等待"* 的静止观一致。
+4. **此刻由 control 触发 UI 更新，Model 完整、时序先后无歧义**：触发发生在归档函数返回之后、下一根输入进入之前，因此 UI 拿到的必是一根刚完成归档的完整 bar，而不是工作位上的中间值。
+
+### 3. AI 依 R114 自裁的落地接线细则（明确标为 AI 决定，不挂 owner 名）
+以下为 AI 在不改纯领域形状前提下落实 owner 上述 law 的具体接线方式：
+- **纯领域函数签名全部不动**：`databar_processing(timeframe)`、`sourcebar_ingested(timeframe, sourcebar)`、`ingest_sourcebar(desk, request)` 保持纯 `Timeframe -> Timeframe` / `Desk -> Result(Desk, IngestError)`（守 R33、R95 与 `databar_processing` 不接 `publish` 参数的裁定）；**不**把 glib 的 `publish_model` 回调参数塞回内管或外管 record。
+- **control 节点的代码落点（L6 组合根 / 调用侧）**：
+  - 当驱动整棵 `Desk` 时：L6 ingest 调用方对特定 `(broker_id, symbol, interval)` 同步调用 `ingest_sourcebar(desk, request)`；**仅当返回 `Ok(updated_desk)` 时**（gate 拒绝返回 `Error(IngestErrorGateRejected(_))`、`bar_admitted` 丢弃返回 `Error(IngestErrorBarNotAdmitted)`，二者均未产生新归档 ⇒ **一律不触发**），在同一执行流、尚未投喂下一根 `SourceBar` 之前立即执行 control 触发。
+  - 当直接驱动单个 `Timeframe` 时：在 `timeframe |> sourcebar_ingested(qualified)` 返回之后立即触发。
+- **取数方式（零事后 diff、零查表）**：control 已经持有本次 `request` 对应的 `(broker_id, symbol, interval)` 与 `updated_desk`，按 holder 读函数直取该 `Timeframe` 的 **`timeframe.archived_databar` 字段**（`Some(bar)`，R110：刚归档 bar 就在 record 字段上，**不查 `databar_dict`、不比较前后 `idx` diff、不扫描整棵 `Desk`、不把历史 list 交给 view**）。
+- **触发方式（通道能力在接线处捕获）**：control 调接线时绑定好的发布闭包（或直接对目标窗口 `Instance` 调 `plushie.dispatch_event(instance, databar_feed_event(bar))`，22-16 已落地的 L5 喂入接缝）把这一根归档 bar 送进对应窗口 `Runtime` actor；窗口 `update` 内 `databar_pushed` 增量 `bar_stream_chart.push` 得到新 `Chart` 后，Plushie 才跑 `view`。
+- **与本地 UI 交互的边界**：本 law 管的是 **model → view 数据更新的触发节点**；Plushie 工具栏 zoom/pan 按钮只改本地 `Model.viewport` 的交互仍走 `update` 自身分支，不触碰领域 `Desk`、也不冒充归档触发。
