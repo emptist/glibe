@@ -9907,7 +9907,7 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 > 在elixir世界里面 app/application 的含义和使用习惯与其他地方的通用习惯不同，注意一下。例如 try_plushie 用了多app来实现多线程并发，app 这里的含义跟 swiftUI app 完全不同。只能在Elixir语言环境中去理解这些概念。
 
 ### R117.1 三个概念层必须分清（AI 依 owner 指示在 BEAM/Elixir 源码环境核实的解释，附出处）
-1. **OTP `application`（Erlang/OTP 运行时概念）**：BEAM 上被加载、启动、停止的代码与监督单元（`.app` 资源文件，hex `manifest.toml` 里每个包都有自己的 `otp_app = "..."`，如 `manifest.toml` 中 `otp_app = "plushie_gleam"`；Erlang 侧对应 `:application` 模块）。它不是 UI 窗口、不是进程内大容器。命名时避免用通用 `application` 去泛指 UI「应用/窗口包」，以免与 OTP `application` 撞语义。
+1. **OTP `application`（Erlang/OTP 运行时概念）**：BEAM 上被加载、启动、停止的代码与监督单元（`.app` 资源文件，hex `manifest.toml` 里每个包都有自己的 `otp_app = "..."`，如 `manifest.toml` 中 `otp_app = "plushie_gleam"`；Erlang 侧对应 `:application` 模块）。它不是 UI 窗口、不是进程内大容器。命名时避免用通用 `application` 去泛指 UI「应用/窗口包」，以免与 OTP `application` 撞语义。（**重心修正见 R117.3**：本条只写了打包/加载侧面；在 Elixir 语境下 `Application` 的重心是 behaviour 回调 + 根监督树生命周期。）
 2. **Plushie `App(model, msg)` 描述值 vs `Instance(model)` 运行实例**（BEAM 监督进程语境）：
    - `App` 只是一个 **opaque 不可变描述值**（`plushie_gleam/src/plushie/app.gleam:77-88`），打包 `init`/`update`/`view`/`subscribe` 等回调，本身**不是**一个窗口、一个进程或全局单例。
    - `plushie.start(app, opts)`（`plushie_gleam/src/plushie.gleam:182-194`）把一个 `App` 描述值放到 **OTP `RestForOne` supervisor** 下启动成一个独立的 `Instance(model)`：先起 `Bridge`（打开与 renderer 二进制子进程的 port），再起 `Runtime`（BEAM actor，跑 Elm update loop）。**因此每个实例有自己的 BEAM 进程/actor 与 renderer 子进程，天然隔离、并行运行。**
@@ -9920,3 +9920,23 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 ### R117.2 22-15 骨架命名与代码落地调整
 - 将原计划的 `chart_application(interval)` 更名为 **`chart_plushie_app(interval: Interval) -> app.App(Model, Event)`**：名字直接指回 Plushie `App` 描述值类型，不冒用 OTP `application` 词，也不暗示 SwiftUI 式单例 App。
 - 模块 `src/view/chart_app.gleam` 保留 `chart_app` 名，但在 `////` 中写明：`app` 在此指 Plushie/BEAM 监督实例语境的 `App` 描述值（多实例并发靠多次 `plushie.start`），不是 SwiftUI `App`、不是 OTP `.app`。
+
+### R117.3 **application in Elixir is very different**：Elixir 的 `Application` 重心是 behaviour + 根监督树 + 节点级唯一生命周期（owner 2027-01-01 补正 law）
+
+**owner 逐字原话**（2027-01-01，针对 R117.1 第 1 条的补正）：
+> application in Elixir is very different
+
+**为什么 R117.1 第 1 条不够、偏了哪一层**：把 `application` 主要解释成 `.app` 资源文件 / hex `otp_app` 加载单元，是从 Erlang 打包视角看的静态侧面；在 **Elixir** 里开发者直接面对的 `Application` 是一套**有行为契约、有监督树、有运行时配置与生命周期管理的活机制**，不是「一个文件格式名」。
+
+**本机与 owner 源码核实事实**（全部实测/直读，非推断）：
+1. **`Application` 是带 `__using__` 宏的 behaviour 模块**：本机 `elixir` 实测 `macro_exported?(Application, :__using__, 1) == true`，`Application.behaviour_info(:callbacks)` = `[stop: 1, start_phase: 3, start: 2, prep_stop: 1, config_change: 3]`；同时它自身还导出 `ensure_all_started/1,2`、`ensure_started/1,2`、`start/1,2`、`stop/1`、`get_env/2,3`、`put_env/3,4` 等运行时管理函数。即同一个名字 `Application` 既是「写启动逻辑的模块/宏」又是「管理运行中 application 的 API 模块」。
+2. **Elixir 声明与实现方式**（owner 自己的 `exib` 实证，只读引用）：
+   - `/Users/jk/gits/hub/tools_ib/exib/mix.exs:6,15-20`：`app: :exib`（atom 名，也是 `Application.get_env(:exib, key)` 的配置命名空间）；`def application do [mod: {Exib.Application, []}, extra_applications: [:logger]] end`。
+   - `/Users/jk/gits/hub/tools_ib/exib/lib/exib/application.ex:14-24`：`use Application` + `@impl true def start(_type, _args)`，在 `start` 里 `Supervisor.start_link(children, strategy: :one_for_one, name: Exib.Supervisor)` 启动 `Exib.Desk` 与 `{DynamicSupervisor, name: Exib.TimeframeSupervisor}`；moduledoc 原话 *"THE SUPERVISION TREE IS DESIGN, NOT PLUMBING."*。
+   - `extra_applications: [:logger]` 表达**启动顺序依赖**：OTP application controller 先把依赖的 application 起起来，再回调本 `application` 的 `start/2`；停止时按反序停。`.app` 文件只是 Mix 把 `def application` 编译出来的产物，不是概念本身。
+3. **节点级唯一生命周期，不是多实例句柄**：一个 `app: :my_app` 在一个 BEAM 节点上由 application controller 管一份启动/停止状态；多次 `Application.ensure_all_started(:my_app)` 是幂等确保已启动，**不会**起 N 份同名 OTP `application`。Elixir 里「`application` 的启动」由 OTP application controller 按声明驱动，而不是业务代码随手 `start` 出多份。
+4. **Plushie `app` 与 Elixir `Application` 的根本区别**：
+   - Plushie `App(model, msg)` 是**不可变回调描述值**（数据，不是 behaviour 模块，也不 `use Application`）。
+   - `plushie.start(app_desc, opts)`（`plushie.gleam:182-235`）是普通 Gleam 函数，直接用 `supervision` 起一棵 `RestForOne` 监督子树（`Bridge` + `Runtime` actor）并返回 `Instance(model)`；它**不是** OTP application controller 调 `mod: {Mod, args}` 的 `Application.start/2` 回调。
+   - 所以「多窗口/多标的并发」在 Plushie 里是**同一个 `App` 描述值被 `plushie.start` 多次**，得到多个独立 `Instance`；每个 `Instance` 属于运行它的监督子树，而**不是**多个 OTP `application`。反之，若一个组件本身以 Elixir `Application`（`mod: {..., []}`）启动，它就是该节点全局唯一的监督根生命周期单元。
+   - 在 glibe（Gleam，target=erlang）里：本仓 `gleam.toml` 产物的 `otp_app` 只说明库/包在 BEAM 发行层面的归属；写领域代码提到 `application` 时，**一律按 Elixir 的上述行为/监督树/节点级生命周期含义理解**，不得拿 `.app` 文件名去稀释它，也不得把 Plushie 的 `App` 描述值或一次 `plushie.start` 出的窗口实例称作一个 `application`。

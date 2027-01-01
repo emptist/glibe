@@ -40,7 +40,7 @@ Plushie UI 输出边界目录（依赖方向单向：`view` 读领域与图表�
 运行 `gleam run -m plushie/download`（纯 Gleam 下载器 `plushie/download` 下载官方预编译 renderer、
 校验 SHA256、落盘到 `build/plushie/bin/`；`plushie/binary.find()` 第 2 优先路径直接命中该文件）。
 **全程不编译 Rust**；`gleam run -m plushie/build` 仅用于从源码构建带自定义原生 widget 的 renderer，
-不要误用。R116.6 补充核实见 `docs/RULINGS.md`。另按 R117（owner 2027-01-01 15:04）：`app`/`application` 只在 BEAM/Elixir 语境理解——区分 OTP `application`（`otp_app` 资源单元）、Plushie `App` 描述值与 `plushie.start` 启动的独立 OTP 监督实例 `Instance`（并发 = `try_plushie` 式多实例多次 `plushie.start`，各有自己的 runtime actor 与 renderer 子进程），绝非 SwiftUI 单一进程 `App` scene。
+不要误用。R116.6 补充核实见 `docs/RULINGS.md`。另按 R117/R117.3（owner 2027-01-01）：`app`/`application` 只在 BEAM/Elixir 语境理解——Elixir `Application` 是 `use Application` 的 behaviour（`start/2` 起根监督树，配 `def application` 的 `mod:`/`extra_applications:` 声明），由 OTP application controller 管理**节点级唯一**生命周期（不是多实例句柄，也不只是一个 `.app` 文件）；而 Plushie `App` 只是不可变 MVU 回调描述值，`plushie.start` 多次就得到多个互不共享 model 的监督子树 `Instance`（并发 = `try_plushie` 式多实例多次 `plushie.start`，各有自己的 runtime actor 与 renderer 子进程），绝非 SwiftUI 单一进程 `App` scene。
 
 原空占位目录 `src/plushie_view/`、`src/plushie_update/`（各只有一个 0 字节 README）与
 零字段占位 `src/glibe/account.gleam` 已于 2026-12-29 移入

@@ -6,9 +6,12 @@
 //// BEAM / ELIXIR MEANING OF `app` HERE (R117, owner 2027-01-01 15:04 law):
 //// `app` is read strictly in the BEAM/Elixir sense, never as a SwiftUI `App`.
 //// Three distinct layers:
-////   1. OTP `application` is a code/supervision loading unit (`otp_app` in hex
-////      manifests, `.app` resource file). Nothing in this file is an OTP
-////      `.app` loader or a global container.
+////   1. Elixir `Application` (R117.3) is an OTP behaviour (`use Application`
+////      with `start/2` returning a root supervisor) declared via `mod:` in
+////      `def application`, started/stopped once per node by the OTP application
+////      controller with dependency ordering and env config. It is NOT a
+////      multi-instance handle: a same-name OTP application has ONE lifecycle
+////      per BEAM node. Nothing in this file is an Elixir `Application`.
 ////   2. Plushie `app.App(model, msg)` (`plushie/app.gleam:77`) is an opaque
 ////      descriptor value of MVU callbacks. `plushie.start(app, opts)`
 ////      (`plushie.gleam:182`) launches one descriptor under an OTP
@@ -21,7 +24,8 @@
 ////      holding global UI state.
 ////
 //// OWNERSHIP (R50 / R81): owns the chart window's local view model and the
-//// three MVU callbacks `update` / `view` plus the application descriptor.
+//// three MVU callbacks `update` / `view` plus `chart_plushie_app` (the Plushie
+//// `App` descriptor value).
 //// `Model` holds only UI-local state (`bar_stream_chart.Chart` incremental
 //// shape state, `Viewport`, displayed `Interval`); it is NOT a copy or shadow
 //// of the domain `Desk` (R33 / R116.5).
