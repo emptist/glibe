@@ -18,7 +18,7 @@
 | 符号 | 位置 | 分类 | 保留 / 未来读者说明 |
 |---|---|---|---|
 | `main` | `src/glibe.gleam:4` | 入口（组合根） | 程序入口；未来 BEAM 进程启动与 Plushie 应用挂载点（不在库内自调） |
-| `ingest_sourcebar` | `src/glibe/desk_ingest.gleam:59` | 入口（系统门路由） | 系统摄入薄路由入口；外部 provider/回放/Plushie 数据泵接线时调用（22-08 落地） |
+| `ingest_sourcebar` | `src/glibe/desk_ingest.gleam:65` | 入口（可选跨层槽位写回薄路由） | 22-08 落地的跨三层薄路由入口；22-17（R119）加第 3 参 `emit` 透传并明确降为可选槽位写回工具（实时主路径直接定位 `Timeframe` 层 `sourcebar_ingested`，view 触发在归档步内 emit），待外部 provider/回放接线 |
 | `export` | `src/glibe/sourcebar_export.gleam:97` | 入口（出口） | ETF 导出边界入口（R89），外部调用 |
 | `read` | `src/glibe/sourcebar_export.gleam:128` | 入口（出口回放） | ETF 回放读入边界入口（回放数据源），外部调用 |
 | `fetch_historical_bars` | `src/glibe/ib/sourcebar.gleam:908` | 入口 / IB 骨架 | IB 历史数据接口（IB SKELETON，对应基线 WAE；22-11c 或整体架构后接线） |
@@ -73,8 +73,8 @@
 | `KdjHelper` | `src/glibe/kdj.gleam:42` | 模块内中间状态 helper | 仅 kdj 模块内部与测试使用（R103 helper record）；跨模块 src 引用 0 属正常内聚 |
 | `KdjWindow` | `src/glibe/kdj.gleam:49` | 模块内重扫参数 helper | 仅 kdj 模块内部使用（R107 收 dict/start/end 的 record）；正常内聚 |
 | `SigmaState` | `src/glibe/bollinger.gleam:56` | 模块内布林带中间状态 | 仅 bollinger 模块内部使用；正常内聚 |
-| `IngestRequest` | `src/glibe/desk_ingest.gleam:33` | 模块入口请求 record | desk_ingest.ingest_sourcebar 参数；外部 src 接线调用方出现后即被跨模块引用 |
-| `IngestError` | `src/glibe/desk_ingest.gleam:47` | 模块入口错误类型 | desk_ingest.ingest_sourcebar 错误返回；外部 src 接线后产生跨模块引用 |
+| `IngestRequest` | `src/glibe/desk_ingest.gleam:36` | 模块入口请求 record | desk_ingest.ingest_sourcebar 参数；外部 src 接线调用方出现后即被跨模块引用 |
+| `IngestError` | `src/glibe/desk_ingest.gleam:50` | 模块入口错误类型 | desk_ingest.ingest_sourcebar 错误返回；外部 src 接线后产生跨模块引用 |
 | `MovingAverage` | `src/glibe/config.gleam:31` | 配置值 type | config.gleam 内部与字段使用；外部调用方多以字段访问，跨模块 src 类型名引用 0 |
 | `IndicatorSettings` | `src/glibe/config.gleam:42` | 配置常量 record | config.gleam 默认常量组装返回类型；settings_for 内部消费 |
 | `IntervalSettings` | `src/glibe/config.gleam:89` | interval 设置聚合 | record config.gleam settings_for 返回类型，databar_processing 内局部拆用（非 Timeframe 字段） |
@@ -104,7 +104,7 @@
 |---|---|---|
 | `src/glibe/binance/history.gleam` | L1 Binance REST 历史源边界 | provider HTTP 拉取进程 / 启动回补逻辑 |
 | `src/glibe/binance/realtime.gleam` | L1 Binance WS 实时流边界 | provider WS 订阅进程（流名与参数） |
-| `src/glibe/desk_ingest.gleam` | L2 跨三层薄路由摄入边界 | 顶层 `main` / BEAM 数据处理循环（接到 `SourceBar` 后调 `ingest_sourcebar`） |
+| `src/glibe/desk_ingest.gleam` | 可选跨三层 holder 槽位写回薄路由（R119 降为辅助路径；实时主路径走 `Timeframe` 层） | 需要跨三层 `Desk` 槽位写回的调用方（实时 view 更新不依赖它，触发在归档步内 emit） |
 | `src/glibe/ib/sourcebar.gleam` | L1 IB 源侧 5s 原生 bar / 合成与转换边界 | IB TWS 事件泵（`to_sourcebar` / `accumulate`）及 IB 订阅入口 |
 | `src/glibe/sourcebar_export.gleam` | L1/出口 ETF 落盘与回放边界（R89） | ETF 录制写出入口与回放数据源泵 |
 | `src/glibe/trading/trading_management.gleam` | L4 交易入口骨架（R115.1 暂停填体） | 由 22-13 Binance API 研究裁定保留/替换/退役；在此之前不接线、不填 body |

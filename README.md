@@ -1,7 +1,7 @@
 # glibe
 
 Gleam on the BEAM (`target = "erlang"`). Pure domain model on branch
-`some-list-to-dict` (**229 tests green, 2027-01-01**; six gates green; WAE **11** =
+`some-list-to-dict` (**235 tests green, 2027-01-01**; six gates green; WAE **11** =
 IB skeleton baseline 8 + R115.1 suspended `account_entry_applied` 3).
 `src/glibe.gleam` is still a placeholder composition-root entry (`Hello, world!`) — no
 L6 process loop is wired there yet (R116.7 overall architecture before details). The

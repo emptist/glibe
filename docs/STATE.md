@@ -4,7 +4,19 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（当前最新 — 22-16 L5 实时喂入接缝闭环；R117.3 Elixir `Application` 语义补正）
+## 2027-01-01（当前最新 — 22-17 R119：Timeframe 层定位 + `working_databar_archived` 内 emit event 闭环）
+
+- **R119 law（owner 2027-01-01 19:38 两段原话，`docs/RULINGS.md` R119）**：
+  - 单根 bar 处理函数定位在 **`Timeframe` 层**（`timeframe.sourcebar_gate(sourcebar)` → `timeframe.sourcebar_ingested(tf, qualified, emit)`，`Timeframe` 进 `Timeframe` 出），**不每次惊动顶层 `Desk`**；对 `Instrument` 来说只是 `Instrument.timeframes`（owner 口语 `timeframe_dict`）对应 `interval` 槽位一项变动（R50/R59），各 `Timeframe` 按自己节奏更新、可在不同并发单元独立推进（分布式/并发计算要求）。
+  - update/view 触发点**直接放在 `working_databar_archived()` 里面调用（emit event）**（取代 R118 §3 的 AI 自裁外部触发细则，R118 §1/§2 静止态判据保留）：`working_databar_archived(timeframe, emit)` 的 `Some` 分支先构造 `archived_timeframe`（`working_databar: None`、新 `archived_databar`、已更新 `databar_dict`），立即调 `emit(archived_timeframe)` 一次再返回；`None` 分支**绝不 emit**（无归档 = 不触发 view，构造保证）。
+  - 内管 `databar_processing(timeframe)` 保持单参数纯函数不动（R95）；`emit: fn(Timeframe) -> Nil` 由接线处闭包捕获通道（R40-A/R58），模型层不 import UI、不持有 Subject/Instance 字段（R60）。
+  - **AI 设想 vs owner 原话分清**：`desk_ingest.ingest_sourcebar` 是 22-05 AI 方案乙（非 owner 逐字），按 R116.3 保留、加第 3 参 `emit` 透传，定位降为可选跨三层 holder 槽位写回工具，不再承担 view 触发。
+- **22-17 提交链（已 push）**：PLAN+R119 `c2ae526` → Step B `f5f0ec8`（骨架暂不调 `emit`，旧测试机械适配后 `229 passed`、临时 WAE 恰 12 在 `timeframe.gleam:786:3`）→ 纯 `test/` RED `19405bf`（新文件 `test/glibe/archive_emit_test.gleam` 6 测试，**`231 passed, 4 failures`** 全真断言红于 `process.receive` 未收到 emit）→ GREEN `729d456`（**`235 passed, no failures`**，WAE 回 11）→ Step E。详见 `22-17-SUMMARY.md`。
+- **3 个定向变异（隔离临时 worktree，已清理）全部精确红**：M1 删 `emit` → 4 个正例红（231/4）；M2 `None` 也 emit → 仅 `empty_working_never_emits` 1 红（234/1）；M3 传更新前旧 `timeframe` → 4 个正例静止态断言红（231/4）。
+- **当前实测**：裸 `gleam test` = **235 passed, no failures**（纯内存测试，零 renderer）；六门禁全过；**WAE = 11**（基线不变）；G2 候选 **32** / `DEAD-CODE-ALLOWED` 非注释 **33**（不变）；`UNUSED-SYMBOLS` §1 **33** 项、§1.1 备查 **5** 项；`DEBT-REGISTER` §1 **5** 入口（`ingest_sourcebar` 行号与描述已同步）；R107 允许清单 **23** 条（新增 `sourcebar_ingested`、`ingest_sourcebar` 透传 `emit` 闭包两条）；四机制 `bash` 全绿；`src/glibe` 对 UI 包 import 为 0。
+- **下一步主线（R116.7 整体架构优先）**：L6 组合根与并发拓扑接线——provider 数据泵产出合格 `SourceBar` 后在各 `Timeframe` 层并发处理，`emit` 闭包从入参 `archived_databar` 直读并调 `plushie.dispatch_event(instance, chart_app.databar_feed_event(bar))` 分发到各独立 Plushie `Instance`；不深入 canvas/L1/L4 细节、不提前做 22-13，状态归属事项按 R113 只留专属待决文档（对话不提）。
+
+## 2027-01-01（22-16 L5 实时喂入接缝闭环；R117.3 Elixir `Application` 语义补正）
 
 - **22-16 DONE**（PLAN `9490e4c` → Step B `9801c0b`（临时 WAE 恰 13）→ 纯 test RED `edb7e9a`（**`225 passed, 4 failures`**，测试 1 真断言红 + 3 个 `todo` 崩溃）→ GREEN `ee06de4`（**`229 passed, no failures`**）→ R117.3 补正 `67bb263` → 纯 test 变异补强 `04ffa25` → Step E 文档同步）。详见 `22-16-SUMMARY.md`。
 - **L5↔L6 实时喂入接缝（`src/view/chart_app.gleam`）**：
