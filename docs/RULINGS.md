@@ -9943,6 +9943,8 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 
 ## R118 — **model → view 的 control 触发节点：在 `working_databar_archived` 完成后的静止瞬间触发 UI 更新**（owner 2027-01-01 19:30 law）
 
+> **2027-01-01 19:38 修订提示（见 R119）**：§1/§2 关于最佳触发瞬间（`archived_databar` 已新、`working_databar` 为 `None`、Timeframe 静止）继续成立；**§3 的 AI 自裁接线细则（保持纯签名不动、由 L6 在 `ingest_sourcebar` 返回 `Ok` 后外部触发）已由 owner R119 取代作废**——owner 裁定 update/view 触发直接放在 `working_databar_archived()` 里面调用（emit event），且单根 bar 处理函数定位在 `Timeframe` 层、不每次惊动 `Desk`。
+
 **owner 逐字原话**（2027-01-01 19:30）：
 > 注意，你从model到view这个control的节点，放在那里？建议放在 databar_processing 中或之后，要看你的 databar_archived() 放在什么地方，一旦做完这一步，产生了 archived_databar 新值，并且在这个瞬间，working_databar 为空，此时此刻，timeframe 处在静止状态，model的下一个资料还没有送达，上一个资料已经处理完毕，此时control来出发ui更新是最好节点
 
@@ -9969,3 +9971,39 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 - **取数方式（零事后 diff、零查表）**：control 已经持有本次 `request` 对应的 `(broker_id, symbol, interval)` 与 `updated_desk`，按 holder 读函数直取该 `Timeframe` 的 **`timeframe.archived_databar` 字段**（`Some(bar)`，R110：刚归档 bar 就在 record 字段上，**不查 `databar_dict`、不比较前后 `idx` diff、不扫描整棵 `Desk`、不把历史 list 交给 view**）。
 - **触发方式（通道能力在接线处捕获）**：control 调接线时绑定好的发布闭包（或直接对目标窗口 `Instance` 调 `plushie.dispatch_event(instance, databar_feed_event(bar))`，22-16 已落地的 L5 喂入接缝）把这一根归档 bar 送进对应窗口 `Runtime` actor；窗口 `update` 内 `databar_pushed` 增量 `bar_stream_chart.push` 得到新 `Chart` 后，Plushie 才跑 `view`。
 - **与本地 UI 交互的边界**：本 law 管的是 **model → view 数据更新的触发节点**；Plushie 工具栏 zoom/pan 按钮只改本地 `Model.viewport` 的交互仍走 `update` 自身分支，不触碰领域 `Desk`、也不冒充归档触发。
+
+---
+
+## R119 — **单根 bar 函数定位在 Timeframe 层（不惊动 Desk）；update/view 触发直接在 `working_databar_archived()` 内 emit event**（owner 2027-01-01 19:38 law）
+
+**owner 逐字原话**（2027-01-01 19:38，两段）：
+> 注意：很多实现方法是之前其他AI自己设想的，不一定符合我的设计，你在沿用的时候，要多问一句，这个函数放在这个模块对吗？比如Desk，需要惊动Desk吗？很明显，最后所有东西都会跟着动，但是函数放在那里却需要讲究，因为不但有逻辑上的完善要求，也有分布式计算并发计算的要求，一个timeframe的变化，相对于instument来说，是他的一组 timeframe_dict 之一变动了，具体定位是在这个层次对吧？
+
+> 至于update view的触发点，可以直接放在 working_databar_archived() 里面去调用或者用通俗说法，所谓 emit event
+
+### 1. 先交代出处：哪些是之前 AI 设想、不是 owner 原话（自查结论）
+- **`ingest_sourcebar(desk, request) -> Result(Desk, IngestError)` 是 AI 方案乙产物，非 owner 原话**：`.planning/phases/22-top-down-rebuild/22-05-TIMEFRAME-CONTRACT.md:107-115,254` 自证方案乙（独立薄路由模块、函数名 `ingest_sourcebar`/`IngestRequest`/`IngestError`）是 AI 分析引用 R50 推出来的形状，「均非 owner 英文逐字」。它每来一根 bar 就从 `Desk` 顶层进、三层 `get/put_*` 写回、返回一整个新 `Desk`（`src/glibe/desk_ingest.gleam:59-99`）。
+  - **为什么这样不妥（owner 指出的两层）**：
+    - 逻辑归属：一根 bar 的业务推进只发生在一个 `Timeframe` 上；对 `Instrument` 来说只是它的 Timeframe dict（owner 说的 `timeframe_dict`，本仓实测字段名 **`Instrument.timeframes: Dict(Interval, Timeframe)`**，`src/glibe/instrument.gleam:76`，与 R59:6484 记录一致）里对应 `interval` 槽位那一项变动了（R59 §3：一根 bar 只换各层链上那一个 key，其余不动）。把它包成 `Desk -> Desk` 函数，等于每次都惊动顶层 `Desk`。
+    - 分布式/并发：若所有 `(instrument, interval)` 的 bar 都挤同一个 `Desk -> Desk` 入口，就把各 timeframe 的处理绑到同一个顶层值的路由上；而 owner 在 R59 已裁定 *"each Timeframe ... are updated to their own paces"*。定位在 `Timeframe` 层（`Timeframe -> Timeframe`）后，不同 `Timeframe` 的推进互不依赖，天然可在不同并发单元/核上并发计算。
+- **R118 §3 的「纯领域函数签名不动、control 放 L6 调用侧等 `ingest_sourcebar` 返回 `Ok` 再读字段触发」是 AI（R114）自裁接线细则**，不是 owner 原话。它还把 view 触发排在三层 `put_*` 写回 `Desk` 之后，比归档瞬间晚且依赖跨层路由。本条由 owner 直接取代：触发**内聚进 `working_databar_archived()` 内部**。
+
+### 2. Owner law（裁定）
+1. **函数定位层次**：处理一根 `SourceBar` 的入口函数定位在 **`Timeframe` 层**（`timeframe.gleam` 的 `Timeframe` subject 函数），不每次从 `Desk` 顶层进出。写回 `Instrument.timeframes[interval]` 槽位只是该层自己的 dict 槽位更新（`instrument.get_timeframe`/`put_timeframe`，R50），各层按各自节奏更新（R59）。
+2. **update/view 触发点**：可以直接放在 `working_databar_archived()` 里面去调用——即 **emit event**。这与既有 R58（owner 原话 *"view的update 跟且仅跟 working_databar_archived() 有关"*，RULINGS:6419；§1 `publish: fn(Timeframe) -> Nil` 作为管道步骤参数、通道在接线处闭包捕获）完全一致。
+   - **与 R95 的关系**：R95（:8442-8443）不移植的是内管 `databar_processing(tf, databar, publish)`；内管 `databar_processing(timeframe)` 保持**单参数纯 `Timeframe -> Timeframe` 不动**。`emit` 只挂在外管**最后一步** `working_databar_archived(timeframe, emit)`（R40-A：管道步骤参数个数不限；`R95` 外管三步顺序不变）。
+   - **与 R33/R58/R60 的边界**：`working_databar_archived` 仍返回归档后的 `Timeframe`（值推进形状不变），新增的是在该 record 构造完毕后调用一次外部注入的 `emit` 回调。模型层**不 import Plushie、不持有 `Subject`/`Instance`/`publisher` 字段**；emit 通道（Plushie `dispatch_event`、BEAM `process.send` 到某 `Subject` 等）全部由接线处闭包捕获（R58 §2「模型不命名 View，能力在接线处捕获」）。
+
+### 3. 落地接口契约（owner 第 2 段直接给出位置；参数类型由 AI 依 R114 选 `fn(Timeframe) -> Nil`，理由如下）
+- `working_databar_archived(timeframe: Timeframe, emit: fn(Timeframe) -> Nil) -> Timeframe`（2 参数，不触发 R107）：
+  - `None` 分支：原样返回 `timeframe`，**绝不调用 `emit`**。⇒ `bar_admitted` 丢弃的 bar、`working_databar` 为空时都 0 次 emit，「无归档 = 不更新 view」**由构造保证**（R58:6451），不需要外部事后比对 `databar_dict` 或 `idx` diff。
+  - `Some(working_databar)` 分支：先构造好 `archived_timeframe = Timeframe(..timeframe, working_databar: None, archived_databar: Some(working_databar), databar_dict: dict.insert(...))`，**紧接着调用 `emit(archived_timeframe)`**，最后返回 `archived_timeframe`。
+  - 回调收到的必须是**更新后的 `archived_timeframe`**（而非旧的 `timeframe`），此刻回调内部立即可验证 `working_databar == None`、`archived_databar` 为新值，且 `databar_dict` 只含截至本根的归档——正是 owner R118/R119 描述的静止瞬间快照。
+  - 参数选 `fn(Timeframe) -> Nil` 的理由（AI 自裁，非 owner 逐字）：与 glib `publish: fn(Timeframe) -> Nil`（R58:6431）同型；回调同时拿得到 `archived_databar`（新 bar）与「`working_databar` 已空、`databar_dict` 已更新」的完整静止态；`Nil` 返回与 `plushie.dispatch_event`（返回 `Nil`）及 `process.send`（返回 `Nil`）天然吻合。
+- `sourcebar_ingested(timeframe: Timeframe, sourcebar: SourceBar, emit: fn(Timeframe) -> Nil) -> Timeframe`：
+  - 外管末步写 `|> working_databar_archived(emit)` 透传；3 参数进 R107 候选，登记 `docs/SPLIT-TYPE-ALLOWED.txt`（理由：第 3 参是接线处闭包透传，非拆 record 字段）。`sourcebar_gate` 仍在外管之前由调用方先过（R95：gate 只接 `sourcebar`）。
+- `desk_ingest.ingest_sourcebar`（按 R116.3 暂不删除）：同步加第 3 参数 `emit` 透传给 `sourcebar_ingested`（因此即使经这条跨层路由调用，emit 也在归档点发生一次，不在 `Ok(desk)` 之后补发，不漏不重）；定位降为可选跨层槽位写回工具，不再是实时 control 触发点。R107 允许清单同步登记（21 → 23）。
+- L5 图表窗口消费 `emit` 的接线方式（接线处闭包，不在 `timeframe` 模块内写）：闭包内从 `emitted_timeframe.archived_databar` 取 `Some(bar)` 调 `plushie.dispatch_event(instance, chart_app.databar_feed_event(bar))`；`databar_pushed` 的连续 `idx` 守护保留作防线。
+
+### 4. 执行纪律（沿用 R119 第一条的教训）
+以后沿用任何既有函数/模块路由前，先问一句：**这个函数放在这个模块、这一层对吗？它真的需要读写/惊动上一层（如 `Desk`）吗？** 先区分「owner 逐字设计」与「之前 AI 的实现设想」（查 `RULINGS.md` 原话块与 contract 出处注记），再决定是否沿用。本条落地批次 = **22-17**（PLAN → Step B 骨架 → 纯 test RED → 纯 src GREEN → Step E）。
