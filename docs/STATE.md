@@ -4,7 +4,19 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（当前最新 — 22-15 L5 Plushie UI 边界 RED→GREEN 闭环；R116.6 无 Rust 实测与 R117 app 语义 law）
+## 2027-01-01（当前最新 — 22-16 L5 实时喂入接缝闭环；R117.3 Elixir `Application` 语义补正）
+
+- **22-16 DONE**（PLAN `9490e4c` → Step B `9801c0b`（临时 WAE 恰 13）→ 纯 test RED `edb7e9a`（**`225 passed, 4 failures`**，测试 1 真断言红 + 3 个 `todo` 崩溃）→ GREEN `ee06de4`（**`229 passed, no failures`**）→ R117.3 补正 `67bb263` → 纯 test 变异补强 `04ffa25` → Step E 文档同步）。详见 `22-16-SUMMARY.md`。
+- **L5↔L6 实时喂入接缝（`src/view/chart_app.gleam`）**：
+  - 外部数据泵调 `plushie.dispatch_event(instance, chart_app.databar_feed_event(bar))`（每个独立窗口实例各自 `plushie.start`，R117 多实例隔离）。事件为私有 tag `"chart_feed"` 的 `Stream(StreamEvent(tag, value: dynamic.bit_array(term_to_binary(bar))))`（R89 ETF 零 JSON、零强转 FFI、零 timer/poll）。
+  - `update` 的 `Stream` 分支：私有 tag 比对 + `decode.run(value, decode.bit_array)` + `platform.try_call(fn() { binary_to_term(bits) })`。**实测坑点**：BEAM 上 `String` 就是 `BitArray`，`decode.bit_array` 会放行非 ETF 字符串字节，必须靠 `try_call` 兜住 `Badarg`（由测试 3 真抓出并修复；批量脚本必须 `set -e -o pipefail` 防 `| tail` 掩盖测试失败）。
+  - `databar_pushed` 连续 `idx` 守护：仅 `bar.idx == bar_stream_chart.len(model.chart)` 时 `bar_stream_chart.push`，重复根与跳空/乱序根忽略（回补归 L6 泵）。
+- **R117.3 law（owner「application in Elixir is very different」）**：Elixir `Application` 是 `use Application` behaviour（`start/2` 起根监督树，配 `mix.exs` `def application` 的 `mod:`/`extra_applications:`）+ OTP application controller 管理的**节点级唯一**生命周期（依 owner `exib` 源码与本机 `elixir` 实测核实），不是静态 `.app` 文件别名、**不是**多实例句柄。Plushie `App` 只是 MVU 回调描述值，`plushie.start` 多次起多个普通监督子树 `Instance`，每个实例不是一个 `application`。已同步 `RULINGS.md` R117.3、`chart_app.gleam` `////`、`DEVELOPER_GUIDE.md`。
+- **当前实测**：裸 `gleam test` = **229 passed, no failures**（纯内存测试，零 renderer）；六门禁全过；**WAE = 11**（IB 8 + R115.1 挂账 3，骨架临时 WAE 0）；G2 候选 **32**、`DEAD-CODE-ALLOWED` 非注释 **33**（`databar_pushed` 获 `update` 真实读者退出 G2/allowlist 入 `UNUSED-SYMBOLS` §1.1 备查[现 5 项]，`databar_feed_event` 入 G2/allowlist 与 §1[仍 33 项]；`DEBT-REGISTER` §1 仍 **5** 入口）；R107 21 条；四机制 `bash` 全绿；`src/glibe` 对 UI 包 import 为 0；`src/` `<**human:` = 0。
+- **运行时与变异补证**：4 变异（在 4 个隔离临时 worktree 全新编译并行跑，零主仓 build/源码触碰）全部精确抓红（M1 2 failures、M2 6 failures、M3 1 failure、M4 载荷损坏 3 failures；M3 红于 `04ffa25` 新补的「错误 tag + 合法 ETF 载荷」断言）。隔离 worktree 中 `env -u CODEBUDDY_SKILL_TIERS` 下 `plushie/testing` mock 会话探针 `230 passed`；真实双 `plushie.start` 实例 `dispatch_event` 探针 `LIVE_PROBE_OK`（多实例隔离、跳空/重复忽略、垃圾字节与错 tag 防崩、`get_tree` 均通）。已清理孤儿探针 `.beam` 与全部临时 worktree（教训：gleeunit 按 ebin 扫 `.beam`；`plushie.start` 会 link supervisor，`plushie.stop` 前需 `unlink` 或在独立进程跑）。`README.md` 已补喂数示例与 `env -u CODEBUDDY_SKILL_TIERS` 排障。
+- **下一步主线（owner 14:47 授权 + R116.7）**：L1–L5 契约与 L5↔L6 消息通道已齐；继续 L6 组合根（`src/glibe.gleam` `main` 仍 `Hello, world!`）与数据泵→`ingest_sourcebar`→分发到多个独立 Plushie `Instance` 的整体接线设计/骨架边界（不深入 canvas/L1/L4 细节，不提前做 22-13，状态归属事项按 R113 只留专属待决文档）。
+
+## 2027-01-01（22-15 L5 Plushie UI 边界 RED→GREEN 闭环；R116.6 无 Rust 实测与 R117 app 语义 law）
 
 - **22-15 DONE**（PLAN `b4c0172` → Step B `468c6d9` + 漏 `Option` 导入修复 `926a049` → R117 更名 `8b10df1`/`05906ba` → 纯 test RED `d8b85b7`（**`215 passed, 10 failures`**，全部为新骨架 `todo` 崩溃）→ 纯 test 补强 `def1f84` → GREEN `bddcf63`（**`225 passed, no failures`**）→ Step E 文档同步）。详见 `22-15-SUMMARY.md`（含 21 条 Step B 临时 WAE 逐行 gap list，GREEN 已全部清零）。
 - **依赖与 Plushie 安装事实（R116.6）**：已 `gleam remove mist`、`gleam remove wisp`（0 import 死 web 依赖），`gleam add plushie_gleam bar_stream_chart`（`plushie_gleam 0.6.0`、`bar_stream_chart 1.2.1`）；根级 `plushie_rust_version = "0.7.1"` 只指定预编译二进制版本，`gleam run -m plushie/download` 实测 `Checksum verified.` **无需 Rust 工具链**（更正 AI 早先推断笔误，非项目 issue）。`README.md` 与 `DEVELOPER_GUIDE.md` 已补官方安装说明。

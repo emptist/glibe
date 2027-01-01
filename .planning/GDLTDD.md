@@ -51,6 +51,7 @@ gleam build --warnings-as-errors       # 目标 0；IB 基线 = 8（见下）
 22-08 GREEN 实测总 WAE = **13** = IB 基线 **8** + `trading/price_filter.gleam` `check` 骨架 **2**（22-10 消）+ `trading/trading_management.gleam` `account_entry_applied` 骨架 **3**（R115.1 暂停至 22-13 裁定）。
 22-10 GREEN（`0e936d5`）后实测总 WAE = **11** = IB 基线 **8** + `trading/trading_management.gleam` `account_entry_applied` 骨架 **3**（R115.1 暂停至 22-13）；`price_filter.check` 2 条骨架 WAE 已全部消项，非基线已裁定骨架 WAE 清零。
 22-15 GREEN（`bddcf63`）后实测总 WAE 维持 **11**（L5 `src/view/` 三模块 Step B 的 21 条临时骨架 WAE 逐行 gap list 见 `22-15-SUMMARY.md` §3，GREEN 已全部清零；`main` 的 `todo` 也换成真实 `plushie.start` 体）。
+22-16 GREEN（`ee06de4`）后实测总 WAE 维持 **11**（Step B `9801c0b` 的 2 条 `databar_feed_event` 临时骨架 WAE 在 GREEN 全部清零，见 `22-16-SUMMARY.md` §1）。
 （历史：2026-12-29 22-03 时基线为 9 = 4 Todo + 5 Unused，含 `broker_at` 1 条。）
 规则：
 - **基线不是"期望"**：R48 禁止把 warning 归类为"骨架预期"后不再看；骨架阶段的 Todo 必须逐条读（每条 todo 是一个未填 body），

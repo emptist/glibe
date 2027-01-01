@@ -1,7 +1,7 @@
 # glibe
 
 Gleam on the BEAM (`target = "erlang"`). Pure domain model on branch
-`some-list-to-dict` (**225 tests green, 2027-01-01**; six gates green; WAE **11** =
+`some-list-to-dict` (**229 tests green, 2027-01-01**; six gates green; WAE **11** =
 IB skeleton baseline 8 + R115.1 suspended `account_entry_applied` 3).
 `src/glibe.gleam` is still a placeholder composition-root entry (`Hello, world!`) — no
 L6 process loop is wired there yet (R116.7 overall architecture before details). The
@@ -46,6 +46,28 @@ gleam run -m view/chart_app     # runs the Plushie window module's `main` (GREEN
 Never run `gleam run -m plushie/build` unless intentionally building custom native Rust widgets
 from source; `gleam build` and `gleam test` never compile Rust. Pure domain code in `src/glibe/`
 never imports `plushie` or `bar_stream_chart`; UI output-boundary modules live in `src/view/`.
+
+**Live feed into running windows (22-16, R117 multi-instance, no timer/poll)**: Plushie `App` is an
+immutable MVU descriptor value; call `plushie.start(chart_app.chart_plushie_app(interval), opts)` once
+per independent instrument/interval view to get an isolated `Instance(Model)` (this is not an Elixir
+`Application`, which has one node-wide lifecycle). A data pump pushes each newly archived `DataBar` via
+the official dispatch API:
+
+```gleam
+plushie.dispatch_event(instance, chart_app.databar_feed_event(bar))
+```
+
+The event is a `Stream(StreamEvent)` carrying Erlang ETF bytes under a private stream tag; `update`
+checks the tag, `decode.bit_array`, and `platform.try_call` around `binary_to_term`, and `databar_pushed`
+only pushes the contiguous next bar (`bar.idx == bar_stream_chart.len(model.chart)`), ignoring duplicates
+and gaps. Pure unit tests never start a renderer.
+
+**Troubleshooting non-Latin-1 environment variables (upstream `plushie_gleam` 0.6.0)**:
+`plushie_renderer_env_ffi.erl:get_env/0` runs `list_to_binary` over every `os:env()` value before
+whitelist filtering. In shells exporting values with non-Latin-1 codepoints (e.g. WorkBuddy's
+`CODEBUDDY_SKILL_TIERS` containing Chinese), `plushie.start` and `plushie/testing.start` raise `Badarg`.
+Normal macOS terminals are unaffected; inside such a shell, launch with `env -u CODEBUDDY_SKILL_TIERS`
+(e.g. `env -u CODEBUDDY_SKILL_TIERS gleam run -m view/chart_app`). Do not edit `build/packages/` sources.
 
 ## Name and lineage (owner, 2026-11-21)
 

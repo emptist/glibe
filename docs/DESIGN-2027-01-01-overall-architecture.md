@@ -75,7 +75,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 - **先遣项目**：`/Users/jk/gits/hub/tools_ib/try_plushie`（`target` 默认 `erlang`，无 JS）。
   - `gleam.toml` 用 hex 包：`plushie_gleam >= 0.6.0 and < 1.0.0`（`plushie_rust_version = "0.7.1"`）、`bar_stream_chart >= 1.2.0 and < 2.0.0`。
   - `manifest.toml` 实证两者均来自 **`source = "hex"`**：`plushie_gleam 0.6.0`（依赖 `gleam_erlang`/`gleam_json`/`gleam_otp` 等 BEAM 库）与 `bar_stream_chart 1.2.0`（本地仓库 `/Users/jk/gits/hub/tools_ib/bar_stream_chart` 已迭代至 `1.2.1`）。
-  - App 形态：`try_plushie/src/try_plushie.gleam:133-153,538-553,773-805` 实证使用 `plushie/app.simple(...) |> app.with_subscribe(...)`、`plushie.start(application, opts)`、多窗口 `Instance` 与 `window_switch` 具名进程切换；UI 消息/命令在 BEAM 进程里流转。
+  - App 形态：`try_plushie/src/try_plushie.gleam:133-153,538-553,773-805` 实证使用 `plushie/app.simple(...) |> app.with_subscribe(...)`、`plushie.start(application, opts)`（其中形参名 `application` 为 try_plushie 源码原名，实参是 Plushie `App` 描述值，**不是** Elixir `Application`）、多窗口 `Instance` 与 `window_switch` 具名进程切换；UI 消息/命令在 BEAM 进程里流转。
 - **GPU / CPU 分工已有 owner 原话**（`docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` §1 第 2 条，owner 2026-12-08）：*"plushie会用gpu，glibe的分析计算部分，代码没有显式使用gpu计算。"* ⇒ Plushie 渲染走 Rust 侧 GPU；glibe 分析计算纯走 BEAM/CPU，两者进程/边界分离，符合用户 CPU 百分比上限与 GPU 保留政策。
 - **`bar_stream_chart` 与 `glibe` 的天然契合点（本次逐字段核对发现）**：
   - `bar_stream_chart` 是纯 Gleam 库（只依赖 `gleam_stdlib`），**不 import 任何 glib/glibe 或 plushie 模块**。
@@ -96,10 +96,10 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 
 > **命名空间定案注记（22-15）**：上表「归属建议」中的候选路径已按 R50/R80/R81 收敛定案为顶层 UI 命名空间 **`src/view/`** 下的三个文件：`chart_projection.gleam`（UI-A）、`branch_projection.gleam`（UI-B）、`chart_app.gleam`（UI-C Plushie MVU 壳）；不放 `src/glibe/` 内层目录，保证纯领域绝不反向 import UI。后续领域只读汇总投影（如 `Desk`/`Timeframe` 摘要）新增时亦归 `src/view/` 下按 R102 专名命名的新模块，不塞进 `chart_app.Model`。
 
-**数据流闭环（与领域状态完成点对齐）**：
-1. 新闭合 `SourceBar` 到达 → 纯领域 `ingest_sourcebar` 产出新 `Desk`（内部 `working_databar_archived` 已完成归档，owner：*"model变(working_databar_archived())view跟着变而已"*）。
-2. UI 侧发现新归档 `DataBar`（`archived_databar` 的 `idx` 变化）→ 调 `databar_to_chart_bar` → `bar_stream_chart.push` 增量得到新 `Chart`（**不遍历 `databar_dict` 全窗重算**）。
-3. `view` 纯函数从 `Chart`（`shapes`/`candle_shapes`）+ UI-B 的只读投影组装 Plushie `Node`；窗口 zoom/pan 只改 `Viewport` 并复用已生成图形。
+**数据流闭环（与领域状态完成点对齐；第 2 步窗口内接缝已于 22-16 GREEN 落地）**：
+1. 新闭合 `SourceBar` 到达 → 纯领域 `ingest_sourcebar` 产出新 `Desk`（内部 `working_databar_archived` 已完成归档，owner：*"model变(working_databar_archived())view跟着变而已"*）。L6 数据泵/分发进程持有目标窗口的 `plushie.Instance(Model)`（每个独立标的/周期视图各自一次 `plushie.start`，R117 多实例而非多个 Elixir `Application`）。
+2. **L6 → L5 喂入接缝（22-16 已实现，`chart_app.gleam`）**：数据泵调 `plushie.dispatch_event(instance, databar_feed_event(bar))` → 构造私有 tag（`"chart_feed"`）的 `Stream(StreamEvent(tag, value: dynamic.bit_array(term_to_binary(bar))))`（R89 同款 ETF 零 JSON codec）→ 发送到该 `Instance` 的 `Runtime` actor 邮箱，经 Plushie 正常 `handle_event` → `update` 循环：私有 tag 校验 → `decode.bit_array` 检查 → `platform.try_call` 内 `binary_to_term`（挡住 BEAM 上 String 同属 BitArray 的非 ETF 字节防 `Badarg`）→ `databar_pushed` 的**连续 `idx` 守护**（仅 `bar.idx == bar_stream_chart.len(model.chart)` 时调 `databar_to_chart_bar` + `bar_stream_chart.push`，重复根与跳空/乱序根原样忽略，回补归 L6 泵）→ 新 `Chart`（**不遍历 `databar_dict` 全窗重算**，`viewport`/`interval` 不变）。
+3. `view` 纯函数从 `Chart`（`shapes`/`candle_shapes`）+ UI-B 的只读投影组装 Plushie `List(Node)`；窗口 zoom/pan 只改 `Viewport` 并复用已生成图形。
 4. 手动交易在 UI 触发 → 先过纯函数 `price_filter.check` → `PriceCheckSilent` 才进入 Binance 下单适配（L4）；`PriceCheckVoiceConfirmation` 由 UI/语音边界发起语音确认（R115.1：下单 types 等 22-13 研究，不在本阶段预造）。
 
 **UI 依赖落地状态（22-15 已实测对齐）**：
@@ -138,7 +138,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 | L3 Holder 树 | `desk.gleam`、`broker.gleam`、`instrument.gleam`、`timeframe.gleam`（type 与 holder/pipe 函数） | `Desk` 根值 → `Broker`（两 provider 变体）→ `Instrument`（`Dict(Interval, Timeframe)`）→ `Timeframe`（内外管、指标/叶/枝/`Action` 计算步） |
 | L3 领域值与指标 | `databar.gleam`、`sma.gleam`、`bollinger.gleam`、`kdj.gleam`、`indicator.gleam`、`leaf.gleam`、`branch.gleam`、`move.gleam`、`action.gleam` | `DataBar`（含 `rsv`、`action`）、O(1) 指标递推、`single_bar_test` 准入测试、阴阳叶/枝、`Move`、四态 `Action`；未接读者的度量函数已按 R116.3 登记不删 |
 | L4 交易边界 | `trading/price_filter.gleam`、`trading/trading_management.gleam`、`broker.gleam`/`binance/account.gleam`/`ib/account.gleam` 中的账户字段 | `price_filter.check` 已填体；`trading_management` 的 `AccountEntry`/`account_entry_applied` 按 R115.1 暂停挂账，待 22-13 Binance API 研究裁定替换/退役 |
-| L5 Plushie UI 输出边界 | `src/view/chart_projection.gleam`（UI-A）、`src/view/branch_projection.gleam`（UI-B）、`src/view/chart_app.gleam`（UI-C） | **22-15 已落地（GREEN `bddcf63`）**：UI-A 纯转换 `databar_to_chart_bar`；UI-B 纯投影 `BranchSummary`/`branch_summary`（接回 4 个 `branch` 读者）；UI-C Plushie 0.6.0 MVU 壳 `Model`/`update`/`view`/`chart_plushie_app`/`databar_pushed`/`main`（窗口 + 4 个 zoom/pan 按钮 + 状态文本）。canvas shape 翻译留细节阶段 |
+| L5 Plushie UI 输出边界 | `src/view/chart_projection.gleam`（UI-A）、`src/view/branch_projection.gleam`（UI-B）、`src/view/chart_app.gleam`（UI-C） | **22-15 / 22-16 已落地（GREEN `bddcf63` / `ee06de4`）**：UI-A 纯转换 `databar_to_chart_bar`；UI-B 纯投影 `BranchSummary`/`branch_summary`（接回 4 个 `branch` 读者）；UI-C Plushie 0.6.0 MVU 壳 `Model`/`update`/`view`/`chart_plushie_app`/`databar_pushed`/`databar_feed_event`/`main`（窗口 + 4 个 zoom/pan 按钮 + 状态文本 + `Stream` ETF 实时喂入接缝与连续 `idx` 守护）。canvas shape 翻译留细节阶段 |
 
 > **总纲旧文纠偏（按 R116.4 授权同步修订）**：总纲 §3.3 与 §5.4 旧行中提到的 `src/glibe/trading/signal.gleam` / `DataBar.signal` 已被 22-06 落地的 `src/glibe/action.gleam`（`Action` 四态）与 `DataBar.action` 取代（实测 `src/glibe/trading/` 现只有 `price_filter.gleam` 与 `trading_management.gleam` 两文件），本次同步总纲相应文字，防旧描述误导后续骨架命名。
 

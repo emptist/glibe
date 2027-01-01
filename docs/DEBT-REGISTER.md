@@ -7,7 +7,7 @@
 > 新增候选 ⇒ 退出码 1 ⇒ 必须来这里登记理由）。
 > **人读的那份**（本文件）：三类理由。
 >
-> **处置原则更新（owner R116.3，2027-01-01 第 3 条 law）**：top-down 整理中发现未用到的函数、类型等**一律暂不删除**；跨函数、类型、模块三个维度的可读总索引见 **`docs/UNUSED-SYMBOLS.md`**（33 个无 `src/` 读者的 `pub fn` + 4 个已接回读者备查 `pub fn` + 25 个跨模块无类型名引用的 `pub type` + 8 个待外部接线的边界/入口模块），供以后裁定保留或清理。
+> **处置原则更新（owner R116.3，2027-01-01 第 3 条 law）**：top-down 整理中发现未用到的函数、类型等**一律暂不删除**；跨函数、类型、模块三个维度的可读总索引见 **`docs/UNUSED-SYMBOLS.md`**（33 个无 `src/` 读者的 `pub fn` + 5 个已接回读者备查 `pub fn` + 25 个跨模块无类型名引用的 `pub type` + 8 个待外部接线的边界/入口模块），供以后裁定保留或清理。
 
 ---
 
@@ -19,7 +19,7 @@
 | `read` | `sourcebar_export.gleam:128` | 导出文件的读入口 |
 | `export` | `sourcebar_export.gleam:97` | 导出文件的写入口 |
 | `branch_summary` | `src/view/branch_projection.gleam:38` | 22-15 新增 UI-B 分支只读投影入口：把 4 个 `branch` 度量投影成 `BranchSummary`；供未来 UI 详情面板/汇总层调用（按入口类登记 allowlist） |
-| `databar_pushed` | `src/view/chart_app.gleam:88` | 22-15 新增 UI-C 图表增量推入入口：外部数据泵把新归档 `DataBar` 推进图表；按入口类登记 allowlist（`src/` 内不伪造自调） |
+| `databar_feed_event` | `src/view/chart_app.gleam:265` | 22-16 新增 UI-C 实时喂入事件入口：外部数据泵调 `plushie.dispatch_event(instance, databar_feed_event(bar))` 把新归档 `DataBar` 送进指定窗口实例；按入口类登记 allowlist（`src/` 内不伪造自调） |
 
 ## 2. 骨架 —— **owner 的待办**（IB / provider 未接线，不是垃圾）
 
@@ -50,6 +50,7 @@
 | `recognised_start_idx` | `branch.gleam` | 识别起点 |
 
 - **已结清移出欠账（22-15 GREEN `bddcf63`）**：`lower_case_type_name`、`branch_size`、`start_end_move`、`enter_exit_move` 四个函数已由 `src/view/branch_projection.gleam:40-43` 的 `branch_summary` body 真实调用（获得了 22-09 时还未建的真实 UI-B 投影读者），已从 `docs/DEAD-CODE-ALLOWED.txt` 移除；索引备查见 `docs/UNUSED-SYMBOLS.md` §1.1。`leaf_depth` 仍保留欠账（原因见上表）。
+- **已结清移出欠账（22-16 GREEN `ee06de4`）**：`databar_pushed` 已由 `src/view/chart_app.gleam:216` 的 `update` `Stream` 分支真实调用，退出 G2 并从 `docs/DEAD-CODE-ALLOWED.txt` 移除（备查同上 §1.1）；§1 入口位由外部数据泵直接调用的 `databar_feed_event` 接替，故入口总数仍为 5。
 | `accumulate` | `ib/sourcebar.gleam:515` | IB 五秒 bar ⇒ 目标周期的合成；**IB provider 未接线 ⇒ 还没有调用者**（owner 12-16：本来有，后来重写遗漏了应用）⇒ **欠账，登记不删** |
 
 ## 4. 孤儿包装 —— **batch 21-08-2 已删**（2026-12-27）
