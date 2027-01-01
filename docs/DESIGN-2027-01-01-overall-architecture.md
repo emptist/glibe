@@ -1,0 +1,179 @@
+# glibe 整体架构设计（先整体架构，后细节实现）
+
+> **权威输入（owner law）**：`docs/RULINGS.md` R116（owner 2027-01-01 11:31 七条逐字原话），
+> 特别是第 6 条（UI 采用 Plushie，先遣项目 `try_plushie` 已验证，自制 `bar_stream_chart` 可用）
+> 与第 7 条（继续 PDCA 从大到小，整体架构搭好之前不深入细节；已有细节非必要先原样保留）。
+>
+> **本文边界**：只定义层、边界、模块归属、数据流、进程拓扑与缺失骨架清单。
+> **本文不改动任何细节 body、不改 `gleam.toml`、不新建骨架源码文件**；骨架源码与依赖调整在 owner 审阅本文整体架构后，按 R19 Step B 单独立批次落地。
+> 既有更细设计参考：`docs/DESIGN-2026-12-07-top-down-app-structure.md`（S1–S12）、
+> 总纲 `.planning/phases/22-top-down-rebuild/22-00-MASTER-PLAN.md` §3/§5、
+> `docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md`（BEAM 进程与 CPU/GPU 资源政策）。
+
+---
+
+## 1. 一句话总纲与六层边界图
+
+- **根值（S1/R33）**：`Desk` 是唯一顶层领域值，纯 `Desk` 内部流转；纯领域是 `Desk → Desk`（或 `Result(Desk, E)`）的值变换，无 actor、无 clock 比较、无 IO、不 import provider 类型、不 import UI 库。
+- **六层单向边界**（上层只看下层契约，下层绝不反向 import 上层）：
+
+```
+L6 组合根与 BEAM 进程拓扑  src/glibe.gleam (main) + BEAM 进程/监督者（域外接线）
+        │  读取/驱动，纯值消息或函数调用
+        ▼
+L5 UI 输出边界（Plushie）   Plushie app Model–update–view + bar_stream_chart + View 纯投影
+        │  只读 Desk/Timeframe/DataBar（输出投影，R30）；域不 import Plushie/chart
+        │  （与 L5 并列的另一条输出：分析 Action / branch 进出信息 ── 见 L4 交易边界）
+        ▼
+L4 交易边界（按 broker API） price_filter（手动先拦）+ 各 broker 自己的下单/账户 API 适配
+        │  只消费领域事实（Action / branch enter_bar/exit_bar），不产生通用 Order 抽象
+        ▼
+L3 纯领域 holder 树与管道   Desk → Broker → Instrument → Timeframe（外管 + 内管直管）
+        │  Timeframe 内算 indicator → leaf → branch → action
+        ▼
+L2 标准 SourceBar 门与薄路由 sourcebar_gate → desk_ingest.ingest_sourcebar → sourcebar_to_databar
+        ▲  只收标准 SourceBar（9 变体）；provider 原生类型到 L1 为止
+        │
+L1 数据源各自边界           Binance（REST klines / WS kline） · IB（5s realTimeBars / 历史 / 21 变体合成）
+        │  源侧完结判定（R115.2）+ 必要的源侧合成（IB）+ 转标准 SourceBar
+        ▼
+L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF 录制文件回放 ｜ Plushie 窗口事件
+```
+
+**六层职责要点（每条带出处）**：
+
+1. **L1 provider 边界**：
+   - 原生 bar 类型反映源真实形状（R108）：`BinanceKline`（REST 9 变体）、`BinanceRealtimeKline`（WS）、`IbSourceBar`（21 变体，`ib/sourcebar.gleam:173`）。
+   - **完结判定先看 provider API**（R115.2，22-14 已落地规则）：Binance WS 用官方 `k.x`（`is_closed`）；Binance REST 按 `close_time` + `serverTime` 过滤；IB 5s 契约每根交付即走完，大周期由源侧 `ib/sourcebar.accumulate` 按桶边界拼装；ETF 回放继承录制时已 gate 的根。**系统时钟比较仅最后办法**。
+   - **22-14 硬契约**：IB `keepUpToDate=True` 的 `historicalDataUpdate` partial 快照**严禁直接喂 `ingest_sourcebar`**（已写在 `src/glibe/ib/sourcebar.gleam` `////`）。
+   - provider 类型在各自模块内转成标准 `SourceBar`：`binance/kline.to_sourcebar`（`:264`）、`binance/kline.realtime_kline_to_sourcebar`（`:562`）、`ib/sourcebar.to_sourcebar`（`ib/sourcebar.gleam:398`）。
+2. **L2 门与薄路由**：
+   - `timeframe.sourcebar_gate`（`timeframe.gleam`）：无状态纯门，拒 `closed == Some(False)`（`SourceBarRejectionNotClosed`）与 OHLCV 不合格（`SourceBarRejectionUnqualified`），放行 `Some(True)` 与 `None`。
+   - `desk_ingest.ingest_sourcebar(desk, request) -> Result(Desk, IngestError)`（`desk_ingest.gleam:59`）：只做跨三层薄路由（门 → 按层读写 `Broker`/`Instrument`/`Timeframe` → `timeframe.sourcebar_ingested` → 准入落档检查 → 三层 `put_*` 写回）。不并入 `desk`（R50）。
+3. **L3 纯领域 holder 树与管道**：
+   - holder 树：`Desk.brokers: Dict(BrokerId, Broker)` → `Broker`（`BinanceBroker`/`IBBroker`，带各 provider 自己的 `accounts`，R85/R86）→ `Instrument.timeframes: Dict(Interval, Timeframe)` → `Timeframe`。
+   - 身份在 holder 的 Dict key，不在子 record 字段（R37/R23）；`Timeframe` 无 `interval` 字段。
+   - **外管** `sourcebar_ingested`：`sourcebar_to_databar` → `databar_processing` → `working_databar_archived`（R95）。归档步是状态完成点。
+   - **内管** `databar_processing`（`Timeframe -> Timeframe` 一条直管，无 `indicator` 全包层，22-08 已落地）：
+     `5 × calc_sma_series` → `calc_bb` → `calc_kdj` → `bar_admitted`（调 `indicator.single_bar_test`）→ `leaves` → `branches` → `apply_manual_strategy`。
+   - 步内只读自己 slice（`SmaWindowSettings`/`BollingerSettings`/`KdjSettings`/`BranchSettings`，R46 `Timeframe` 不存 settings）；上一根指标/极值/action 直读 `archived_databar`（R110/R112）。
+   - 指标与结构模块：`sma.gleam`（`sma_mean` O(1) 递推）、`bollinger.gleam`（流式 Welford）、`kdj.gleam`（`KdjHelper` 一次 fold 双极值，写 `rsv`/`k`/`d`/`j`/`m`）、`leaf.gleam`、`branch.gleam`、`move.gleam`、`action.gleam`（`Action { Buy, Hold, Sell, Watch }`，四态闭集，R112）。
+   - **手工 strategy 从简**（R116.2）：不花精力，只看 `YangBranch` 的 `enter_bar` / `exit_bar`（或其 `idx`）。现有 `apply_manual_strategy` 细节先原样保留，到 GDLTDD 细节期再按本条去掉整 `DataBar` 作 key 的 `yang_branch_dict` 查找。
+4. **L4 交易边界（严格按 broker API，R115.1）**：
+   - **已落地**：`trading/price_filter.gleam` `check`（22-10 GREEN）：手工下单前纯价格把关，buy `price <= reference_cma * (1 + tolerance)`、sell `price >= reference_cma * (1 - tolerance)` 静默（`PriceCheckSilent`），否则要语音确认（`PriceCheckVoiceConfirmation`）。播音由调用方/UI 侧负责，纯函数不播音。
+   - **输入信息**：自动路径消费分析产出的 `Action`；手动路径用 branch 的进出 bar（owner R11 与 R116.2）。具体下单请求/撤单/回报/账户持仓字段**一律来自 Binance 官方 API 研究（22-13）**，参考 seib 与 ibOptions 的真实交易实现；**禁止预抽象通用 `Order`/`Fill`/`AccountEntry`**（「这不是 OOP」）。
+   - 现有 `trading/trading_management.gleam` 的 `AccountEntry` / `account_entry_applied` 按 R115.1 暂停填体（3 条 WAE 挂账），22-13 裁定去留；IB 账户/交易细节同样等各自 provider 接线期，不提前展开。
+5. **L5 Plushie UI 输出边界（R116.6，本次正式纳入整体架构）**：见 §2 专节。
+6. **L6 组合根与 BEAM 进程拓扑**：见 §3 专节。`src/glibe.gleam` 是 owner 指定的 app `main` 落点（owner 2026-11-27），目前 `main()` 只是 `"Hello, world!"` 占位，待整体架构骨架确认后在组合根接线。
+
+---
+
+## 2. L5 UI 输出边界设计（Plushie + `bar_stream_chart`）
+
+### 2.1 已核实的先遣与包事实（全部本机查证）
+
+- **先遣项目**：`/Users/jk/gits/hub/tools_ib/try_plushie`（`target` 默认 `erlang`，无 JS）。
+  - `gleam.toml` 用 hex 包：`plushie_gleam >= 0.6.0 and < 1.0.0`（`plushie_rust_version = "0.7.1"`）、`bar_stream_chart >= 1.2.0 and < 2.0.0`。
+  - `manifest.toml` 实证两者均来自 **`source = "hex"`**：`plushie_gleam 0.6.0`（依赖 `gleam_erlang`/`gleam_json`/`gleam_otp` 等 BEAM 库）与 `bar_stream_chart 1.2.0`（本地仓库 `/Users/jk/gits/hub/tools_ib/bar_stream_chart` 已迭代至 `1.2.1`）。
+  - App 形态：`try_plushie/src/try_plushie.gleam:133-153,538-553,773-805` 实证使用 `plushie/app.simple(...) |> app.with_subscribe(...)`、`plushie.start(application, opts)`、多窗口 `Instance` 与 `window_switch` 具名进程切换；UI 消息/命令在 BEAM 进程里流转。
+- **GPU / CPU 分工已有 owner 原话**（`docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` §1 第 2 条，owner 2026-12-08）：*"plushie会用gpu，glibe的分析计算部分，代码没有显式使用gpu计算。"* ⇒ Plushie 渲染走 Rust 侧 GPU；glibe 分析计算纯走 BEAM/CPU，两者进程/边界分离，符合用户 CPU 百分比上限与 GPU 保留政策。
+- **`bar_stream_chart` 与 `glibe` 的天然契合点（本次逐字段核对发现）**：
+  - `bar_stream_chart` 是纯 Gleam 库（只依赖 `gleam_stdlib`），**不 import 任何 glib/glibe 或 plushie 模块**。
+  - 它的输入 `bar_stream_chart.Bar`（`bar_stream_chart.gleam:76-96`）15 个字段中，**14 个与 glibe `DataBar` 字段名与类型完全相同**：`idx: Int`、`open`、`high`、`low`、`close`、`volume: Int`、`sma_medium`、`yin_leaf_cma`、`yang_leaf_cma`、`k`、`d`、`j`、`bb_u3`、`bb_l3`（均已对照 `src/glibe/databar.gleam:79-185` 核实存在）。
+  - 唯一差别：chart 的 `Bar` 第 15 字段名是 `signal: bar_stream_chart.Signal`（6 态含 `Call`/`Put`），glibe `DataBar` 字段名是 `action: Action`（4 态，R112 四态替代旧六态信号）。因此边界适配就是**一次浅 record 装配 + 四态穷尽 `case`**：
+    - `action.Buy → SignalBuy`、`action.Hold → SignalHold`、`action.Sell → SignalSell`、`action.Watch → SignalWatch`。
+  - 增量接口：`bar_stream_chart.empty(geometry, scale) -> Chart`、`push(chart, bar) -> Chart` / `push_generating(chart, bar) -> #(Chart, GeneratedShapes)`（`bar_stream_chart.gleam:289,362,400`），一进一根、生成该根图形，**不拷 bars 列表、无批量回放**；缩放/平移只改 `Viewport` 两个 `Int`，图形本身不动（O(1) 增量契约）。颜色库内已按红涨绿跌。
+
+### 2.2 UI 边界内部三层划分（域边界铁律不破）
+
+纯领域（`src/glibe/**` 除未来明确归属 UI 的文件外）**零 import `plushie` / `bar_stream_chart`**。UI 侧在架构上分三种不同职责（对应 R50「一个文件=一个归属关系」；模块最终命名在骨架 Step B 按 R102/R21 定名并核 `check-dead-code`）：
+
+| 子层 | 职责与纯度 | 输入 → 输出 | 归属建议（候选名，骨架 Step B 定案） |
+|---|---|---|---|
+| **UI-A 图表增量状态适配**（纯函数层） | 纯函数；把领域 bar 投影成 chart `Bar`；把新归档 bar 增量推进 `bar_stream_chart.Chart`；处理 viewport 缩放/平移事件 | `DataBar` → `bar_stream_chart.Bar`（`databar_to_chart_bar` 按 R90 `x_to_y`）；`(Chart, DataBar) → Chart`（内部调 `push`） | `src/glibe_view/` 或 `src/glibe/plushie/` 之外的独立 UI 命名空间（如 `src/view/chart_adapter.gleam`，**不放进领域子目录**，避免内层误 import）；GL 模块路径在 PLAN 定 |
+| **UI-B 领域只读投影**（纯函数层） | 从 `Desk` / `Broker` / `Instrument` / `Timeframe` / `DataBranch` 读出界面要显示的事实（分支列表、当前价格、持仓/账户摘要、`leaf_depth`/`branch_size`/`start_end_move`/`enter_exit_move`/`lower_case_type_name` 等 R105 度量天然在此被消费） | `Desk` → 界面展示 record（自定义纯展示类型，带 `View`/`Summary` 类领域可辨后缀，不用泛词 `Model` 进领域） | 同 UI 命名空间下的投影模块（如 `desk_summary` / `branch_view` 类归属，R50 一文件一关系） |
+| **UI-C Plushie 应用壳与渲染翻译**（Elm MVU 壳 + canvas 翻译） | `plushie/app` 的 `Model`/`update`/`view`；`view` 纯函数返回 `plushie/node.Node`；把 `ChartShapes` IR 翻译成 `plushie` canvas shape（参照 `try_plushie/src/fusion_view.gleam`）；本地墙钟显示只在这一层格式化（R30） | 事件 `Msg` + 外部 `Desk` 更新 → `(Model, Command)`；`Model → Node` | 应用壳模块（如 `app_view` / `main` 挂载点）；与 UI-A/UI-B 分层文件 |
+
+**数据流闭环（与领域状态完成点对齐）**：
+1. 新闭合 `SourceBar` 到达 → 纯领域 `ingest_sourcebar` 产出新 `Desk`（内部 `working_databar_archived` 已完成归档，owner：*"model变(working_databar_archived())view跟着变而已"*）。
+2. UI 侧发现新归档 `DataBar`（`archived_databar` 的 `idx` 变化）→ 调 `databar_to_chart_bar` → `bar_stream_chart.push` 增量得到新 `Chart`（**不遍历 `databar_dict` 全窗重算**）。
+3. `view` 纯函数从 `Chart`（`shapes`/`candle_shapes`）+ UI-B 的只读投影组装 Plushie `Node`；窗口 zoom/pan 只改 `Viewport` 并复用已生成图形。
+4. 手动交易在 UI 触发 → 先过纯函数 `price_filter.check` → `PriceCheckSilent` 才进入 Binance 下单适配（L4）；`PriceCheckVoiceConfirmation` 由 UI/语音边界发起语音确认（R115.1：下单 types 等 22-13 研究，不在本阶段预造）。
+
+**UI 依赖落地注意（架构事实，非代码改动）**：
+- `plushie_gleam` 带 Rust 渲染后端（`plushie_rust_version = "0.7.1"`），`try_plushie/bin` 存有先遣构建产物；glibe 骨架引入 `plushie_gleam` 时先核 Rust 工具链/预编译二进制获取方式，再跑 `gleam build`（避免把域内纯函数测试阻塞在 Rust 编译上）。
+- 当前 `glibe/gleam.toml` 还声明着 VU 删除后已无用的 web server 依赖 **`mist` 与 `wisp`**（在 `src/` 与 `test/` 实测 **0 import**；`gleam_http`/`gleam_httpc` 仍被 `binance/history.gleam` 使用，`simplifile` 被 `sourcebar_export.gleam` 使用，均保留）。整体架构骨架批次建议：`gleam remove mist` / `gleam remove wisp`（移除死 web 栈依赖）并添加 hex 包 `plushie_gleam` 与 `bar_stream_chart`。
+
+---
+
+## 3. L6 组合根与 BEAM 进程拓扑
+
+1. **并行单位 = BEAM 进程**（`docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` §3，owner 既定运行时政策）：
+   - 多核并行靠多进程，不是单管道内并行；单根 bar 的管道是纯串行函数调用（O(1) 流式）。
+   - 目标拓扑按 **broker × instrument × interval** 的 `Timeframe` 工作单元划分分析进程（每个进程持有一份局部 `Desk`/`Timeframe` 状态或通过 `ingest_sourcebar` 归并到顶层 `Desk` 值；**最终状态归属在整体架构骨架 PLAN 里按 R33 `Desk` 唯一顶层值与跨周期策略消费关系二选一定死**，防出现两个各自为政、互相漂移的 `Desk` 副本）。
+   - 进程间只传消息（owner 的领域 type 或消息包装 type），**领域模块内部不出现 `actor`/`timer`/系统时钟驱动循环**（R33）；WS/HTTP/socket 阻塞 IO 留在各自 provider 进程壳内，算完一根纯 `SourceBar` 再交给纯 `Desk → Desk` 变换。
+2. **三个外部泵与两个出口**：
+   - 三个数据源泵：Binance REST 回补 + WS 实时（L1）、IB TWS 5s 实时 + 历史回补（L1）、ETF 文件回放（L1/出口，`sourcebar_export.read`）。
+   - 两个消费出口：分析归档驱动 Plushie View（L5，只读投影 + `bar_stream_chart` 增量）与交易边界（L4，价格把关 + broker API 下单适配）。
+3. **组合根 `src/glibe.gleam` `main`**：
+   - 负责读用户配置（`config.gleam` 派生前的用户可设值）、启动 Plushie app instance 与数据泵/分析进程、保持主进程存活（参照 `try_plushie` `main` 的 `plushie.start` + supervisor 阻塞模式），不在这里写指标/策略算术。
+
+---
+
+## 4. 全仓 29 个源文件在整体架构中的归属总表（已有文件先保留）
+
+> 共 28 个 `src/glibe/**/*.gleam` + 1 个根 `src/glibe.gleam` = **29** 个源文件（与 `check-provider-boundary.sh` 扫描数一致）。按 R116.7，已有细节非必要不改，先归位看清全局。
+
+| 层 | 现有模块文件 | 整体架构定位与当前状态 |
+|---|---|---|
+| L6 组合根 | `src/glibe.gleam` | app `main` 落点（现为占位 `echo`，骨架期不动，整体架构批后接线） |
+| L1 标准原料契约（跨源标准） | `api/sourcebar.gleam`、`api/interval.gleam`、`api/symbol.gleam` | 标准 `SourceBar` 9 变体、`Interval` 9 变体闭集（R13/R21）、`SourceBarRejection`、`Symbol` 与转换构造；纯契约 |
+| L1 Binance 边界 | `binance/kline.gleam`、`binance/history.gleam`、`binance/realtime.gleam` | REST `BinanceKline`→`SourceBar`（`to_sourcebar`）、WS `BinanceRealtimeKline`→`SourceBar`（`realtime_kline_to_sourcebar`）、历史 `fetch_klines`/`decode_klines`/`server_time`、WS `BinanceStream` 参数；`history`/`realtime` 暂为外部接线入口（`UNUSED-SYMBOLS.md` §三登记） |
+| L1 IB 边界 | `ib/sourcebar.gleam`、`ib/account.gleam` | 21 变体 `IbSourceBar`、源侧 5s→大周期 `accumulate`、`to_sourcebar`、IB 历史/实时骨架（8 条基线 WAE 所在，**整体架构期不填细节**，留待 IB 接线子批）；`ib/account` 按 provider 自身形状保留 |
+| L1/L5 出口与回放 | `sourcebar_export.gleam` | ETF 逐 bar 落盘与回放读入（R89，`simplifile` IO 在出口边界，不进内管） |
+| L2 门与薄路由 | `timeframe.gleam`（`sourcebar_gate`）+ `desk_ingest.gleam` | 无状态门与跨三层薄路由（R95/R50，22-08/22-14 已闭环） |
+| L3 配置与身份 | `config.gleam`、`id.gleam` | 用户可设配置与四 slice + 两方案乙 `case` 默认函数；`BrokerId`/`AccountId` 等身份包装与 `x_to_y` 转换（`to_string`/`string_to_*` 部分在 `UNUSED-SYMBOLS.md` 登记待外部接线） |
+| L3 Holder 树 | `desk.gleam`、`broker.gleam`、`instrument.gleam`、`timeframe.gleam`（type 与 holder/pipe 函数） | `Desk` 根值 → `Broker`（两 provider 变体）→ `Instrument`（`Dict(Interval, Timeframe)`）→ `Timeframe`（内外管、指标/叶/枝/`Action` 计算步） |
+| L3 领域值与指标 | `databar.gleam`、`sma.gleam`、`bollinger.gleam`、`kdj.gleam`、`indicator.gleam`、`leaf.gleam`、`branch.gleam`、`move.gleam`、`action.gleam` | `DataBar`（含 `rsv`、`action`）、O(1) 指标递推、`single_bar_test` 准入测试、阴阳叶/枝、`Move`、四态 `Action`；未接读者的度量函数已按 R116.3 登记不删 |
+| L4 交易边界 | `trading/price_filter.gleam`、`trading/trading_management.gleam`、`broker.gleam`/`binance/account.gleam`/`ib/account.gleam` 中的账户字段 | `price_filter.check` 已填体；`trading_management` 的 `AccountEntry`/`account_entry_applied` 按 R115.1 暂停挂账，待 22-13 Binance API 研究裁定替换/退役 |
+| L5 Plushie UI 输出边界 | **当前 `src/` 尚无** | 旧 `src/plushie_view/`、`src/plushie_update/` 0 字节空目录已于 2026-12-29 移入 `deprecated/`；按 R116.6 在整体架构骨架批次**新建 Plushie UI 边界骨架模块**（见 §5） |
+
+> **总纲旧文纠偏（按 R116.4 授权同步修订）**：总纲 §3.3 与 §5.4 旧行中提到的 `src/glibe/trading/signal.gleam` / `DataBar.signal` 已被 22-06 落地的 `src/glibe/action.gleam`（`Action` 四态）与 `DataBar.action` 取代（实测 `src/glibe/trading/` 现只有 `price_filter.gleam` 与 `trading_management.gleam` 两文件），本次同步总纲相应文字，防旧描述误导后续骨架命名。
+
+---
+
+## 5. 整体架构缺口骨架清单（待 owner 审阅本架构后，按 R19 Step B 立骨架，不填细节 body）
+
+> 原则：只补**整体边界上缺的骨架位置**；不为了凑模块数预建空壳（R46/R47/R114）；每个骨架带 `////` 归属与 `READS`/`WRITES`、types、逐 item `///`、`todo as "..."`（不用 `_` 静音），并配 Step B 形状测试（验证类型存在与函数签名，不验细节数值）。所有新增 `todo`/参数 WAE 逐条写入 PLAN gap list 与 `docs/UNUSED-SYMBOLS.md` 或对应 allowlist（只增有理由的骨架登记，owner 批注纪律照旧）。
+
+建议第一批整体架构骨架（Step B 范围，预计 3–5 个源码文件 + `gleam.toml` 依赖对齐 + 对应形状测试）：
+
+1. **UI-A 图表增量适配骨架**（候选模块名 `src/view/chart_projection.gleam` 或 R102 更准名，PLAN 时查重定案）：
+   - `pub fn databar_to_chart_bar(...)`（输入收单个 record 或 `DataBar` 加显式所需字段——注意 R107 判据：若同时需要 `DataBar` 两个以上字段，直接收 `data_bar: DataBar`；不拆 14 个散参！）：返回 `bar_stream_chart.Bar`。
+   - `pub fn action_to_chart_signal(action: Action) -> bar_stream_chart.Signal`？**先核 R88**：若仅把 4 态映射到另一闭集 4 态，是跨类型转换而非「返回字段访问器」，R88 不禁；但也可并入 `databar_to_chart_bar` 内部私有 helper，减少公开面（优先后者，私有 helper 零 G2 负担）。
+   - 推进函数：输入 `(chart, bar)` 推进 `bar_stream_chart.Chart`（若只调库函数 `push` 形成纯转发包装，按 R88/R102 反包装精神**不建多余转发函数**，直接由 UI-C 调 `bar_stream_chart.push`；本模块只负责领域 `DataBar` → `chart.Bar` 转换与 `Chart` 投影初始化）。**骨架文件数因此进一步收敛：纯转换与展示投影合并考量，不为一步纯库调用单开壳模块。**
+2. **UI-B 分支/Desk 只读投影骨架**（如 `src/view/branch_projection.gleam` 或并入一个内聚的 `desk_projection.gleam`，按 R50/R81「同一归属函数不散落」定一个投影模块优先）：
+   - 集中放从 `Desk`/`Timeframe` 读取界面展示数据的纯函数，并在此**真实消费** `branch_size`/`start_end_move`/`enter_exit_move`/`lower_case_type_name` 中确实属于界面展示项的部分（21-09/22-09 的 R105 欠账由此获得真实 `src/` 读者）；`leaf_depth` 形态未定部分不强接进策略，可在展示投影明确标注仅作展示数值（形态裁定仍走专属文档）。
+   - 返回自有的展示 record（含 `branch` 类型名、进出价/收益 `Move`、bar 数等纯展示字段），不 import `plushie` 类型（纯 Gleam record，可独立单测）。
+3. **UI-C Plushie App 壳骨架**（如 `src/plushie_app.gleam` 或归入 `src/glibe.gleam` `main` 旁的应用模块，PLAN 按 R50 归属定）：
+   - `Model` record（持有最新 `Desk` 或当前展示所需的 `Desk`、`bar_stream_chart.Chart` 与展示选项）+ `Msg` 闭集 type（如新 bar 到达、切换 `Interval`、zoom/pan、手动下单确认结果）+ `init`/`update`/`view` 函数签名 `todo`（纯 MVU 签名先用类型钉住，body 在整体架构搭好后的 GDLTDD 阶段填）。
+   - 依赖引入与死依赖清理（同批 Step B）：`gleam remove mist`、`gleam remove wisp`，添加 hex `plushie_gleam` 与 `bar_stream_chart`（先验证 `gleam build` 与六门禁在无 body 实现下通过，Rust 侧工具链若需准备单独记录）。
+4. **交易边界骨架不在本批新建**：L4 的 Binance 下单/账户 types 必须等 22-13 API 研究结果（R115.1），整体架构图已留位（L4），不为「图上有框」提前造通用 trading types。
+5. **provider 边界骨架已齐，不重复新建**：Binance（`kline`/`history`/`realtime`）与 IB（`ib/sourcebar`）L1 模块与函数签名都在，按 R116.7 细节原样保留，等整体架构确认后的 GDLTDD 细节批次再填 body 与接 `main` 进程泵。
+
+**整体架构复核说明**：
+- 六层边界图与 L5 UI 内部三层（纯转换 / 纯投影 / Plushie MVU 壳）的职责划分按本文执行审阅。
+- 多进程拓扑下的状态归属涉及 owner 两条既有表述的边界（R33/S1 单一 `Desk` 顶层值 vs BEAM 运行时多进程并行政策），按 R114.3 属 owner law 边界裁定，已按 R113 纪律登记在专属待裁决文档（平列选项、不在此引用其文件名）；裁决结论将写回 `docs/RULINGS.md`。
+
+---
+
+## 6. 进程状态归属架构对比（整体架构级事实对比）
+
+- **选项甲（单一顶层 `Desk` 归并值 + 只读投影）**：provider/拼装进程产出标准 `SourceBar` 后，在一个持有 `Desk` 的协调进程中串行执行 `ingest_sourcebar`（`Desk -> Result(Desk, IngestError)` 纯函数），Plushie UI 与其他消费者读取最新 `Desk` 投影。
+  - 与既有 law 的关系：直接满足 R33/S1「`Desk` 是唯一顶层 Value、无影子 Desk、无第二 model」与 R23（interval 只在 `Instrument.timeframes` 的 Dict key 上）；跨周期消费读同一棵一致 `Desk`。
+  - 并发与成本特征：计算集中在 `ingest_sourcebar` 串行执行（单管道 O(1) 流式；实测管道本身微秒级/bar，出处 `docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` §3）；多核并行体现在各 provider 的 IO、解码与源侧 5s→大周期拼装进程上；Plushie UI 与渲染在独立 BEAM/原生进程并行。
+- **选项乙（每个分析单元进程持局部计算状态，汇总成 `Desk` 快照）**：每个 instrument×interval 计算进程持有局部 `Timeframe` 状态独立跑内管，向上汇总更新 `Desk` 快照供 UI/策略读取。
+  - 与既有 law 的关系：多核分析计算并行度更高；但若进程各持长期存活的 `Timeframe` 副本并各自独立更新，需要额外机制保证与对外 `Desk` 快照不漂移（S1「无影子 Desk、无第二 model」边界）；且 R23 规定 `interval` 在 holder 的 Dict key 而不在 `Timeframe` 字段上，独立进程需由进程注册表/消息键持有 `Interval` 身份，不能把 `interval` 塞回 `Timeframe` 字段。
+  - 并发与成本特征：指标计算分散到多核；跨进程回传局部 `Timeframe` 结果存在消息拷贝与多源乱序归并成本（需按 `idx` 等键保序归并）。
+
+> 两项均不改变 L1–L5 模块边界与纯领域管道形状；差别仅在 L6 进程拓扑中「`Timeframe` 计算状态放在几个 BEAM 进程里维护」。裁决后结论记入 `docs/RULINGS.md`，据此定 §5 骨架与 L6 接线形状。

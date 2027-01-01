@@ -4,7 +4,17 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（当前最新 — 22-10 `price_filter.check` 落地，到达 Checkpoint 停点）
+## 2027-01-01（当前最新 — owner R116 七条 law 落地；主线转入「先整体架构，后细节」）
+
+- **owner 2027-01-01 11:31 七条新 law** 已逐字记入 `docs/RULINGS.md` **R116**（R116.1–R116.7），专属待决文档未在对话展开（按 R113）。
+- **`<**human:` 批注状态**：`src/` 内 **0 处**（原 7 处经逐条核实代码已修复，按 R116.1/R116.4 授权删除于纯注释 commit **`0a37f2f`**；原文均已在 `docs/RULINGS.md` 与各 issue 报告留档，映射表见总纲 §6）。
+- **未用符号专档**：新增 **`docs/UNUSED-SYMBOLS.md`**（35 个无 `src/` 非测试读者的 `pub fn`、23 个跨模块无类型名引用的 `pub type`、6 个未被其它 `src/` 模块 import 的边界模块），按 R116.3 **全部暂不删除**，供以后裁定保留/清理；`DEAD-CODE-ALLOWED.txt` 门禁清单保持不缩。
+- **UI 裁定**：UI = **Plushie**（先遣 `try_plushie` 已验证，hex 包 `plushie_gleam 0.6.0`）+ 自研 **`bar_stream_chart`**（纯 Gleam，hex 已有、本地仓库 1.2.1，`push` 增量，`Bar` 15 字段中 14 个与 `DataBar` 同名同型）；覆盖 R24 与 R35 的 SwiftUI 栈指向，保留 R30/R35 纯函数 View 原则；纯领域零 UI import。
+- **整体架构设计已落纸**：`docs/DESIGN-2027-01-01-overall-architecture.md`（L0–L6 六层边界、UI 内部三层、全仓 29 个源文件归属表、缺口骨架 Step B 清单）。其中发现 `gleam.toml` 残留 0 import 的 web 依赖 `mist`/`wisp`，拟在 UI 骨架批次移除并加 `plushie_gleam`/`bar_stream_chart`（本步未改 `gleam.toml`）。
+- **下一步主线（R116.7）**：继续 PDCA 从大到小，**先完成整体架构骨架**（只立 `////`/`///`/types/`todo` 骨架，不填细节 body），已有细节（IB 8 条基线 WAE、`trading_management` 3 条 R115.1 挂账、手工策略 dict 细节等）原样保留；整体架构搭成并经 owner 复核后再按 GDLTDD 做细节实现。
+- **实测不变**：`gleam test` = **215 passed, no failures**；WAE = **11**（IB 基线 8 + R115.1 挂账 3）；SPLIT-TYPE 20 条；四机制全绿。
+
+## 2027-01-01（22-10 `price_filter.check` 落地，到达 Checkpoint C 停点）
 
 - **22-10 DONE**（PLAN `eadefd3` → 纯测试 RED `77e5084`（**208 passed, 7 failures**，全部为 `price_filter.gleam:91` 的 `todo` 崩溃）→ 纯 `src/` GREEN `0e936d5`（**215 passed, no failures**）→ SUMMARY `22-10-SUMMARY.md`）：
   - `src/glibe/trading/price_filter.gleam` 的 `check` 按 owner 2026-11-01 原话公式填体：buy 满足 `price <= reference_cma * (1 + tolerance)` 返回 `PriceCheckSilent` 否则 `PriceCheckVoiceConfirmation`；sell 满足 `price >= reference_cma * (1 - tolerance)` 返回 `PriceCheckSilent` 否则 `PriceCheckVoiceConfirmation`；容差只读 `request.tolerance` 字段。

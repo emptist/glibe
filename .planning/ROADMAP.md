@@ -352,6 +352,7 @@ guards mutation-proven. **Depends on**: Phases 15–18. **Plans**: 1.
     Checkpoint A → 22-04 交易/信号四态空骨架 → 22-05 Timeframe/指标/KDJ 契约 → Checkpoint B（请 owner 看骨架）→
     22-06 四态 GREEN → 22-07 KDJ 四元组 record 化 → 22-08 内管管道/desk_ingest → 22-09 leaf/branch 读者归位 →
     22-10 交易 body（价格把关）→ Checkpoint C → 22-11a/b/c 出口与 provider SKELETON（WAE → 0）→ 22-12 废弃终检。
+    **R116 七条新 law 与方向更新 2027-01-01**（owner 11:31 原话见 `docs/RULINGS.md` R116）：① 已修复代码的旧 `<**human:` 批注与失效注释可删改（`src/` 已由 7 处清到 **0 处**，纯注释 commit `0a37f2f`，原文在 RULINGS 与 issue 留档，总纲 §6 台账已同步）；② 手工 strategy 从简，只看 `YangBranch` 的 `enter_bar`/`exit_bar`（或 idx），现有 `apply_manual_strategy` 细节整体架构期先原样保留；③ top-down 未用到的函数/类型**暂不删除**，总索引专档 = `docs/UNUSED-SYMBOLS.md`；④ 全局名词统一 ≠ 变量/信息全局化（化学元素命名隐喻，`yin_branch`/`yang_branch` 整名修正确认）；⑤ **UI = Plushie + `bar_stream_chart`**（先遣 `try_plushie` 验证，覆盖 R24 与 R35 SwiftUI 栈指向，R30/R35 纯 View 原则保留）；⑥ **继续 PDCA 从大到小：先整体架构后细节** ⇒ 下一步主线 = 按 `docs/DESIGN-2027-01-01-overall-architecture.md` 做整体架构骨架 Step B（含 Plushie UI 边界与清理 `mist`/`wisp` 死依赖、加 `plushie_gleam`/`bar_stream_chart`），Stage D（22-11x）细节填体与 22-13 深研排到整体架构搭成之后；未用符号与 provider 细节一律不提前清理/深挖。
   - [ ] **21-08-6**：`docs/` 下的活动文档还没被机制覆盖（要人工分"活动 vs 存档"）+
     **21-08-8** `check-doc-refs.sh`（查"引用了从不存在的东西"）·
     **21-08-5 B1**（KDJ 的 4 元数字 tuple ⇒ 一个 record）。

@@ -94,7 +94,7 @@ owner 2026-12-29 逐字（切换模型为 kimi-k3.2-Flash 后下达的工作方�
 - **分析部门**：`Desk ▸ Broker ▸ Instrument ▸ Timeframe`。
   - `Broker` 现为变体 `BinanceBroker | IBBroker`（16-01 三骨架实验结论 C），各带 `instruments` 与 provider 自己的 `accounts`（R85/R86/S8）。
   - **身份在持有者 Dict 的 key，不在子 record 的字段里**（R37：`Timeframe` 不知道自己叫 `Interval`，`Instrument` 不知道自己叫 `Symbol`）。
-  - **provider 原生 bar 类型不得进入 `Instrument` / `Timeframe` 及更深内层**（owner `<**human:>` 批注，`instrument.gleam:1`）：
+  - **provider 原生 bar 类型不得进入 `Instrument` / `Timeframe` 及更深内层**（owner 原批注 law，原文见 `docs/ISSUE-2026-11-29-provider-type-in-instrument.md` 与 `docs/RULINGS.md`；批注已按 R116.1 在代码修复后从 `src/` 移除）：
     现状 `instrument.gleam` 已无 provider import（已核实）⇒ 22-01 把这条做成**守门机制**，防以后再漏。
   - **两个数据库表面类（S9/R95）**：顶层只调度不算术；内管 `databar_processing` 跑在 `working_databar` 上、**不负责归档**，
     归档在外管最后一步 `working_databar_archived`（owner R95 伪代码原文）。
@@ -107,6 +107,8 @@ owner 2026-12-29 逐字（切换模型为 kimi-k3.2-Flash 后下达的工作方�
     （DESIGN 文档 §1 参考层 R1–R4 已自证）⇒ 骨架命名**只能**取 owner 逐字词；`Order`/`Fill` 若在 glib 冻结 `.planning` 的 `[user]` 句里也查不到，就不建这两个名字的类型，留到骨架评审点问 owner。
 
 ### 3.3 信号形态（已核到的原文，勿混名）
+
+> **现状更新（22-06 已闭环；2027-01-01 按 R116.4 补注）**：`Action` 四态（`Buy`/`Hold`/`Sell`/`Watch`）与 `DataBar.action` 已落地于 `src/glibe/action.gleam` / `databar.gleam`，`src/glibe/trading/signal.gleam` 已不存在。下方旧 audit 文字留作历史过程记录，命名以 `src/glibe/action.gleam` 与 R112 为准。
 
 - 现状代码 `src/glibe/trading/signal.gleam`：`Signal { SignalBuy | SignalSell | SignalNoSignal }`（3 态，且 `DataBar` 上有 `signal` 字段）。
 - owner 2026-12-09 逐字（`docs/RULINGS.md` "Signal 六态" 节，约 :8368）：*"glib六态源自ibOptions目前不再需要那样划分策略信号了。"*
@@ -159,8 +161,8 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 | `src/glibe.gleam`（`main` 现为 `echo "Hello, world!"`） | `局部替换` | 现阶段是纯领域库（无 actor/clock/poll，R33）。骨架阶段给它与"顶层 app 入口"相符的诚实说明；真正的驱动/触发接线属应用层欠账（见 5.5），**本阶段不发明 `main` 里的并发循环**。 |
 | `desk.gleam` / `broker.gleam` / `instrument.gleam` | `采纳` 类型与三件套读写，按骨架复核 `broker_at`/`instrument_at`/`timeframe_at` 的 miss 行为 | 三者 `get_*`/`put_*` 符合 R50（谁持有 Dict 谁写）。**核查点**：`*_at` 在 key 缺失时"生一个空 holder"（注释引 R64）—— GD 步核 R64 原文；若只是为方便调用点绕过 `Option`/`Result` 而造默认值（R49 同族），改为返回 `Option`/`Result` 或仅在确有"懒生长"owner 原话处保留。`desk_ingest.gleam` 顶层 `broker_at` 的 reader 也要一并核。 |
 | `src/glibe/account.gleam`（根级通用空壳） | **已处置：移入 `deprecated`** | 本轮已移 `deprecated/2026-12-29-placeholder-cleanup/`（R46 同款 0 字段 0 读者空壳）。 |
-| `src/plushie_view/`、`src/plushie_update/`（0 字节空目录） | **已处置：移入 `deprecated`** | 本轮已移；未来若重做 View，按 R30（web clock = 输出投影）与 owner 2026-11-20（View 是 stream 系统一部分）另立骨架。 |
-| `api/interval.gleam` | `部分采纳` | `Interval` 9 变体保留（R13 闭集）。`all() -> List(Interval)` 有 owner `<**human:>` "头上长头"批注：GD 步查全部调用点（config `covers_all`、往返测试），能由穷尽 `case` 替代的就去掉 `all()`，确为校验配置完整性所需的保留并在 `///` 写明唯一用途与调用者。`sourcebar_closed` 的日/周/月 `True` 网格欠账按 R29 另列批次（不要混进本轮）。 |
+| `src/plushie_view/`、`src/plushie_update/`（0 字节空目录） | **已处置：移入 `deprecated`**（未来按 R116.6 重建 UI 骨架，不恢复旧空目录名） | **UI law 更新（R116.6，owner 2027-01-01 第 6 条）**：UI 采用 **Plushie**（先遣 `try_plushie` 已验证）+ **`bar_stream_chart`** 库；边界归属与骨架见 `docs/DESIGN-2027-01-01-overall-architecture.md` §2/§5。R30（时钟显示=输出投影）与「View 纯 functional + value types」（R35）继续适用。 |
+| `api/interval.gleam` | `采纳`（22-08 与 22-14 已闭环） | `Interval` 9 变体保留（R13/R21 闭集全名）。`all()` 与 `covers_all` 等配置表校验族已于 22-08 删除，改为 `config` 两个 9 臂穷尽 `case` 函数；owner "头上长头"批注已按 R116.1 移除（原文见 `docs/ISSUE-2026-11-30-interval-all-list.md`）。`sourcebar_closed` 日/周/月已按真 UTC 网格落地（22-14b），R29 市场会话/DST 仍另列市场日历债。 |
 | `api/sourcebar.gleam`、`api/symbol.gleam`、`id.gleam` | `采纳` | `SourceBar` 9 变体 + `SourceBarRejection` 闭集 + `validate` 不修复只拒绝（R8/R38/R39）；`to_databar` 作为 record 构造函数（R49：名字是 `to_databar` 不是 `new`，合规）。`to_sourcebar` / `from_string` 命名符合 R90（`x_to_y` 允许）。 |
 | `config.gleam` | `部分采纳` | `Settings`/`IndicatorNumbers` 等保留（R46：settings 不占 Timeframe 字段；`databar_processing` 派生 settings 并只传各步所需）。**待办**：① `SmaSeries` 改名挂**决策 E1**（owner 回"甲"才改 `MovingAverage` + 去前缀构造子；回"乙"保持原名 —— 若 owner 一直没答，骨架阶段先用现状名 `SmaSeries`，不阻塞）；② `per_interval` 返回 `#(SmaSeries, Int)` 四/二元组：若 E1 批准改名且拆 tuple 合理，定义 per-interval 默认配置的小 record 或直接用 `IndicatorNumbers` 表达（R103 严禁数字 tuple；这是 `SmaSeries` + `branch_exit_leaf_size` 的一对值，GD 步定 record 名并删 `SPLIT-TYPE-ALLOWED.txt` 的 `config.gleam:per_interval`）。 |
 
@@ -200,24 +202,29 @@ owner 给了 GDLTDD 标准六步（`.planning/GDLTDD.md`）。当模块**已经�
 | **信号 → 账户的转换**（owner R1 参考层说法：*"Strategy produces Signal. Account converts Signal into trading management."* —— 此句被 DESIGN 标为对方总结层，故只能当方向线索，**GD 步先去 RULINGS 找对应原话**） | `Broker ▸ Account` 归属下、交易部门模块（R50：谁持有写谁；provider 特有执行参数放 provider `account.gleam`） | `////`/`///`（注明出处级别：逐字 vs 参考层）+ 输入/输出类型（信号载体、账户状态、被价格把关拦住的结果）+ `todo as` + 形状测试。 |
 | **手动路径 + 价格把关（先拦住）**（S5/S6/S7） | 交易部门独立文件（不挂 `Timeframe` 字段；阈值/规则参数若 owner 未定数值来源，用参数传入而不写死魔法数字） | 命令/进出意图类型（优先复用 branch `enter_bar`/`exit_bar` 与 owner `manual` 词）+ 价格把关纯函数 `todo` + 三条边界测试（放行 / 拦截修正 / 拒单 —— 具体规则取不到 owner 原话时只测"调用返回被把关层明确判定的类型"，不测编造的价格阈值）。 |
 | **AI 策略模块**（产品目标"新增人工智能策略模块"） | 独立层，消费 `Timeframe`/分析结果，输出信号载体 | **本阶段只留概念位置与接口方向，不预建空壳目录/空壳 type**（R46/R47：没有真实 type 与消费者的目录是假框架）。等 Signal 四态契约与骨架落地、有真实消费者后再建。 |
-| **输出投影 / View 触发点** | owner：*"model变(working_databar_archived())view跟着变而已"* + R30（web clock = 输出投影）；VU 已删，R33 LIVE 纯 Desk→Desk | 在本阶段只把 `working_databar_archived` 保持为**唯一归档点与状态完成点**（它是管道最后一步，已在）；View 投影类型不属纯领域骨架本批，列入后续里程碑说明，防越界把 View 拉回 domain。 |
+| **输出投影 / Plushie View 边界（R116.6 已纳入整体架构）** | owner R116.6 指定 Plushie + `bar_stream_chart`；owner：*"model变(working_databar_archived())view跟着变而已"* + R30（时钟显示 = 输出投影）；VU 已删，R33 LIVE 纯 Desk→Desk | `working_databar_archived` 保持**唯一归档点与状态完成点**；纯领域零 UI 库 import。Plushie UI 边界三层（纯 `DataBar`→`bar_stream_chart.Bar` 转换与增量推进、纯 `Desk`/`branch` 只读投影、Plushie MVU 壳与 canvas 翻译）在整体架构骨架批次按 `docs/DESIGN-2027-01-01-overall-architecture.md` §2/§5 立 Step B，防把 View 拉回 domain 或留成架构外孤岛。 |
 
 ---
 
-## 6. 现存 owner `<**human: ...>` 批注台账（**原字保留，逐条跟踪到闭环**）
+## 6. owner `<**human: ...>` 批注台账（原 7 处现 **`src/` 内为 0 处**；下表 6 行，`databar_processing` 两处合并一行；原文全在 git 与稳定文档留档）
 
-| 位置 | 批注核心 | 现状事实（已核） | 闭环方式（哪一批） |
+> **规则更新（owner R116.1 / R116.4，2027-01-01 11:31 law）**：owner 逐字许可——「那些内容，如果你改正后的代码不再需要，可以删掉（issue报告里面可能已经引用了）」与「已经改正的代码，原先的批注已经不再用到也不符合现状的，可以删改」。
+> 下方 7 处批注对应的问题经逐条核实**均已在代码中改正**，故于 commit **`0a37f2f`** 将其从 `src/` 删除（纯注释 diff，215 tests 不变）；批注原文未丢失，留存位置见下表。今后 owner 新写的 `<**human:` 批注仍在代码未改正前原字保留，改正并经 owner 规则允许后删改。
+
+| 原位置（删除前） | 批注核心 | 代码闭环证据 | 批注原文留存处 |
 |---|---|---|---|
-| `src/glibe/desk_ingest.gleam:1` | 模块为何存在、`feed` 为何混塞很多事 | 批注仍在；函数已瘦身为 路由 + 门 + 外管 + 写回 | 骨架归属实验后处置（§5.2 `desk_ingest` 行），owner 认可前**保留批注原文** |
-| `src/glibe/kdj.gleam:18-24` | KDJ 对比 glib 四点：① 没用 `archived_databar` ② `rsv` 要存 bar ③ 极值一次递归 ④ 其他指标是否同病 | ①②③④**均已在代码层做到**（21-06/R96/R110 系列；本轮又把最后两条 A 类 fallback 清了）；`////` 旧描述已修 | 批注保留；KDJ 四元 tuple 化 record 时把闭环事实写进该模块 `///`（非 owner 引文区），SUMMARY 汇报闭环 |
-| `src/glibe/api/interval.gleam:70` | `Interval` 是多变量闭集 type，为何让用户用它的 list（头上长头） | `all()` 仍在（读者：config 完整性校验 + 往返测试） | 任务 22-05/配置骨架里核读者并收敛（§5.1 `interval` 行），批注保留 |
-| `src/glibe/instrument.gleam:1-7` | instrument 里引用了数据源内部 sourcebar 类型，要求单报 issue 评估 | 违规引用已清（现仅 import `dict`/`option`/`interval`/`timeframe`），有历史 issue `docs/ISSUE-2026-11-30-sourcebar-conversion-audit.md` | 22-01 加 **provider import 禁入门机制**（内层永不 import `ib`/`binance` 模块），把"机制防复发"证据写进 SUMMARY；批注保留 |
-| `src/glibe/timeframe.gleam` `sourcebar_gate` 上方 | "this function isnot fixed yet" | **代码已闭环（22-14，2027-01-01，`3939a9e` + `107163a`）**：gate 拒 `Some(False)`（`SourceBarRejectionNotClosed`）、接纳 `Some(True)`/`None`（`None` = 源无标志非未完结），`closed` 有真实读者，body 与 `///` 一致；IB `accumulate` 边界丢根与日/周/月裸 `True` 已同批修复（详见 `22-14-SUMMARY.md`） | **批注原字保留至 owner 复核确认后移除**（方法文档 §3.4 纪律）；证据见 `22-14-SUMMARY.md` |
-| `src/glibe/timeframe.gleam` `databar_processing` 上方 `///` 与函数体 `//` 共两处 | ① 不该接 `IntervalSettings` 大包 ② 有 `sourcebar_list` 可知 interval、settings 里若多人用为何发大包 | ① 签名已不接 `IntervalSettings`（改内部派生 `settings.indicators` 与两个 `Int`）；② 内管派生 settings 处仍有把整份 `IndicatorNumbers` 传给 `indicator`/`calc_bb`/`calc_kdj`、把 `branch_exit_leaf_size: Int` 传给 `leaves`/`branches` 的做法 | 22-05 按 R95/R40/R107 裁定"每步收整 record 还是收 settings 小 record / 自己的 settings type"（**注意 R107 收 record 与批注"别发大包"的张力 —— 解法是各步收它自己归属的 settings 切片 type，不收 `IndicatorNumbers` 全包也不收裸 Int**，具体 type 名在 GD 步用出处命名），批注保留 |
+| `src/glibe/desk_ingest.gleam:1` | 模块为何独立、`feed` 混塞多事 | 22-08 已瘦身为薄路由 `ingest_sourcebar`（门→三层各自读写对→`sourcebar_ingested`→D1 准入核对→写回），R50/R114 裁定不并入 `desk` | `docs/RULINGS.md`、总纲 §5 `desk_ingest` 行（§5.2 旧文引文）、`22-05-TIMEFRAME-CONTRACT.md` |
+| `src/glibe/kdj.gleam:18-24` | KDJ 四点：① 用 `archived_databar` ② 存 `rsv` ③ 极值一次递归 ④ 其他指标同查 | ① `kdj_stream` 读 `archived_databar`；② `DataBar.rsv` 字段已写；③ `KdjHelper` 一次 fold 同时出高低极值（R110/R94 等） | `docs/RULINGS.md` |
+| `src/glibe/api/interval.gleam` `all()` 上方 | `Interval` 闭集为何给使用方 list（头上长头） | 22-08 已删 `interval.all()`，改 `config` 两个穷尽 `case` 函数；`src/` 无 `Interval` list 访问器 | `docs/ISSUE-2026-11-30-interval-all-list.md`、`docs/RULINGS.md` |
+| `src/glibe/instrument.gleam:1-7` | instrument 引用 provider 内部 sourcebar 类型 | `instrument.gleam` 零 provider import（`check-provider-boundary.sh` 门禁常守），IB 源侧合成全在 `ib/sourcebar.gleam` | `docs/ISSUE-2026-11-29-provider-type-in-instrument.md`、`docs/ISSUE-2026-11-30-sourcebar-conversion-audit.md`、`docs/RULINGS.md` |
+| `src/glibe/timeframe.gleam` `sourcebar_gate` 上方 | `this function isnot fixed yet` | 22-14 已闭环：拒 `Some(False)`（`SourceBarRejectionNotClosed`）、放行 `Some(True)`/`None` + OHLCV 校验，`closed` 有真实生产读者 | `docs/RULINGS.md`（R115 执行注记与 R116 台账）、`22-14-PLAN.md`/`22-14-SUMMARY.md` |
+| `src/glibe/timeframe.gleam` `databar_processing` 上方 `///` 与函数内 `//`（两处） | 不该接 `IntervalSettings` 大包；内管自己知 interval、别发大包给每个步 | 签名已是 `databar_processing(timeframe: Timeframe) -> Timeframe`（不接 `IntervalSettings`）；内管从 `sourcebar_list` 头 variant 取 interval 局部派生 `settings_for`，每步只传自己的 slice（`sma_*`/`bollinger`/`kdj`/`branch`） | `docs/RULINGS.md`、`17-01-PLAN.md`、`22-08-PLAN.md` |
 
 ---
 
 ## 7. 原子任务序列（依赖有序；尺寸 XS–M；每个任务 ≤5 文件；每 2–3 任务一个 Checkpoint）
+
+> **顺序修订（owner R116.7，2027-01-01 第 7 条 law，优先于本节原线性顺序）**：整体架构搭好之前**不深入细节**；已有细节（含 22-11a/b/c 的 provider body 填实、22-13 深研、22-12 终检清理以及 `trading_management` 骨架 body）除非为整体边界确有必要调整，**先原样保留**。Checkpoint C 之后的当前主线 = 按 `docs/DESIGN-2027-01-01-overall-architecture.md` **完成整体架构设计与骨架**（§5 清单 Step B：Plushie UI 边界骨架 + `gleam.toml` 死 web 依赖 `mist`/`wisp` 清理与 `plushie_gleam`/`bar_stream_chart` 引入，不填细节 body），整体架构经 owner 复核搭成后再回阶段 D / 22-13 按 GDLTDD 做细节实现。未用函数/类型全程按 R116.3 只登记到 `docs/UNUSED-SYMBOLS.md` 不删。
 
 **通用验证命令（每个任务的 `<verify>` 都是这一组，不另写花样）**：
 ```sh

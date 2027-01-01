@@ -757,6 +757,8 @@ interval does not"*。glibe 造出第二本字典 + 复合串表 + 两个查找�
 
 ## R24 — web 层框架由 AI 写 demo 对比测试决定（2026-11-09 owner 裁定）
 
+> **覆盖注记（R116.6，owner 2027-01-01）**：glibe 的 UI 已由 owner 定为 **Plushie**（先遣项目 `try_plushie` 已验证），本条「web 层框架待 demo 对比决定」不再作为 glibe UI 选型依据。历史原文保留不改。
+
 **owner 原话（逐字）：**
 > *"web层架构当然是你通过写demo对比测试决定用哪一个呀，这个不可能由我决定
 > 的，我不会去尝试一个又一个框架，这事你的优势，测试速度快。"* [user 2026-11-09]
@@ -1297,6 +1299,8 @@ Desk是顶层的唯一的一个Value，整个系统都在他里面，然后逐�
 ---
 
 ## R35 — SwiftUI 的 View 是同类；简单是正确的验证码（2026-11-10 owner 指示）
+
+> **技术栈更新注记（R116.6，owner 2027-01-01）**：UI 技术栈定为 **Plushie + `bar_stream_chart`**（R35 成文时 Plushie 尚未诞生）；本条「View = 纯 functional + value types、简单是正确的验证码」原则与 R30（时钟显示在输出投影侧）继续适用于 Plushie View。
 
 **owner 原话（逐字，10:29）**：*"我发现 strict type + pure functional 的
 gleam，在他里面做任何系统，其实跟SwiftUI的技术非常像，属于同类，不同的是，
@@ -9829,3 +9833,52 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 - **保留不受 R115.1 否定的部分**：`price_filter.gleam` 是手动下单前的价格偏离把关（owner 2026-11-01 原话：buy 看 `yangleaf_cma`、sell 看 `yin_leaf_cma`、容差 `0.2% +/-`、发现问题语音确认否则静默执行），它不是跨 broker 交易抽象，也不产生订单类型；纯 `price_filter.check` 可在 Checkpoint B 通过后做 RED→GREEN（交易对接部分另等 22-13）。
 - **决策 C 从 `docs/PENDING_DECISIONS.md` 撤题**（问题本身提错，见 R115.2 第 3 条）；账户余额/持仓字段名问题也**不再问 owner 凭空给字段**——字段来自 Binance API 研究（22-13），只有研究后仍查不到的纯业务规则（如特定比例数值）才允许再登记待决。因此 `PENDING_DECISIONS.md`「需要你决定」**收敛为 0 项**。
 - **当前源码实测事实（2026-12-31 只读核查，留作后续批次 RED 起点，本次不改代码）**：`SourceBar.closed` 字段在 `src/` 内**读取点为 0**（只有构造写入）；`timeframe.sourcebar_gate`（`src/glibe/timeframe.gleam:278`，上方挂有 owner 批注 `<**human: this function isnot fixed yet**>`）body 只调 `sourcebar.validate(sourcebar)`（仅校验 OHLC/成交量数值范围，`src/glibe/api/sourcebar.gleam:270`），未检查 `closed`——与其 `///` 文档「未走完的被忽略」不符。Binance WS `kline.is_closed`（官方 `x` 字段）已映射为 `closed = Some(is_closed)`（`src/glibe/binance/kline.gleam:554`），`Some(False)` 的未成根若不经拦截直达 gate 会被放行 ⇒ 列入方法文档 `22-SOURCEBAR-CLOSED-METHOD.md` 的必修 RED 场景。
+
+## R116 — **批注清理、手工策略从简、未用符号只登记不删、精准名词统一、UI=Plushie、先整体架构后细节**（owner 2027-01-01 11:31 law，7 条）
+
+**owner 逐字原话**（2027-01-01 11:31，编号与原文照录；第 1 条开头的 `<**human:` 为 owner 引用批注标记前缀）：
+> 1. <**human: 那些内容，如果你改正后的代码不再需要，可以删掉（issue报告里面可能已经引用了）。
+> 2. 手工strategy不用花费精力，只要用 yangbranch.enter_databar and exit_databar ( or indices, I don't know what actually your code is using)
+> 3. top->down 整理过程中发现没有用到的函数、类型等，暂时不删除，但是专门文档记录，方便以后再作保留或清理的索引
+> 4. 已经改正的代码，原先的批注已经不再用到也不符合现状的，可以删改。
+> 5. gleam语言的善巧设计，令全面使用精准名词不容易导致全局或跨模块命名冲突，因此，全局性的名词统一，并非全局化变量和信息，这一点很重要，就好像化学元素和化学物质的名称，不能随便乱改，只要见到这个名字，大家都能正确地领会他所说的那个东西。你改正了 yin yang 这些错误缩略语，改成和类型等定义相同的用词，非常好。
+> 6. 注意，ui采用plushie，已经有先遣项目 try_plushie 验证，并且自制了 bar_stream_chart 库，可以使用。我一直没看到你提及UI，所以说明一下。
+> 7. 继续PDCA循环，从大到小，整体架构搭好之前不要深入细节（之前已有的细节，除非有必要调整，就先原样保留，等到整体架构搭建成功，GDLTDD进行细节实现，那时候再进一步调整改正以及优化
+
+### R116.1 批注删除许可（第 1 条 law）
+- 凡**改正后的代码已经不再需要**的 `<**human:` 批注，允许从 `src/` 删除；原文由 git 历史与 issue 报告 / RULINGS 引文保留，不要求在源码里永久留字。
+
+### R116.2 手工策略从简（第 2 条 law）
+- **手工 strategy 不用花费精力**，只看 YangBranch 的 enter 与 exit（owner 原话用词 `enter_databar` and `exit_databar`，或 indices）。代码实测对应字段为 `DataBranch` 的 `enter_bar: DataBar` 与 `exit_bar: Option(DataBar)`（`branch.gleam:104-121`，Gleam 同名字段可直接 `.enter_bar` / `.exit_bar` 读，或用其 `.idx`）。
+- **执行注记（AI 自裁记录，非 owner 原话）**：现 `apply_manual_strategy` 的 Buy 已用 `enter_bar.idx` 比较；Sell 现走 `dict.get(timeframe.yang_branch_dict, working_databar)`（该 dict 以整根 `working_databar` 为 key，注释说明此 key 即 `exit_bar`）。按第 7 条「整体架构搭好之前不深入细节、已有细节非必要不调整」，**本阶段不大改 `Timeframe` 字段与 `branches` 结构**；后续 GDLTDD 细节实现期按本条把判定收敛为直接读 YangBranch `enter_bar` / `exit_bar`（或 idx），去掉为找退出枝而对整根 `DataBar` 哈希查 `yang_branch_dict` 的负担，不增加任何额外手工策略复杂度。
+
+### R116.3 未用函数与类型只登记不删（第 3 条 law）
+- top-down 整理过程中发现的**未用到函数、类型等一律暂不删除**，统一记录在专档 **`docs/UNUSED-SYMBOLS.md`**，作为以后决定保留或清理的索引。
+- 该专档与 R105（没人用 ≠ 垃圾）、`scripts/check-dead-code.sh` + `docs/DEAD-CODE-ALLOWED.txt`（G2 门禁允许清单）互补：机制清单防新孤儿混入，专档供 owner 和整体架构复核查阅。**整体架构复核或 owner 明示清理前，不得因「无读者」自行删除本档项目。**
+
+### R116.4 失效批注与过时注释可删改（第 4 条 law）
+- 已经改正的代码，原先已经不再用到、也不符合现状的批注与注释**可以删改**（与 R83「活动文档与注释只正面陈述真实现状」一致）。
+
+### R116.5 精准名词全局统一 ≠ 变量/信息全局化（第 5 条 law）
+- **名词统一的对象是名字，不是状态**：Gleam 的模块与类型命名设计使全面使用精准名词不容易引起全局或跨模块命名冲突；「全局性的名词统一」**绝非**「全局化变量和信息」（禁止把本条读成引入全局可变状态或共享单例）。
+- **化学元素/化学物质隐喻**：领域名词像化学元素与化学物质的名称，不能随便乱改、不能自造缩略语或同义别名；只要见到这个名字，大家就正确领会它指的那个东西。
+- **与类型/定义用词一致**：owner 明确肯定把 `yin` / `yang` 这类错误缩略改为与类型定义一致的整名用词（22-09 `lower_case_type_name` 返回 `"yin_branch"` / `"yang_branch"`）。本条与 R102（名字是法律）、R21（全名构造子）、R45（禁 deprecated 词）、R107（不拆 type）同源互证；`lower_case_type_name` 因此留在 `branch.gleam` 作为跨模块共用的正规命名投影，不作 UI 临时字符串处理。
+
+### R116.6 UI 技术栈 = Plushie + `bar_stream_chart`（第 6 条 law）
+- **UI 采用 Plushie**；先遣验证项目 = `try_plushie`；自研配套图表库 = **`bar_stream_chart`**，可以直接使用。owner 明确指出：此前汇报一直没提 UI，必须在架构与汇报中把 UI 放到台面上。
+- **本机实测事实卡（AI 核查，附出处，非 owner 原话）**：
+  - 先遣项目：`/Users/jk/gits/hub/tools_ib/try_plushie`（`gleam.toml`：`plushie_gleam = ">= 0.6.0 and < 1.0.0"`、`plushie_rust_version = "0.7.1"`、未设 target ⇒ 默认 **erlang**；依赖含 `bar_stream_chart >= 1.2.0 and < 2.0.0`）。
+  - 图表库仓库：`/Users/jk/gits/hub/tools_ib/bar_stream_chart`，`gleam.toml` version `1.2.1`，description 逐字 `"Incremental candlestick chart: one bar in, that bar's shapes out"`，**只依赖 `gleam_stdlib`**（纯 Gleam，无 GUI 框架耦合，天然适合 BEAM 进程内运行）。
+  - 增量契约：`bar_stream_chart/src/bar_stream_chart.gleam:1-9` 自述：唯一输入 `push(chart, bar)`，一次生成该 bar 的图形并 prepend；不拷 `databar_list`、不存 bars list、无批量输入、无回放；输出框架无关 `ChartShapes` IR；颜色按中国市场**红涨绿跌**。输入类型 `Bar`（`bar_stream_chart.gleam:76`）只含图表消费的字段，调用方自行把自己的 `DataBar` 转成它（库本身**不 import glib/glibe**）。
+  - 先遣适配范例：`try_plushie/src/fusion_view.gleam:1-20` 展示如何把框架无关 `ChartShapes` 翻译成 `plushie` canvas 的 `PropValue`（`plushie/canvas/shape`、`plushie/node`），其中 `fusion_view` 引用的是 glib 类型，glibe 侧未来需写自己的适配层。
+- **覆盖与保留边界（AI 执行注记）**：
+  - 本条**覆盖 R24**（web 层框架由 demo 对比决定）与 **R35 中 SwiftUI 技术栈指向**（R35 成文于 2026-11-10，Plushie 于 2026-11-12 才诞生验证）；在 RULINGS 对应处加交叉注记，历史原文不改写。
+  - **继续有效**的原则：R35「View 的定义与实现 = 纯 functional + value types，简单是正确的验证码」；R30「时钟/墙钟显示只在输出投影侧，不改领域 UTC 网格」；R111「纯 BEAM 单 target=erlang、拒绝 JS」。
+  - **域边界铁律不变**：纯领域（`Desk` / `Timeframe` / `DataBar` 等）**不 import `plushie` 或 `bar_stream_chart`**。Plushie View 与图表适配属于**输出边界层**（读领域值、转 `bar_stream_chart.Bar` / `ChartShapes` / Plushie node），今后在整体架构骨架中明确其模块位置。
+
+### R116.7 继续 PDCA 从大到小：先整体架构，后细节实现（第 7 条 law）
+- **顺序铁律**：整体架构搭好之前**不要深入细节**。之前已有的细节，除非有必要调整，**先原样保留**；等整体架构搭建成功后，再按 GDLTDD 进行细节实现，并在那时进一步调整、改正与优化。
+- **当前 Checkpoint C 之后的方向裁定（依本条 law）**：不再沿原线性任务表直接扎进 Stage D 细节（如 22-11c IB socket 填体）或立即启动 22-13 深度交易研究；下一步主线 = **整体架构搭建**（PDCA 从大到小）：
+  1. 核对并画清整体架构边界图：provider 边界（Binance 主、IB）→ 源侧完结判定与合成（R115.2）→ 门与薄路由摄入（`sourcebar_gate` / `ingest_sourcebar`）→ 纯领域 holder 树（`Desk → Broker → Instrument → Timeframe`）与外管/内管纯 `Timeframe` 管道 → 简单手工策略 `Action` 步 → broker API 交易边界（R115.1，Binance 主，先留边界位置与归属）→ **Plushie UI 输出边界（含 `bar_stream_chart` 适配，R116.6）** → 顶层 BEAM 进程并发边界（每 broker×instrument×interval 进程模型见 `docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md`，域内纯函数无 actor）。
+  2. 已有代码细节（IB 8 条基线 WAE、`trading_management` 3 条 R115.1 挂账、`apply_manual_strategy` 内部 dict 查找等）除为对齐整体边界**确有必要**外，**原样保留不填体、不重构**。
+  3. 整体架构中**缺失的边界骨架模块**按 R19 Step B 只立 `////`/`///`/types/`todo`（不提前填 body、不用 `_` 静音，超基线 WAE 逐条挂账），立骨架范围先落 PLAN 并交 owner 审阅整体架构后再批量创建。

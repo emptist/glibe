@@ -1,6 +1,7 @@
 # G2「无读者」的允许清单：每个都在 docs/DEBT-REGISTER.md 里登记了理由。
 # 新增候选 ⇒ scripts/check-dead-code.sh 退出码 1。
 # 理由三类：欠账（应用层缺失，owner 12-16）/ 骨架（owner 的待办）/ 入口。
+# owner R116.3（2027-01-01）：无读者项暂不删除，可读总索引见 docs/UNUSED-SYMBOLS.md。
 account_entry_applied
 account_id_to_string
 accumulate

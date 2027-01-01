@@ -13,7 +13,7 @@
 > 弹选择卡片、不催答复、选项不预设推荐。全文见 `docs/RULINGS.md`
 > 「2026-11-15 08:27」。
 >
-> 最后更新：2027-01-01（22-09 按总纲 §5.2「记入待问」补登 1 项 `leaf_depth` 数值形态；此前 2026-12-31 决策区 0 项。
+> 最后更新：2027-01-01 11:31 之后（新增 1 项整体架构级 L6 进程状态归属边界裁定，现「需要你决定」共 2 项；此前含 22-09 登记的 `leaf_depth` 数值形态 1 项。
 > 按 **R115**（owner 2026-12-31 00:29 law）：①「closed 用什么统一方法判断」本身不是正确问题——先研究各 provider API，系统时钟比较只是最后办法，原决策 C 撤题；②账户/交易 types 按 broker（Binance 为主）API 与 seib/ibOptions 研究确定，不再让 owner 凭空报账户字段，转入任务 22-13（积分足够时做）。
 > 按 **R113/R114**：待决事项只写在本文件，不在对话中提及；只有研究后仍确实不知道的业务规则才回此处登记。）
 
@@ -37,6 +37,17 @@
 - **丙**：换成选定均线以外的基线（例如固定用价格 `close` 或别的均线，而不是 `sma_tiny`；请注明用哪个字段）。
 
 ---
+
+### 多进程拓扑下 `Timeframe` 计算状态放在哪里（整体架构 L6 边界，R116.7 架构复核）
+
+**已查清的事实与两条 owner 原文出处**（均可在 `docs/RULINGS.md` 与 `docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` 复查）：
+- 一侧依据：R33/S1「`Desk` 是唯一顶层 Value，无影子 Desk、无第二 model」（`docs/DESIGN-2026-12-07-top-down-app-structure.md` S1 引 owner 逐字 *"this is a type system, from top to bottom"* 等），以及 R23「interval 是 holder 的 Dict key，不是 `Timeframe` 字段」（owner：*"你的左手不知道他是左还是右"*）。
+- 另一侧依据：BEAM 运行时政策（`docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` §3，AI 据 owner 多核百分比设置推演的运行时约束）：多核并行单位是 BEAM 进程，可吃多核需按 broker × instrument × interval 拆多进程；核心管道本身实测微秒级/bar。
+- 影响范围：只影响 L6 进程拓扑中分析状态放在 1 个进程还是多个计算进程；不影响 L1–L5 模块边界、`ingest_sourcebar` 签名与内外管纯函数形状。
+
+**平列选项**（背景分析见 `docs/DESIGN-2027-01-01-overall-architecture.md` §6）：
+- **甲**：一个协调进程持有唯一顶层 `Desk` 值并串行执行 `ingest_sourcebar`（`Desk -> Desk`）；多核并行放在各 provider 的 IO/解码/源侧拼装进程与独立 Plushie UI/渲染进程上；消费者只读最新 `Desk` 投影。
+- **乙**：每个 instrument×interval 计算进程各自持有局部 `Timeframe` 状态跑内管（`Interval` 身份由进程注册表/消息键携带，不进 `Timeframe` 字段），计算结果回传后汇总更新对外 `Desk` 快照；需另定保序归并与防快照漂移规则。
 
 ---
 
