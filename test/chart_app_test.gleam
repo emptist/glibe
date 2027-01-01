@@ -3,15 +3,19 @@
 //// Implements `.planning/phases/22-top-down-rebuild/22-15-PLAN.md` §4.
 
 import bar_stream_chart
+import gleam/dynamic
 import gleam/int
 import gleam/list
 import gleam/option.{Some}
 import gleam/time/timestamp
-import glibe/action.{Buy}
+import glibe/action.{Buy, Sell}
 import glibe/api/interval.{type Interval, IntervalFourHour, IntervalOneMinute}
 import glibe/databar.{type DataBar, DataBar}
 import plushie/app
-import plushie/event.{type Event, Click, EventTarget, Input, Widget}
+import plushie/command
+import plushie/event.{
+  type Event, Click, EventTarget, Input, Stream, StreamEvent, Widget,
+}
 import plushie/node.{type Node}
 import view/chart_app.{type Model}
 
@@ -209,5 +213,94 @@ pub fn view_returns_window_with_four_toolbar_ids_and_reacts_to_model_test() {
 
   let _: app.App(Model, Event) = chart_app.chart_plushie_app(IntervalOneMinute)
   let _: fn(Interval) -> Model = chart_app.initial_model
+  Nil
+}
+
+// --- 22-16 live feed seam and contiguous idx guard ---------------------------
+
+pub fn databar_pushed_ignores_non_contiguous_or_duplicate_idx_test() {
+  let m0 = chart_app.initial_model(IntervalOneMinute)
+  let m1 = chart_app.databar_pushed(m0, sample_databar(0, 101.0))
+
+  // Empty chart expects idx 0: first bar at idx 1 is a gap and is ignored.
+  assert chart_app.databar_pushed(m0, sample_databar(1, 105.0)) == m0
+  // Duplicate idx 0 and jump idx 2 after bar 0 are ignored untouched.
+  assert chart_app.databar_pushed(m1, sample_databar(0, 999.0)) == m1
+  assert chart_app.databar_pushed(m1, sample_databar(2, 105.0)) == m1
+  assert bar_stream_chart.len(m1.chart) == 1
+  let assert [_] = bar_stream_chart.candle_shapes(m1.chart)
+  assert bar_stream_chart.latest_close(m1.chart) == Some(101.0)
+
+  let m2 = chart_app.databar_pushed(m1, sample_databar(1, 102.5))
+  assert bar_stream_chart.len(m2.chart) == 2
+  let assert [_, _] = bar_stream_chart.candle_shapes(m2.chart)
+  assert bar_stream_chart.latest_close(m2.chart) == Some(102.5)
+  assert m2.viewport == m1.viewport
+  assert m2.interval == m1.interval
+  Nil
+}
+
+pub fn databar_feed_event_round_trips_databar_through_update_test() {
+  let m0 = chart_app.initial_model(IntervalOneMinute)
+  let bar0 = sample_databar(0, 101.0)
+  let bar1 = DataBar(..sample_databar(1, 102.5), volume: 4242, action: Sell)
+
+  let #(m1, cmd1) = chart_app.update(m0, chart_app.databar_feed_event(bar0))
+  assert cmd1 == command.none()
+  assert m1 == chart_app.databar_pushed(m0, bar0)
+  assert bar_stream_chart.len(m1.chart) == 1
+
+  let #(m2, cmd2) = chart_app.update(m1, chart_app.databar_feed_event(bar1))
+  assert cmd2 == command.none()
+  assert m2 == chart_app.databar_pushed(m1, bar1)
+  assert bar_stream_chart.len(m2.chart) == 2
+  let assert [_, _] = bar_stream_chart.candle_shapes(m2.chart)
+  assert bar_stream_chart.latest_close(m2.chart) == Some(102.5)
+  Nil
+}
+
+pub fn update_ignores_unrelated_stream_tag_and_non_bitarray_payload_test() {
+  let m0 = chart_app.initial_model(IntervalOneMinute)
+  let bar0 = sample_databar(0, 101.0)
+  let #(m1, _) = chart_app.update(m0, chart_app.databar_feed_event(bar0))
+
+  // Other stream tag carrying non-ETF bytes must never reach binary_to_term.
+  let other_tag_event =
+    Stream(StreamEvent(
+      tag: "some_other_feed",
+      value: dynamic.bit_array(<<1, 2, 3>>),
+    ))
+  let #(after_other_tag, _) = chart_app.update(m1, other_tag_event)
+  assert after_other_tag == m1
+
+  // Private feed tag carrying a non-BitArray Dynamic is rejected by decoder.
+  let non_bits_event =
+    Stream(StreamEvent(
+      tag: "chart_feed",
+      value: dynamic.string("not a bit array"),
+    ))
+  let #(after_non_bits, _) = chart_app.update(m1, non_bits_event)
+  assert after_non_bits == m1
+  let assert [_] = bar_stream_chart.candle_shapes(after_non_bits.chart)
+  Nil
+}
+
+pub fn chart_plushie_app_descriptor_init_and_update_accept_feed_events_test() {
+  let descriptor = chart_app.chart_plushie_app(IntervalOneMinute)
+  let init_fn = app.get_init(descriptor)
+  let update_fn = app.get_update(descriptor)
+  let #(m0, _) = init_fn(dynamic.nil())
+  let bar0 = sample_databar(0, 101.0)
+  let bar1 = sample_databar(1, 105.25)
+
+  let #(m1, _) = update_fn(m0, chart_app.databar_feed_event(bar0))
+  let #(m2, _) = update_fn(m1, chart_app.databar_feed_event(bar1))
+  let #(m3, _) = update_fn(m2, chart_app.databar_feed_event(bar0))
+
+  assert m3 == m2
+  assert bar_stream_chart.len(m2.chart) == 2
+  let assert [_, _] = bar_stream_chart.candle_shapes(m2.chart)
+  assert bar_stream_chart.latest_close(m2.chart) == Some(105.25)
+  assert list.length(app.get_view(descriptor)(m3)) == 1
   Nil
 }
