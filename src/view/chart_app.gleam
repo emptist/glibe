@@ -21,7 +21,7 @@
 ////      holding global UI state.
 ////
 //// OWNERSHIP (R50 / R81): owns the chart window's local view model and the
-//// three MVU callbacks `update` / `view` plus the application constructor.
+//// three MVU callbacks `update` / `view` plus the application descriptor.
 //// `Model` holds only UI-local state (`bar_stream_chart.Chart` incremental
 //// shape state, `Viewport`, displayed `Interval`); it is NOT a copy or shadow
 //// of the domain `Desk` (R33 / R116.5).
@@ -35,14 +35,22 @@
 //// to the post-architecture detail GDLTDD phase. This shell renders the
 //// window, toolbar (real zoom/pan controls wired to `bar_stream_chart`),
 //// and state text; candle drawing is intentionally not half-baked here.
+////
+//// R19 status: bodies filled in 22-15 GREEN after RED `d8b85b7`.
 
 import bar_stream_chart
-import glibe/api/interval.{type Interval}
+import gleam/int
+import gleam/io
+import glibe/api/interval.{type Interval, IntervalOneMinute}
 import glibe/databar.{type DataBar}
+import plushie
 import plushie/app
 import plushie/command
-import plushie/event.{type Event}
+import plushie/event.{type Event, Click, EventTarget, Widget}
 import plushie/node.{type Node}
+import plushie/ui
+import plushie/widget/window
+import view/chart_projection
 
 /// Local view state of one chart window: the incrementally grown chart, the
 /// visible bar window (`viewport`), and which `interval` this window shows.
@@ -58,15 +66,33 @@ pub type Model {
 /// (`Geometry(1280.0, 860.0)`), `bar_stream_chart.default_viewport(0)`, and
 /// `interval` itself.
 pub fn initial_model(interval: Interval) -> Model {
-  todo as "22-15 chart_app.initial_model; RED next"
+  Model(
+    chart: bar_stream_chart.empty(
+      bar_stream_chart.Geometry(width: 1280.0, height: 860.0),
+      bar_stream_chart.PriceScaleLinear,
+    ),
+    viewport: bar_stream_chart.default_viewport(0),
+    interval: interval,
+  )
 }
 
 /// Push one newly arrived `data_bar` into the chart's incremental state
 /// (`bar_stream_chart.push`). Preserves `model.viewport` and `model.interval`
 /// so a user's zoom/pan position is never overwritten by incoming bars.
 /// Called by the L6 data pump / wiring boundary with the newest `DataBar`.
+///
+/// Library note: `bar_stream_chart` sets its internal `count` to `bar.idx + 1`
+/// (`bar_stream_chart.gleam:393`, *"the bar carries its own position"*), so
+/// `len` mirrors the last bar's `idx + 1` and expects contiguous `idx` from 0;
+/// accumulated per-bar history lives in `candle_shapes` (one prepend per bar).
 pub fn databar_pushed(model: Model, data_bar: DataBar) -> Model {
-  todo as "22-15 chart_app.databar_pushed; RED next"
+  Model(
+    ..model,
+    chart: bar_stream_chart.push(
+      model.chart,
+      chart_projection.databar_to_chart_bar(data_bar),
+    ),
+  )
 }
 
 /// Handle Plushie toolbar clicks: `"chart_zoom_in"`, `"chart_zoom_out"`,
@@ -74,16 +100,86 @@ pub fn databar_pushed(model: Model, data_bar: DataBar) -> Model {
 /// `zoom_step` / `pan_step` over the current chart length (`len` is O(1)).
 /// Any other widget interaction or non-click event leaves `model` unchanged.
 pub fn update(model: Model, event: Event) -> #(Model, command.Command(Event)) {
-  todo as "22-15 chart_app.update; RED next"
+  case event {
+    Widget(Click(target: EventTarget(id: button_id, ..))) ->
+      case button_id {
+        "chart_zoom_in" -> #(
+          Model(
+            ..model,
+            viewport: bar_stream_chart.zoom_step(
+              model.viewport,
+              bar_stream_chart.len(model.chart),
+              bar_stream_chart.ZoomIn,
+            ),
+          ),
+          command.none(),
+        )
+        "chart_zoom_out" -> #(
+          Model(
+            ..model,
+            viewport: bar_stream_chart.zoom_step(
+              model.viewport,
+              bar_stream_chart.len(model.chart),
+              bar_stream_chart.ZoomOut,
+            ),
+          ),
+          command.none(),
+        )
+        "chart_pan_left" -> #(
+          Model(
+            ..model,
+            viewport: bar_stream_chart.pan_step(
+              model.viewport,
+              bar_stream_chart.len(model.chart),
+              bar_stream_chart.PanLeft,
+            ),
+          ),
+          command.none(),
+        )
+        "chart_pan_right" -> #(
+          Model(
+            ..model,
+            viewport: bar_stream_chart.pan_step(
+              model.viewport,
+              bar_stream_chart.len(model.chart),
+              bar_stream_chart.PanRight,
+            ),
+          ),
+          command.none(),
+        )
+        _ -> #(model, command.none())
+      }
+    _ -> #(model, command.none())
+  }
 }
 
 /// Pure view projection (`Model -> List(Node)`, Plushie 0.6.0 contract):
 /// one `ui.window("glibe_chart", ...)` containing a column with the four
 /// zoom/pan buttons (ids matching `update(..)`) and a state text line.
-/// Pure function of `model` (R35); local wall-clock formatting belongs to
-/// projection only if ever needed (R30), and none is used here.
+/// Pure function of `model` (R35); no wall-clock read (R30).
 pub fn view(model: Model) -> List(Node) {
-  todo as "22-15 chart_app.view; RED next"
+  let bar_count_text = int.to_string(bar_stream_chart.len(model.chart))
+  let title_text =
+    "glibe " <> interval.to_string(model.interval) <> " bars=" <> bar_count_text
+  let state_text =
+    "interval="
+    <> interval.to_string(model.interval)
+    <> " first_visible="
+    <> int.to_string(model.viewport.first_visible)
+    <> " visible_count="
+    <> int.to_string(model.viewport.visible_count)
+
+  [
+    ui.window("glibe_chart", [window.Title(title_text)], [
+      ui.column("chart_toolbar_column", [], [
+        ui.button_("chart_zoom_in", "Zoom in"),
+        ui.button_("chart_zoom_out", "Zoom out"),
+        ui.button_("chart_pan_left", "Pan left"),
+        ui.button_("chart_pan_right", "Pan right"),
+        ui.text_("chart_state_text", state_text),
+      ]),
+    ]),
+  ]
 }
 
 /// Bundle `initial_model`, `update` and `view` into a Plushie `App` descriptor
@@ -92,7 +188,7 @@ pub fn view(model: Model) -> List(Node) {
 /// supervised instance (call `plushie.start` per independent instrument /
 /// interval instance for concurrent windows, per R117 / `try_plushie`).
 pub fn chart_plushie_app(interval: Interval) -> app.App(Model, Event) {
-  todo as "22-15 chart_app.chart_plushie_app; RED next"
+  app.simple(fn() { #(initial_model(interval), command.none()) }, update, view)
 }
 
 /// Entry point for `gleam run -m view/chart_app`: launches ONE default
@@ -101,5 +197,14 @@ pub fn chart_plushie_app(interval: Interval) -> app.App(Model, Event) {
 /// Plushie error description to stderr without panicking. Requires the
 /// precompiled renderer fetched by `gleam run -m plushie/download` (no Rust).
 pub fn main() -> Nil {
-  todo as "22-15 chart_app.main; GREEN with chart_app bodies"
+  case
+    plushie.start(
+      chart_plushie_app(IntervalOneMinute),
+      plushie.default_start_opts(),
+    )
+  {
+    Ok(instance) -> plushie.wait(instance)
+    Error(start_error) ->
+      io.println_error(plushie.start_error_to_string(start_error))
+  }
 }

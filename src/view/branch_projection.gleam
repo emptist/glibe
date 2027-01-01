@@ -36,5 +36,10 @@ pub type BranchSummary {
 /// measurement functions. Pure projection entry: UI screens / report callers
 /// call `branch_summary(..)` with the branch they display.
 pub fn branch_summary(branch: DataBranch) -> BranchSummary {
-  todo as "22-15 branch_projection.branch_summary; RED next"
+  BranchSummary(
+    type_name: branch.lower_case_type_name(branch),
+    branch_size: branch.branch_size(branch),
+    start_end_move: branch.start_end_move(branch),
+    enter_exit_move: branch.enter_exit_move(branch),
+  )
 }

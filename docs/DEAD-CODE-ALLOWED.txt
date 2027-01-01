@@ -7,11 +7,11 @@ account_id_to_string
 accumulate
 bar_error_text
 binance_stream_update_interval_ms
-branch_size
+branch_summary
 broker_id_to_string
 check
+databar_pushed
 describe_error
-enter_exit_move
 export
 fetch_historical_bars
 fetch_klines
@@ -24,7 +24,6 @@ ib_realtime_what_to_show_wire
 ingest_sourcebar
 kline_limit
 leaf_depth
-lower_case_type_name
 main
 put_binance_account
 put_ib_account
@@ -32,7 +31,6 @@ read
 realtime_kline_to_sourcebar
 recognised_start_idx
 request_bar_size_wire
-start_end_move
 string_to_account_id
 string_to_broker_id
 string_to_symbol

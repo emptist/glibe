@@ -21,3 +21,4 @@ src/glibe/leaf.gleam:next_yin_leaf
 src/glibe/sma.gleam:sma_series
 src/glibe/timeframe.gleam:insert_if_listed
 src/glibe/timeframe.gleam:insert_if_significant
+src/view/chart_app.gleam:update

@@ -155,9 +155,9 @@ pub fn branch_size(branch: DataBranch) -> Option(Int) {
 ///
 /// Readers in frozen glib are boundary/report callers only (never the fold):
 /// `glib/src/glib/web/branch_view.gleam:120` (`branch_name` field) and
-/// `glib/src/glib/census.gleam:176,306` (report lines). In glibe the report /
-/// Plushie projection layer that will call it is not built yet, so it stays
-/// listed in `docs/DEAD-CODE-ALLOWED.txt` and `docs/DEBT-REGISTER.md` (R105).
+/// `glib/src/glib/census.gleam:176,306` (report lines). In glibe its real
+/// boundary reader is `branch_projection.branch_summary(..)` (the Plushie
+/// projection module's pure function; R105 reader restored in 22-15).
 pub fn lower_case_type_name(data_branch: DataBranch) -> String {
   case data_branch {
     YinBranch(..) -> "yin_branch"
@@ -171,10 +171,11 @@ pub fn lower_case_type_name(data_branch: DataBranch) -> String {
 /// `move.move_between(..)`. A growing branch has no `end_bar` to measure, so
 /// the result is `None` (R1 / core §2), never a bare `Move`.
 ///
-/// Frozen glib readers (R105 debt in glibe until the projection/report layer
-/// lands): `glib/src/glib/web/branch_view.gleam:91,123` (the `start_end` pair)
-/// and `glib/src/glib/census.gleam:453` (move statistics over ended branches,
-/// calling the same measurement as glib `branch_stat(..)`).
+/// Frozen glib readers: `glib/src/glib/web/branch_view.gleam:91,123` (the
+/// `start_end` pair) and `glib/src/glib/census.gleam:453` (move statistics
+/// over ended branches, calling the same measurement as glib
+/// `branch_stat(..)`). In glibe read by `branch_projection.branch_summary(..)`
+/// (22-15 restored projection reader).
 ///
 /// The name says the PAIR it measures, because the sibling `enter_exit_move(..)`
 /// measures a different pair and both return the same `Move` — the old names
@@ -194,8 +195,8 @@ pub fn start_end_move(branch: DataBranch) -> Option(Move) {
 /// end of a move is not a move (R1 / R5). It calls `move.move_between(..)`.
 ///
 /// Frozen glib reader: `glib/src/glib/web/branch_view.gleam:126` (the
-/// `enter_exit` pair from glib `recognised_move(..)`). Registered as R105 projection
-/// debt in glibe until the report / Plushie projection layer is built.
+/// `enter_exit` pair from glib `recognised_move(..)`). Read in glibe by
+/// `branch_projection.branch_summary(..)` (22-15 restored UI projection).
 ///
 /// `enter_exit_move(..)` says the PAIR it measures. The old name `recognised_move`
 /// said something else: NAMING.md 1.23 gives `recognised` to `enter_bar` alone

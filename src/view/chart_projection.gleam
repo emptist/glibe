@@ -11,9 +11,12 @@
 //// WRITES: one `bar_stream_chart.Bar` value returned to its caller. Touches no
 //// `Desk`, no `dict`, no IO, no system clock. Pure domain (`src/glibe/`) never
 //// imports this module (R116.6 one-way UI boundary).
+////
+//// R19 status: `databar_to_chart_bar(..)` and private `action_to_signal(..)`
+//// bodies filled in 22-15 (Step B `926a049`, RED `d8b85b7`).
 
 import bar_stream_chart
-import glibe/action.{type Action}
+import glibe/action.{type Action, Buy, Hold, Sell, Watch}
 import glibe/databar.{type DataBar}
 
 /// Convert one domain `DataBar` into `bar_stream_chart.Bar`:
@@ -24,12 +27,33 @@ import glibe/databar.{type DataBar}
 /// `Sell -> SignalSell`, `Watch -> SignalWatch`. Other `DataBar` fields
 /// (`sma_tiny`, `bb_m`, etc.) are not read by the chart and are not used.
 pub fn databar_to_chart_bar(data_bar: DataBar) -> bar_stream_chart.Bar {
-  todo as "22-15 chart_projection.databar_to_chart_bar; RED next"
+  bar_stream_chart.Bar(
+    idx: data_bar.idx,
+    open: data_bar.open,
+    high: data_bar.high,
+    low: data_bar.low,
+    close: data_bar.close,
+    volume: data_bar.volume,
+    sma_medium: data_bar.sma_medium,
+    yin_leaf_cma: data_bar.yin_leaf_cma,
+    yang_leaf_cma: data_bar.yang_leaf_cma,
+    k: data_bar.k,
+    d: data_bar.d,
+    j: data_bar.j,
+    bb_u3: data_bar.bb_u3,
+    bb_l3: data_bar.bb_l3,
+    signal: action_to_signal(data_bar.action),
+  )
 }
 
 /// Project a domain `Action` (closed four-state set, R112) onto the chart's
 /// `bar_stream_chart.Signal` marker. The chart's extra `SignalCall` /
 /// `SignalPut` option signals are never produced by domain `Action`.
 fn action_to_signal(action: Action) -> bar_stream_chart.Signal {
-  todo as "22-15 chart_projection.action_to_signal; GREEN with databar_to_chart_bar"
+  case action {
+    Buy -> bar_stream_chart.SignalBuy
+    Hold -> bar_stream_chart.SignalHold
+    Sell -> bar_stream_chart.SignalSell
+    Watch -> bar_stream_chart.SignalWatch
+  }
 }
