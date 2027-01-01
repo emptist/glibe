@@ -154,7 +154,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 2. **UI-B 分支只读展示投影 `src/view/branch_projection.gleam`**（纯 Gleam record，零 Plushie/图表库依赖）：
    - `pub type BranchSummary { BranchSummary(type_name: String, branch_size: Option(Int), start_end_move: Option(Move), enter_exit_move: Option(Move)) }` 与 `pub fn branch_summary(branch: DataBranch) -> BranchSummary`。
    - **真实消费** `branch.lower_case_type_name` / `branch_size` / `start_end_move` / `enter_exit_move` 四个函数（22-09 的 R105 欠账读者由此落地），四者在 GREEN 时退出 `DEAD-CODE-ALLOWED.txt`。`leaf_depth` 因数值形态未裁定不混入本投影。
-3. **UI-C Plushie MVU 壳 `src/view/chart_app.gleam`**（同文件内聚 `Model`/`initial_model`/`update`/`view`/`databar_pushed`/`chart_application`/`main`，符合 R81 同一 MVU 单元不散落）：
+3. **UI-C Plushie MVU 壳 `src/view/chart_app.gleam`**（同文件内聚 `Model`/`initial_model`/`update`/`view`/`databar_pushed`/`chart_plushie_app`/`main`，符合 R81 同一 MVU 单元不散落）：
    - `Model(chart: bar_stream_chart.Chart, viewport: bar_stream_chart.Viewport, interval: Interval)`（只存 UI 渲染状态与图表增量状态，不复制一棵影子 `Desk`，R33/R116.5）。
    - `update` 用官方 `Event` 处理 `view` 实际渲染的 4 个缩放/平移按钮（调库 `zoom_step`/`pan_step`）；`view` 返回 `List(Node)`（0.6.0 真实签名），最小壳渲染窗口 + 标题 + 4 个按钮 + 状态文本；**K 线 canvas 图形翻译属细节实现，按 R116.7 留到整体架构搭好后的细节批次**（壳阶段不提前铺 canvas 细节）。
    - 依赖对齐与死依赖清理：已完成 `gleam remove mist`、`gleam remove wisp`（实测 `src/`+`test/` 0 import）与 `gleam add plushie_gleam bar_stream_chart`；`gleam run -m plushie/download` 已实测下载预编译二进制成功，**无 Rust 编译**。
