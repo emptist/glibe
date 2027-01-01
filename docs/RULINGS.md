@@ -10007,3 +10007,46 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 
 ### 4. 执行纪律（沿用 R119 第一条的教训）
 以后沿用任何既有函数/模块路由前，先问一句：**这个函数放在这个模块、这一层对吗？它真的需要读写/惊动上一层（如 `Desk`）吗？** 先区分「owner 逐字设计」与「之前 AI 的实现设想」（查 `RULINGS.md` 原话块与 contract 出处注记），再决定是否沿用。本条落地批次 = **22-17**（PLAN → Step B 骨架 → 纯 test RED → 纯 src GREEN → Step E）。
+
+---
+
+## R120 — **整体 `Desk` 仍沿 type value 更新链重建；但「何时替换整体 Desk」与「SourceBar 入口函数放在哪一层」必须分开（owner 2027-01-01 19:49 指示 + 授权 AI 实判）**
+
+**owner 逐字原话**（2027-01-01 19:49）：
+> 牵一发而动全身，最后肯定要用gleam经典的type value更新模式更新到 Desk，因为他里面的一层一层东西变了；但是，关注点在于，1）什么时候变整体Desk 2）某个函数放在什么层次，比如sourcebar为什么直接放到Desk里面去了，不是很奇怪吗？我是根据直觉来怀疑这个AI的选择是不是恰当，你可以根据实际情况判断他对还是不对。
+
+（同条消息末尾 owner 提示积分不多，要求先更新文档、记下任务、下次完成 ⇒ 本批只落文档与任务单 **22-18**，不改代码。）
+
+### 1. 事实核查（先分清「Desk 里存了什么」与「谁把 SourceBar 放到了 Desk 层」）
+- **`Desk` record 本身并没有存 `SourceBar`**：`src/glibe/desk.gleam:54-56` 实测只有 `Desk(brokers: Dict(BrokerId, Broker))` 一个字段，只提供 `get_broker` / `put_broker`。
+- **`SourceBar` 存在 `Timeframe` 上是既有设计、不是这里要怀疑的对象**：`Timeframe.growing_target_sourcebar` 与 `Timeframe.sourcebar_list`（`src/glibe/timeframe.gleam:177-179`，R39 / Phase 10 S2：过门合格的 SourceBar 由 `sourcebar_to_databar` 记入本 `Timeframe`）。
+- **真正把 `SourceBar` 直接放到 `Desk` 层入口的是 22-05 AI 方案乙的 `desk_ingest`**：`IngestRequest` 把 `broker_id`、`symbol`、`missing_broker` 与 `sourcebar` 打包（`src/glibe/desk_ingest.gleam:34-41`），`ingest_sourcebar(desk, request, emit) -> Result(Desk, IngestError)` 从整棵 `Desk` 进出（`:68-110`），`desk.gleam:40-45` 注释与 `missing_broker` 也围绕它写。
+
+### 2. AI 实判（owner 明确授权「你可以根据实际情况判断他对还是不对」；以下归属分析为 AI 判断，非 owner 逐字）
+**owner 的直觉是对的：`desk_ingest` 把 SourceBar 处理入口挂在 Desk 层这个 AI 选择不恰当。** 四条实证理由：
+1. **越层替别人干活（违反 R50 归属精神）**：`ingest_sourcebar` 在 Desk 层入口里做 `sourcebar_gate`、从 `sourcebar.interval` 取键、算 `expected_idx`，还在 `:94` 用 `dict.get(processed_timeframe.databar_dict, expected_idx)` 反查表来猜「有没有归档」（D1 补丁）。有没有归档、`working_databar` 是否准入，**本来就是 `Timeframe` 自己的内部状态**；`Timeframe` 上明明已有 `archived_databar` 字段与 `working_databar_archived` 的 `Some`/`None` 分支（R110：手里有 record 还去查表找它是一类病）。把 D1 判断放到跨层路由里查 `databar_dict`，等于 root 路由替叶子做体检。
+2. **一根行情 bar 背了「接生 Broker」职责**：`IngestRequest.missing_broker` 是为了在路由中途发现 `Desk.brokers` 缺 key 时顺手创建 `Broker`（R64/R86）。「缺失 holder 怎么生」与「一根 SourceBar 怎么推进一个 Timeframe」被塞进同一个函数签名，导致 SourceBar 入口必须携带 `missing_broker`。
+3. **把 `Desk -> Desk` 当成每根 bar 的计算与并发单元，会和并发更新打架**：纯函数返回新 `Desk` 值本身没错（见 §3），但若多个 `(instrument, interval)` 并发单元各自拿一份 `Desk` 快照跑 `ingest_sourcebar(desk, ...) -> Desk` 再整体替换根，**后写覆盖先写（lost update）**——A 改了 interval1 写回整棵 Desk，会盖掉 B 同时写回的 interval2。这与 R59（各 Timeframe 按自己节奏更新）和 BEAM 进程并发方向直接冲突。
+4. **职责混装**：`desk_ingest` 同时混了 ①SourceBar 门与准入 ②三层 holder 查找/接生路由 ③不可变 spine 写回，三件事的正确层次各不相同。
+
+### 3. 回答关注点 1：什么时候变整体 `Desk`（owner 第 1 点）
+先分开两件常被混为一谈的事：
+- **值层面（Gleam type value 更新）**：`Timeframe` 变 ⇒ `Instrument`（`timeframes` 换槽位）变 ⇒ `Broker`（`instruments` 换槽位）变 ⇒ `Desk`（`brokers` 换槽位）变。沿变化路径用各层自己的 `put_*` / `..record` 一层层重建回根，**一定会发生**；Gleam/Erlang 不可变结构共享未变动的子树，只新建路径上这几个壳，代价很小，不是深拷贝整棵树。
+- **时间/提交时机（什么时候替换系统里那一个根 `Desk`）**：判据是 **「单根 `Timeframe` 的外管计算完整结束、得到新 `Timeframe` 之后，一次性提交；由唯一持有根 `Desk` 的所有者串行替换，绝不由并发计算方各拿旧快照覆盖整棵 `Desk`」**。具体两点：
+  1. **同步单流（单进程顺序处理）**：`tf1 = sourcebar_ingested(tf0, bar, emit)` 返回后，立即经 `instrument.put_timeframe → broker.put_instrument → desk.put_broker` 得到 `desk1` 并作为当前根 `Desk` 交给下一轮，然后才读下一根 `SourceBar`。不在指标算到一半时换 Desk，也不拖到下一根来了才换。
+  2. **多进程并发（R59 各 Timeframe 按自己节奏）**：各 `Timeframe` 的推进在自己的并发单元里做纯计算/本地推进，view 的 `emit` 照常在 `working_databar_archived` 内立即发出；**根 `Desk` 的合并与替换收口到唯一 Desk 持有者**（接收已完成的新 `Timeframe` 槽位，基于自己手上最新的根 `Desk` 做 `put_*` spine 写回并替换）。这样既不丢并发更新，也不需要把 SourceBar/gate 逻辑放进 Desk 层。（此段并发收口形态为 AI 依 R33/R50/R59/BEAM policy 与 owner 本条指示提出的接线方案，待 22-18 结合 BEAM 进程拓扑核定细节；非 owner 逐字。）
+
+### 4. 与 R119（`emit` 在 `working_databar_archived` 内）的时序关系——两者不冲突、恰好互补
+- 22-17 落地后，`working_databar_archived` 内调 `emit(archived_timeframe)` 发生在**外管 `sourcebar_ingested` 内部**，因此**早于**外层把 `Instrument` / `Broker` / `Desk` 重建回根。
+- 这是合理分工而非 bug：
+  - **view 更新**要的是最快、最准的归档静止点（`archived_databar` 新、`working_databar = None`），`emit` 在那里立刻发，**不等根 `Desk` 合并**；回调参数 `archived_timeframe` 本身就携带全部最新状态。
+  - **整体 `Desk` 更新**是根值记账/持久状态推进，在本根 `Timeframe` 算完后由唯一 Desk 所有者沿 spine 一次性写回替换（见 §3），不被 `emit` 阻塞，也不反过来决定 `emit` 时机。
+- 因此 **R119 的 `working_databar_archived(timeframe, emit)` 内部 emit 位置不动**；22-18 改的是 SourceBar 入口归属、越层 D1 查表与「并发方各自替换整棵 Desk」的接线方式。
+
+### 5. 回答关注点 2：函数各归哪一层（owner 第 2 点）
+- **`Timeframe` 层（`timeframe.gleam` 及 SourceBar 自有模块边界）**：SourceBar 过门后的准入/丢弃判定、外管推进、`working_databar_archived` 与 `emit` 全归这里；「这根 bar 有没有被 `bar_admitted` 收下」应由 Timeframe 层的结果/状态直接表达，**禁止外部用 `expected_idx` 查 `databar_dict` 猜**。（`sourcebar_gate` 目前位于 `timeframe.gleam`，`instrument.gleam:59` 注记引过 owner「`sourcebar_gate(..)` stays in `timeframe.gleam`」——22-18 动手前必须先核对该引文出处行号再决定动不动它，核不到 owner 原话就不盲搬。）
+- **`Instrument` / `Broker` / `Desk` 各自模块**：只做自己那一层 Dict 的 `get_*` / `put_*` 与本层 holder 出生工具（R50/R64），不读写 `SourceBar`、不判 `idx`、不调 `sourcebar_gate`；`desk.gleam` 绝不恢复 `put_timeframe_under` 这类越层函数（R50 原话禁用）。`desk.gleam` 注释里围绕 `ingest_sourcebar`/`missing_broker` 的描述同步清理。
+- **跨层 spine 写回组合（拿着已算好的 `Timeframe` 逐层 `put_` 回 `Desk`）**：属于接线/组合动作（依次调用四层各自的 `put_*`），放在组合根/调用接线处（或明确的组合函数中），**不再伪装成 `ingest_sourcebar` 业务路由模块**。具体落点与 `desk_ingest` 存废/拆分按 R116.3（不随意删符号）与 GDLTDD 在 22-18 定案并记录理由。
+
+### 6. 执行安排（积分预算纪律）
+本批（commit 记录见 22-18 任务单）**只写文档、不改 `src/`/`test/`**。下次执行入口 = `.planning/phases/22-top-down-rebuild/22-18-PLAN.md`（含精确文件行号、RED 测试清单、迁移纪律与禁做项）。

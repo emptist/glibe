@@ -381,3 +381,4 @@ audit: `docs/AUDIT-2026-12-07-evolution-structure-plan.md` — **该审计的断
 my work (they are now committed in-tree, still unhandled).
 
 Phases 01–02 + 04–05(domain) + 09 done. R74–R93 recorded in `docs/RULINGS.md` / `docs/STATE.md`; the VU-era review record is archived in `deprecated/2026-11-27-vu-cleanup/docs/`. Working rules: `.planning/GDLTDD.md` (doc → types → skeleton → RED → GREEN → six gates → SUMMARY).
+    **22-18 PLANNED（仅立项未动代码）2027-01-01**：按 R120（owner 19:49 指示 + 授权 AI 实判）——整体 `Desk` 仍沿 `Timeframe → Instrument → Broker → Desk` type value spine 重建，但明确①替换整体根 `Desk` 的时机（本根 `Timeframe` 完成后由唯一 Desk 持有者串行合并替换，并发方不得各拿旧 `Desk` 快照覆盖）②SourceBar 入口归属（撤掉 AI 方案乙 `desk_ingest` 的 SourceBar/gate/`expected_idx` 查表/`missing_broker` 混装入口定位，SourceBar 业务回 Timeframe 层；R119 归档内 `emit` 不动）。因 owner 提示积分有限，本批只落 R120 与 `22-18-PLAN.md` 完整执行清单，RED→GREEN 留下次执行。
