@@ -36,7 +36,21 @@
 //// window, toolbar (real zoom/pan controls wired to `bar_stream_chart`),
 //// and state text; candle drawing is intentionally not half-baked here.
 ////
-//// R19 status: bodies filled in 22-15 GREEN after RED `d8b85b7`.
+//// LIVE FEED SEAM (22-16, L5 <- L6 boundary, R117 / R33): a running Plushie
+//// window's `Model` is owned by its `Runtime` actor and changes ONLY inside
+//// `update`. External producers holding `plushie.Instance(Model)` (one
+//// `plushie.start` per instrument/interval view, R117) inject one archived
+//// domain `DataBar` with the official public API
+//// `plushie.dispatch_event(instance, databar_feed_event(bar))`. The event is
+//// a Plushie `Stream(StreamEvent(tag, value: Dynamic))` (`event.gleam:49,310`)
+//// carrying the bar as an Erlang ETF `BitArray` wrapped by stdlib
+//// `dynamic.bit_array` (the same zero-codec `term_to_binary` / `binary_to_term`
+//// BIFs as `sourcebar_export.gleam:58-64` — no JSON codec, no unchecked
+//// `Dynamic` cast external, no timer, no poll, no system clock). The private
+//// stream tag and `decode.run(value, decode.bit_array)` check keep unrelated
+//// or non-`BitArray` payloads away from `binary_to_term`.
+////
+//// R19 status: 22-15 bodies GREEN (`bddcf63`); 22-16 live-feed seam in Step B.
 
 import bar_stream_chart
 import gleam/int
@@ -85,6 +99,13 @@ pub fn initial_model(interval: Interval) -> Model {
 /// (`bar_stream_chart.gleam:393`, *"the bar carries its own position"*), so
 /// `len` mirrors the last bar's `idx + 1` and expects contiguous `idx` from 0;
 /// accumulated per-bar history lives in `candle_shapes` (one prepend per bar).
+///
+/// CONTIGUOUS `idx` GUARD (22-16): `bar_stream_chart.push` prepends shapes and
+/// overwrites `count` unconditionally (it never deduplicates), so this
+/// boundary pushes ONLY when `data_bar.idx == bar_stream_chart.len(model.chart)`
+/// (empty chart expects first bar `idx == 0`). A duplicate (`idx < len`) or a
+/// gap/out-of-order bar (`idx > len`) returns `model` unchanged. Ordering and
+/// gap backfill belong to the L6 pump, never to this UI shell.
 pub fn databar_pushed(model: Model, data_bar: DataBar) -> Model {
   Model(
     ..model,
@@ -98,7 +119,11 @@ pub fn databar_pushed(model: Model, data_bar: DataBar) -> Model {
 /// Handle Plushie toolbar clicks: `"chart_zoom_in"`, `"chart_zoom_out"`,
 /// `"chart_pan_left"`, `"chart_pan_right"` delegate to `bar_stream_chart`
 /// `zoom_step` / `pan_step` over the current chart length (`len` is O(1)).
-/// Any other widget interaction or non-click event leaves `model` unchanged.
+/// Also handles the live-feed event produced by `databar_feed_event(..)`:
+/// `Stream(StreamEvent(tag:, value:))` with the private feed tag decodes the
+/// ETF `BitArray` via `decode.bit_array` and calls `databar_pushed(..)`.
+/// Any other button, stream tag, non-`BitArray` payload or non-click event
+/// leaves `model` unchanged and returns `command.none()`.
 pub fn update(model: Model, event: Event) -> #(Model, command.Command(Event)) {
   case event {
     Widget(Click(target: EventTarget(id: button_id, ..))) ->
@@ -180,6 +205,17 @@ pub fn view(model: Model) -> List(Node) {
       ]),
     ]),
   ]
+}
+
+/// Build the Plushie `Event` that feeds one newly archived domain `data_bar`
+/// into a running chart window's `Runtime` loop. External producers call
+/// `plushie.dispatch_event(instance, databar_feed_event(bar))` on the specific
+/// `Instance(Model)` started for this instrument/interval (multi-instance
+/// isolation, R117). The bar travels as an Erlang ETF `BitArray` inside
+/// `Stream(StreamEvent(tag:, value: dynamic.bit_array(..)))` under a private
+/// stream tag; no JSON codec and no system clock are involved.
+pub fn databar_feed_event(data_bar: DataBar) -> Event {
+  todo as "22-16 chart_app.databar_feed_event ETF BitArray Stream event; RED next"
 }
 
 /// Bundle `initial_model`, `update` and `view` into a Plushie `App` descriptor
