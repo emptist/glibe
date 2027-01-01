@@ -62,8 +62,11 @@
 //// Nothing in this module decodes a provider or invents a bar type —
 //// that boundary is upstream of the `Timeframe`.
 ////
-//// R40 / R40-A / R41: the body of `databar_processing(..)` is
-//// `timeframe |> f1(settings) |> f2 ... |> fN |> working_databar_archived`.
+//// R40 / R40-A / R41: the body of `databar_processing(..)` is the inner pipe
+//// `timeframe |> f1(settings) |> ... |> fN` (single-argument `Timeframe` steps,
+//// R95); archiving `working_databar_archived(..)` is the LAST step of the
+//// OUTER pipe `sourcebar_ingested(..)` (`R95` / `R119`) and emits the event to
+//// update view inside itself on real archive (`R119`).
 //// Each step is `fn(Timeframe, slice) -> Timeframe` or `fn(Timeframe) -> Timeframe`
 //// (the subject is FIRST and is what comes back). The five `calc_*` steps,
 //// `leaves(..)` and `branches(..)` each take their own settings slice as a
@@ -89,7 +92,10 @@
 ////
 //// OWNER 2026-12-11 (R95) — the two pipes:
 ////   OUTER: `sourcebar_gate(sourcebar)` → `timeframe |> sourcebar_to_databar
-////   (sourcebar) |> databar_processing |> working_databar_archived`
+////   (sourcebar) |> databar_processing |> working_databar_archived(emit)`
+////   (R119: `working_databar_archived(..)` emits via `emit` inside its `Some`
+////   branch right after building the quiescent `archived_timeframe`; the
+////   per-bar entry point sits at the `Timeframe` level, not on `Desk`.)
 ////   INNER (inside `databar_processing(..)`): `5×calc_sma_series |> calc_bb |>
 ////   calc_kdj |> bar_admitted |> leaves |> branches |> apply_manual_strategy`
 //// The conversion is the HANDOVER between the SourceBar era and the DataBar
@@ -376,6 +382,12 @@ pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
 /// working_databar"*
 ///
 /// The bar must already have PASSED the gate — this function is not a door.
+/// R119: per-bar processing is located at the `Timeframe` level (`Timeframe` in,
+/// `Timeframe` out; one interval slot of `Instrument.timeframes` changes, the
+/// upper `Desk` holder is NOT disturbed). `emit` is passed through to the last
+/// step `working_databar_archived(..)` which emits inside itself on archive —
+/// never externally after a `Desk` round-trip. Inner `databar_processing(..)`
+/// stays single-argument pure (R95).
 pub fn sourcebar_ingested(
   timeframe: Timeframe,
   sourcebar: SourceBar,
@@ -781,33 +793,49 @@ pub fn apply_manual_strategy(timeframe: Timeframe) -> Timeframe {
 
 /// Archive the working databar into `databar_dict`. Takes NO bar argument:
 /// the bar archived is the one in the field (R39 / R41).
+/// R119 (owner 2027-01-01 19:38, verbatim): *"可以直接放在 working_databar_archived()
+/// 里面去调用或者用通俗说法，所谓 emit event"*. The control trigger from model to
+/// view lives INSIDE this step, right after the new `Timeframe` record is built:
+/// in `Some(working_databar)` it first builds `archived_timeframe` (so the passed
+/// value already has `working_databar: None`, the new `archived_databar` and the
+/// updated `databar_dict` — the quiescent instant before the next bar arrives,
+/// R118 §2), then calls `emit(archived_timeframe)` once and returns
+/// `archived_timeframe`. The `None` branch returns `timeframe` unchanged and
+/// NEVER calls `emit` — no archive means no UI update by construction (R58).
+/// `emit` is a closure baked at the wiring site (R40-A, R58: channel captured
+/// in closure, never stored as a field on `Timeframe` or `DataBar`); this module
+/// imports no UI and names no View (R60).
 pub fn working_databar_archived(
   timeframe: Timeframe,
   emit: fn(Timeframe) -> Nil,
 ) -> Timeframe {
-  // R39 / R41: take the ONE databar in the field (no argument). Phase 10 S1:
+  // R39 / R41: take the ONE databar in the field (no bar argument). Phase 10 S1:
   // key it by THAT bar's own idx — working_databar is the single source of
   // truth, no `dict.size(..) - 1` / max-idx guessing — and clear the field back
   // to None (DICT-REFACTOR-ANALYSIS:50-51; 10-00-PLAN §2).
   case timeframe.working_databar {
     None -> timeframe
-    Some(working_databar) ->
-      Timeframe(
-        ..timeframe,
-        working_databar: None,
-        // Owner 2026-12-09 (R93 §3): the archived bar is HELD, not just
-        // stored. The next bar then has its predecessor at hand — its idx and
-        // the values computed on it — without a lookup (R93 §3's two uses:
-        // *"新bar到来时就方便获得idx，也能方便某些技术指标计算以及策略分析"*).
-        // It is a reference, not a second carrier: `databar_dict` below still
-        // holds every settled bar (R93 §1).
-        archived_databar: Some(working_databar),
-        databar_dict: dict.insert(
-          timeframe.databar_dict,
-          working_databar.idx,
-          working_databar,
-        ),
-      )
+    Some(working_databar) -> {
+      let archived_timeframe =
+        Timeframe(
+          ..timeframe,
+          working_databar: None,
+          // Owner 2026-12-09 (R93 §3): the archived bar is HELD, not just
+          // stored. The next bar then has its predecessor at hand — its idx and
+          // the values computed on it — without a lookup (R93 §3's two uses:
+          // *"新bar到来时就方便获得idx，也能方便某些技术指标计算以及策略分析"*).
+          // It is a reference, not a second carrier: `databar_dict` below still
+          // holds every settled bar (R93 §1).
+          archived_databar: Some(working_databar),
+          databar_dict: dict.insert(
+            timeframe.databar_dict,
+            working_databar.idx,
+            working_databar,
+          ),
+        )
+      emit(archived_timeframe)
+      archived_timeframe
+    }
   }
 }
 /// (owner 2026-12-05: the next bar's idx

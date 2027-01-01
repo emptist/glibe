@@ -1,18 +1,21 @@
-//// Thin cross-holder ingest route. Ownership (contract
-//// `22-05-TIMEFRAME-CONTRACT.md` §4, implements
-//// `.planning/phases/22-top-down-rebuild/22-08-PLAN.md` §1.7): merging this
-//// cross-three-level route INTO `desk.gleam` was rejected by R50 (owner:
-//// *"you ask a desk to do the things that should be done by the instrument?
-//// are you mad?"*). This module holds ONLY the thin route
-//// `ingest_sourcebar(desk, request)` and its request/error types: 2 params,
-//// no tuple return, interval read from `sourcebar.interval(..)`, gate BEFORE
-//// any holder birth, explicit `missing_broker` value used only on a miss, and
-//// explicit rejection of bars dropped by `bar_admitted` so an older
-//// `archived_databar` is never written back as if newly archived (defect D1).
+//// Optional cross-holder slot write-back route. Position re-pinned by R119
+//// (owner 2027-01-01 19:38): a single bar's processing belongs to the
+//// `Timeframe` level — *"比如Desk，需要惊动Desk吗？…一个timeframe的变化，相对于
+//// instument来说，是他的一组 timeframe_dict 之一变动了"* — and the UI trigger
+//// (`emit`) fires INSIDE `working_databar_archived(..)`, NOT by a caller after
+//// `ingest_sourcebar(..)` returns `Ok(Desk)`. So live concurrent ingest enters
+//// directly at `timeframe.sourcebar_ingested(..)` (after
+//// `timeframe.sourcebar_gate(..)`) on each `Timeframe` at its own pace (R59).
+//// This module is kept (R116.3: do not delete unused functions) only as a thin
+//// cross-three-holder slot read/write tool (`ingest_sourcebar(..)` writes back
+//// through each level's own pair, R50); it passes `emit` straight through to
+//// `timeframe.sourcebar_ingested(..)` so view updates never depend on the `Desk`
+//// round-trip. This thin-route shape was the AI option B of `22-05` §4, not an
+//// owner-coined function name.
 ////
 //// READS: `Desk`, `IngestRequest`, `SourceBar`.
-//// WRITES: returns a new `Desk` or an `IngestError` (pure `Desk -> Desk` work,
-//// R33); each holder level is read and written by its own pair (R50).
+//// WRITES: returns a new `Desk` or an `IngestError`; `emit` fires only inside
+//// the archive step on a real archive (never on gate/admission rejection).
 
 import gleam/dict
 import gleam/option.{None, Some}
@@ -54,8 +57,11 @@ pub type IngestError {
 /// by each level's own read/birth pair, run `timeframe.sourcebar_ingested`,
 /// confirm a bar landed at the expected idx (never an old `archived_databar`
 /// standing in for a dropped bar — D1), and write back with each level's own
-/// `put_*`. Pure `Desk -> Result(Desk, IngestError)` value work (R33/R50).
-/// READS: `desk`, `request`. WRITES: returns a new `Desk` or an `IngestError`.
+/// `put_*`. Returns `Result(Desk, IngestError)` value work; `emit` is threaded
+/// unchanged into `timeframe.sourcebar_ingested(..)` and fires once inside
+/// `working_databar_archived(..)` per real archive (R119), never here after
+/// returning `Ok(desk)`. READS: `desk`, `request`. WRITES: returns a new `Desk`
+/// or an `IngestError`; calls `emit` via the archive step on real archive.
 pub fn ingest_sourcebar(
   desk: Desk,
   request: IngestRequest,
