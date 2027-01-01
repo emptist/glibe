@@ -76,8 +76,11 @@ pub fn databar_processing_takes_only_the_timeframe_test() {
 /// Promise 4 (SHAPE): the top-level pipe is ONE function that runs the three
 /// steps in the owner's order.
 pub fn top_level_pipe_shape_test() {
-  let _ingest: fn(timeframe.Timeframe, SourceBar) -> timeframe.Timeframe =
-    timeframe.sourcebar_ingested
+  let _ingest: fn(
+    timeframe.Timeframe,
+    SourceBar,
+    fn(timeframe.Timeframe) -> Nil,
+  ) -> timeframe.Timeframe = timeframe.sourcebar_ingested
   Nil
 }
 
@@ -109,7 +112,11 @@ pub fn gate_passes_and_rejects_test() {
 pub fn top_level_pipe_archives_test() {
   let timeframe = fixture_timeframe()
   let ingested_timeframe =
-    timeframe.sourcebar_ingested(timeframe, a_sourcebar(10.5, 12.0, 9.0))
+    timeframe.sourcebar_ingested(
+      timeframe,
+      a_sourcebar(10.5, 12.0, 9.0),
+      ignore_emit,
+    )
 
   assert ingested_timeframe.working_databar == None
   let assert Some(archived_databar) = ingested_timeframe.archived_databar
@@ -123,7 +130,11 @@ pub fn top_level_pipe_archives_test() {
 pub fn archived_bar_holds_the_rsv_test() {
   let timeframe = fixture_timeframe()
   let ingested_timeframe =
-    timeframe.sourcebar_ingested(timeframe, a_sourcebar(10.5, 12.0, 9.0))
+    timeframe.sourcebar_ingested(
+      timeframe,
+      a_sourcebar(10.5, 12.0, 9.0),
+      ignore_emit,
+    )
 
   let assert Some(archived_databar) = ingested_timeframe.archived_databar
   // One bar in the window: highest = its high (12), lowest = its low (9), so
@@ -181,7 +192,7 @@ pub fn new_bar_ordinal_comes_from_the_archived_bar_test() {
 
   // The bar just archived is ordinal 0 -> the next one is ordinal 1.
   let after_archiving_first_bar =
-    timeframe.working_databar_archived(with_first_bar)
+    timeframe.working_databar_archived(with_first_bar, ignore_emit)
   let with_second_bar =
     timeframe.sourcebar_to_databar(
       after_archiving_first_bar,
@@ -189,4 +200,9 @@ pub fn new_bar_ordinal_comes_from_the_archived_bar_test() {
     )
   let assert Some(second_working_databar) = with_second_bar.working_databar
   assert second_working_databar.idx == 1
+}
+
+fn ignore_emit(t: timeframe.Timeframe) -> Nil {
+  let _ = t
+  Nil
 }

@@ -65,7 +65,7 @@ fn timeframe_of(d: Desk) -> Timeframe {
 /// Type shape (contract §4): 2 params, subject `Desk` first, `Result(Desk,
 /// IngestError)` out — no `#(Desk, DataBar)` tuple.
 pub fn ingest_sourcebar_type_shape_test() {
-  let _ingest: fn(Desk, desk_ingest.IngestRequest) ->
+  let _ingest: fn(Desk, desk_ingest.IngestRequest, fn(Timeframe) -> Nil) ->
     Result(Desk, desk_ingest.IngestError) = desk_ingest.ingest_sourcebar
   Nil
 }
@@ -113,6 +113,7 @@ pub fn ingest_sourcebar_gate_rejects_before_any_holder_birth_test() {
     desk_ingest.ingest_sourcebar(
       empty_desk,
       request_with(seed_broker(), unqualified),
+      ignore_emit,
     )
   assert outcome
     == Error(desk_ingest.IngestErrorGateRejected(SourceBarRejectionUnqualified))
@@ -130,6 +131,7 @@ pub fn ingest_sourcebar_births_holders_from_missing_broker_test() {
     desk_ingest.ingest_sourcebar(
       empty_desk,
       request_with(seed_broker(), sourcebar_at(0, 101.0)),
+      ignore_emit,
     )
   let updated_tf = timeframe_of(updated_desk)
   assert dict.size(updated_tf.databar_dict) == 1
@@ -151,6 +153,7 @@ pub fn ingest_sourcebar_three_consecutive_bars_advance_idx_test() {
     desk_ingest.ingest_sourcebar(
       desk0,
       request_with(seed_broker(), sourcebar_at(0, 101.0)),
+      ignore_emit,
     )
   let tf1 = timeframe_of(desk1)
   assert dict.size(tf1.databar_dict) == 1
@@ -161,6 +164,7 @@ pub fn ingest_sourcebar_three_consecutive_bars_advance_idx_test() {
     desk_ingest.ingest_sourcebar(
       desk1,
       request_with(seed_broker(), sourcebar_at(60, 102.0)),
+      ignore_emit,
     )
   let tf2 = timeframe_of(desk2)
   assert dict.size(tf2.databar_dict) == 2
@@ -171,6 +175,7 @@ pub fn ingest_sourcebar_three_consecutive_bars_advance_idx_test() {
     desk_ingest.ingest_sourcebar(
       desk2,
       request_with(seed_broker(), sourcebar_at(120, 103.0)),
+      ignore_emit,
     )
   let tf3 = timeframe_of(desk3)
   assert dict.size(tf3.databar_dict) == 3
@@ -207,6 +212,7 @@ pub fn ingest_sourcebar_does_not_overwrite_existing_broker_accounts_test() {
     desk_ingest.ingest_sourcebar(
       desk_with_broker,
       request_with(different_missing_broker, sourcebar_at(0, 101.0)),
+      ignore_emit,
     )
   let assert Ok(found_broker) =
     desk.get_broker(updated_desk, id.string_to_broker_id("broker-1"))
@@ -310,6 +316,7 @@ pub fn ingest_sourcebar_blocks_binance_ws_forming_kline_end_to_end_test() {
     desk_ingest.ingest_sourcebar(
       Desk(dict.new()),
       request_with(seed_broker(), closed_first),
+      ignore_emit,
     )
   assert dict.size(timeframe_of(desk1).databar_dict) == 1
 
@@ -317,7 +324,11 @@ pub fn ingest_sourcebar_blocks_binance_ws_forming_kline_end_to_end_test() {
     kline.realtime_kline_to_sourcebar(ws_one_minute_kline(60, False, 109.0))
   assert forming_ws.closed == Some(False)
   let outcome =
-    desk_ingest.ingest_sourcebar(desk1, request_with(seed_broker(), forming_ws))
+    desk_ingest.ingest_sourcebar(
+      desk1,
+      request_with(seed_broker(), forming_ws),
+      ignore_emit,
+    )
   let assert Error(rejection) = outcome
     as "Binance WS forming kline must be rejected, never ingested"
   assert rejection
@@ -330,7 +341,11 @@ pub fn ingest_sourcebar_blocks_binance_ws_forming_kline_end_to_end_test() {
   let assert Ok(third_ws) =
     kline.realtime_kline_to_sourcebar(ws_one_minute_kline(120, True, 103.0))
   let assert Ok(desk2) =
-    desk_ingest.ingest_sourcebar(desk1, request_with(seed_broker(), third_ws))
+    desk_ingest.ingest_sourcebar(
+      desk1,
+      request_with(seed_broker(), third_ws),
+      ignore_emit,
+    )
   let tf2 = timeframe_of(desk2)
   assert dict.size(tf2.databar_dict) == 2
   assert list.length(tf2.sourcebar_list) == 2
@@ -338,4 +353,9 @@ pub fn ingest_sourcebar_blocks_binance_ws_forming_kline_end_to_end_test() {
   assert archived.idx == 1
   assert archived.close == 103.0
   assert dict.get(tf2.databar_dict, 2) == Error(Nil)
+}
+
+fn ignore_emit(t: Timeframe) -> Nil {
+  let _ = t
+  Nil
 }

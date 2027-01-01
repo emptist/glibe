@@ -659,12 +659,17 @@ pub fn sourcebar_ingested_action_chain_test() {
       closed: Some(True),
     )
   let tf0 = fixture.timeframe_with(None, [])
-  let tf1 = timeframe.sourcebar_ingested(tf0, bar0)
+  let tf1 = timeframe.sourcebar_ingested(tf0, bar0, ignore_emit)
   let assert Some(archived0) = tf1.archived_databar
   assert archived0.action == action.Watch
-  let tf2 = timeframe.sourcebar_ingested(tf1, bar1)
+  let tf2 = timeframe.sourcebar_ingested(tf1, bar1, ignore_emit)
   assert dict.size(tf2.databar_dict) == 2
   let assert Some(archived1) = tf2.archived_databar
   assert archived1.action == action.Watch
   assert archived1.idx == 1
+}
+
+fn ignore_emit(t: timeframe.Timeframe) -> Nil {
+  let _ = t
+  Nil
 }

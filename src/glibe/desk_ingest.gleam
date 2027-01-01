@@ -59,6 +59,7 @@ pub type IngestError {
 pub fn ingest_sourcebar(
   desk: Desk,
   request: IngestRequest,
+  emit: fn(timeframe.Timeframe) -> Nil,
 ) -> Result(Desk, IngestError) {
   case timeframe.sourcebar_gate(request.sourcebar) {
     Error(rejection) -> Error(IngestErrorGateRejected(rejection))
@@ -76,7 +77,7 @@ pub fn ingest_sourcebar(
         None -> 0
       }
       let processed_timeframe =
-        timeframe.sourcebar_ingested(current_timeframe, qualified)
+        timeframe.sourcebar_ingested(current_timeframe, qualified, emit)
       case dict.get(processed_timeframe.databar_dict, expected_idx) {
         Error(_) -> Error(IngestErrorBarNotAdmitted)
         Ok(_) -> {

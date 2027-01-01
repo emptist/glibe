@@ -121,10 +121,19 @@ pub fn processing_reads_interval_from_sourcebar_list_test() {
     )
   // Owner 2026-12-11 (R95): archiving is the LAST step of the OUTER pipe,
   // not inside `databar_processing(..)` — so the test spells the two steps out.
-  let out = timeframe.working_databar_archived(timeframe.databar_processing(tf))
+  let out =
+    timeframe.working_databar_archived(
+      timeframe.databar_processing(tf),
+      ignore_emit,
+    )
   let assert Ok(archived_databar) =
     dict.get(out.databar_dict, working_databar.idx)
   assert archived_databar.sma_medium == 25.0
     as "the interval came from sourcebar_list, not from a caller's bag"
+  Nil
+}
+
+fn ignore_emit(t: timeframe.Timeframe) -> Nil {
+  let _ = t
   Nil
 }

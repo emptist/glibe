@@ -379,11 +379,12 @@ pub fn databar_processing(timeframe: Timeframe) -> Timeframe {
 pub fn sourcebar_ingested(
   timeframe: Timeframe,
   sourcebar: SourceBar,
+  emit: fn(Timeframe) -> Nil,
 ) -> Timeframe {
   timeframe
   |> sourcebar_to_databar(sourcebar)
   |> databar_processing
-  |> working_databar_archived
+  |> working_databar_archived(emit)
 }
 
 /// Step: UC-60 admission test on the bar the `calc_*` steps just computed (frozen glib
@@ -780,7 +781,10 @@ pub fn apply_manual_strategy(timeframe: Timeframe) -> Timeframe {
 
 /// Archive the working databar into `databar_dict`. Takes NO bar argument:
 /// the bar archived is the one in the field (R39 / R41).
-pub fn working_databar_archived(timeframe: Timeframe) -> Timeframe {
+pub fn working_databar_archived(
+  timeframe: Timeframe,
+  emit: fn(Timeframe) -> Nil,
+) -> Timeframe {
   // R39 / R41: take the ONE databar in the field (no argument). Phase 10 S1:
   // key it by THAT bar's own idx — working_databar is the single source of
   // truth, no `dict.size(..) - 1` / max-idx guessing — and clear the field back

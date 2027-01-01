@@ -100,7 +100,8 @@ pub fn empty_timeframe_has_no_archived_databar_test() {
 pub fn archiving_holds_the_archived_bar_test() {
   let bar = databar_at(0, 10.0, 12.0, 9.0, 10.0)
   let timeframe = with_working(bar, [])
-  let after_archiving = timeframe.working_databar_archived(timeframe)
+  let after_archiving =
+    timeframe.working_databar_archived(timeframe, ignore_emit)
 
   let assert Some(archived_bar) = after_archiving.archived_databar
   assert archived_bar.idx == 0
@@ -118,7 +119,8 @@ pub fn previous_bar_is_directly_available_test() {
   let first = databar_at(0, 10.0, 12.0, 9.0, 10.0)
   let second = databar_at(1, 11.0, 13.0, 10.5, 10.5)
   let timeframe = with_working(second, [first])
-  let after_archiving = timeframe.working_databar_archived(timeframe)
+  let after_archiving =
+    timeframe.working_databar_archived(timeframe, ignore_emit)
 
   // The previous bar, read from the field — no dict lookup in this test.
   let assert Some(previous_bar) = after_archiving.archived_databar
@@ -138,11 +140,19 @@ pub fn archiving_twice_keeps_the_last_bar_test() {
   let second = databar_at(1, 11.0, 13.0, 10.5, 10.5)
 
   let _after_archiving_first_bar =
-    timeframe.working_databar_archived(with_working(first, []))
+    timeframe.working_databar_archived(with_working(first, []), ignore_emit)
   let after_archiving_second_bar =
-    timeframe.working_databar_archived(with_working(second, [first]))
+    timeframe.working_databar_archived(
+      with_working(second, [first]),
+      ignore_emit,
+    )
 
   let assert Some(archived_bar) = after_archiving_second_bar.archived_databar
   assert archived_bar.idx == 1
   assert archived_bar.close == 11.0
+}
+
+fn ignore_emit(t: timeframe.Timeframe) -> Nil {
+  let _ = t
+  Nil
 }

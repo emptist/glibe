@@ -74,8 +74,9 @@ pub fn pipeline_steps_shape_test() {
   let _plain: List(fn(Timeframe) -> Timeframe) = [
     timeframe.bar_admitted,
     timeframe.apply_manual_strategy,
-    timeframe.working_databar_archived,
   ]
+  let _archive_step: fn(Timeframe, fn(Timeframe) -> Nil) -> Timeframe =
+    timeframe.working_databar_archived
   Nil
 }
 
@@ -1050,8 +1051,13 @@ pub fn timeframe_archived_inserts_by_idx_test() {
   let working_databar = listed_databar(41)
   let timeframe =
     Timeframe(..empty_timeframe(), working_databar: Some(working_databar))
-  let updated = timeframe.working_databar_archived(timeframe)
+  let updated = timeframe.working_databar_archived(timeframe, ignore_emit)
   assert updated.working_databar == None
   assert dict.get(updated.databar_dict, 41) == Ok(working_databar)
+  Nil
+}
+
+fn ignore_emit(t: Timeframe) -> Nil {
+  let _ = t
   Nil
 }
