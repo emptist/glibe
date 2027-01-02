@@ -36,13 +36,13 @@
 //// LIVE; data moves → this Value is recomputed → the view is its
 //// projection. No actor, scheduler, clock, poll or monitor belongs here.
 ////
-//// Birth of a missing broker belongs to the ingest boundary (R64 / R86):
-//// `Broker` is a provider variant (`BinanceBroker` or `IBBroker`), and the
-//// provider is known at the feed route, which supplies `missing_broker` to
-//// `ingest_sourcebar` (`22-05-TIMEFRAME-CONTRACT.md` §4). This level provides
-//// the pure `get_broker(..)` / `put_broker(..)` pair over its ONE `brokers`
-//// Dict (R50); a missing key is `Error(Nil)`. There is no `DeskId` and no
-//// second Desk.
+//// Birth of a missing `Broker` belongs to composition-root startup wiring
+//// in `main` (R64 / R86 / R120.2): `Broker` is a provider variant
+//// (`BinanceBroker` or `IBBroker`), known where `main` registers a broker's
+//// workers; per-bar SourceBar business lives in the `Timeframe` layer (R119).
+//// This module provides only the pure `get_broker(..)` / `put_broker(..)`
+//// pair over its ONE `brokers` Dict (R50); a missing key is `Error(Nil)`.
+//// There is no `DeskId` and no second Desk.
 
 import gleam/dict.{type Dict}
 import glibe/broker.{type Broker}

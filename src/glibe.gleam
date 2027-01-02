@@ -17,8 +17,10 @@ import gleam/dict
 import gleam/erlang/process.{type Subject}
 import glibe/api/interval.{type Interval}
 import glibe/api/symbol.{type Symbol}
+import glibe/broker
 import glibe/desk.{type Desk, Desk}
 import glibe/id.{type BrokerId}
+import glibe/instrument
 import glibe/timeframe.{type Timeframe}
 
 /// Message carrying one completed `Timeframe` slot computation back to
@@ -50,8 +52,17 @@ pub fn merge_timeframe(
   desk: Desk,
   update: TimeframeSlotUpdate,
 ) -> Result(Desk, MergeError) {
-  // 22-18 Step B skeleton: body filled in GREEN.
-  Ok(desk)
+  case desk.get_broker(desk, update.broker_id) {
+    Error(Nil) -> Error(MergeErrorBrokerMissing(update.broker_id))
+    Ok(found_broker) -> {
+      let updated_instrument =
+        broker.instrument_at(found_broker, update.symbol)
+        |> instrument.put_timeframe(update.interval, update.timeframe)
+      let updated_broker =
+        broker.put_instrument(found_broker, update.symbol, updated_instrument)
+      Ok(desk.put_broker(desk, update.broker_id, updated_broker))
+    }
+  }
 }
 
 /// Serial root-`Desk` merge loop running inside `main`'s BEAM process.

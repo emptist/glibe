@@ -83,7 +83,7 @@
 ////   most recent partial five-second bar"* — UNFINISHED snapshots. Because
 ////   `to_sourcebar` cannot mark IB `closed` as `Some(False)` honestly, adapters
 ////   wired in 22-11c MUST NOT feed `historicalDataUpdate` partial snapshots
-////   straight into `ingest_sourcebar`: they must compose/accumulate them to
+////   straight into `timeframe.sourcebar_ingested(..)`: they must compose/accumulate them to
 ////   period completion in provider space first (or carry explicit unclosed
 ////   marking when that adapter contract is designed).
 ////

@@ -10,7 +10,6 @@ src/glibe/broker.gleam:put_binance_account
 src/glibe/broker.gleam:put_ib_account
 src/glibe/broker.gleam:put_instrument
 src/glibe/desk.gleam:put_broker
-src/glibe/desk_ingest.gleam:ingest_sourcebar
 src/glibe/ib/sourcebar.gleam:accumulate
 src/glibe/ib/sourcebar.gleam:merged_ib_sourcebar
 src/glibe/instrument.gleam:put_timeframe
