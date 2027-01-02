@@ -10092,3 +10092,29 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
    - G2 / allowlist：~~预估 G2 31 / allowlist 32~~ **实测更正（2027-01-02 GREEN `19b2b5f`）**：删 `ingest_sourcebar` 虽使其出列，但 `desk_ingest` 原同时是 `sourcebar_gate`、`sourcebar_ingested`、`instrument.timeframe_at` 在 `src/` 的唯一调用方，退役它使这三者新进入 G2 ⇒ 实测 G2 **32 → 34**、`DEAD-CODE-ALLOWED.txt` 非注释 **33 → 35**（恰等于 G2 34 + `account_entry_applied`）。三者按 R116.3 如实登记入口/holder helper 理由待 L6 worker 泵接线，未写假调用；`main` 无 `src/` 调用者继续在 G2 与 allowlist（与基线一致）；`merge_timeframe` 有 `desk_loop` 读者不入 G2。
    - `sourcebar_gate` 位置不动：RULINGS:6840/6864 已明确 owner 裁定「`sourcebar_gate` 留在 `timeframe.gleam` 不动（R50 照旧）」，已核到出处。
    - Step B 临时 WAE 预算：**12**（基线 11 + `merge_timeframe` 骨架 `Ok(desk)` 未使用 `update` 参数 1 条），GREEN 回 **11**。不碰工作区既有的未提交 `.gitignore`（`.crush/`）改动。
+
+---
+
+## R120.3 — **`Desk` 在 `main` 生成与更新的复核：局部持有/串行合并留在 `main` 进程，消息契约与合并规则迁出 `glibe` 入口模块到 `src/desk_runtime.gleam`**（2027-01-02；owner 提问授权实判，结论为 AI 依 R114/R50 自裁，非 owner 逐字）
+
+**owner 提问原话（2027-01-02）**：
+> 还有99.96积分，所以你可以按照你的思路和计划继续，计划和思路已经存入文档了吧？
+> 在glibe main 中，Desk将是合适的生成和更新所在吗？如果不合适及时发现和修改，不要因为曾经是我的建议就当作是对的。
+
+### 1. 实判结论：区分「根值的持有位置」与「规则/契约类型的模块位置」
+- **合适的部分（保留，不因复核而翻案）**：根 `Desk` 作为**唯一根值**由 `main` 所在 BEAM 进程作局部循环状态持有并串行合并（R120.1 owner 原话 *"desk 可以放在整个项目的main函数里面"* 的核心）。
+  - 理由：R42「`Desk` 上面不再有东西」、R50「系统里只有一个 `Desk`」；worker 只持/算 `Timeframe` 不持 `Desk` 副本时，必须由唯一进程串行合并 `Timeframe` 槽位结果以消除并发旧快照覆盖（lost update）。`main` 进程天然常驻（`main` 返回则 `gleam run` 节点退出），其邮箱天然是串行化点，无需锁/ETS/全局可变变量。
+  - 实现关键：22-19 起 `main` 直接调用 `desk_runtime.desk_loop(initial_desk, updates)`（普通函数调用 + 尾递归，**不 spawn 新进程**），因此 `desk` 仍在 `main` 进程栈上、`process.receive_forever` 读的仍是 `main` 进程邮箱——「在 `main` 里持有与更新」在运行时语义上原封不动。
+- **不合适的部分（22-18 落地偏差，22-19 已改）**：把消息契约与合并规则放在 `src/glibe.gleam` **模块体内**有三处结构问题：
+  1. **`TimeframeSlotUpdate` 放 `glibe` 入口模块 ⇒ 下一批 worker 被迫反向 import 入口**。`TimeframeSlotUpdate` 是 worker → 根持有者之间必须双方共享的消息类型；它住在 `glibe` 里，则 worker 模块必须 `import glibe`，而 `main` spawn worker 又必须 `import` worker 模块 ⇒ 入口与 worker 互 import，直接违背 R120.1 §5「纯领域模块绝不 import `glibe` 根模块」的方向约束。这是 22-18 自己埋下、在写 R120.1 §5 时就与之冲突的矛盾。
+  2. **`merge_timeframe`（跨三层 spine 写回组合）不该住在入口 `main` 模块**：按 R120 §5，它是组合根接线组合函数（依次调各层公开 `put_*`），与入口生命周期编排是两件事；分开后 `glibe.gleam` 成为薄入口，`main` 只负责初始值装配、`new_subject()` 与进入循环。
+  3. **它也不能改放 `src/glibe/desk.gleam`**（复核时专门核了 R50 原文，`docs/RULINGS.md:2610-2635`）：owner 在 `put_timeframe_under` 上批 *"what? you ask a desk to do the things that should be done by the instrument? are you mad?"*（RULINGS:2624），裁定「一个模块只读写它自己那一层持有的 Dict」（RULINGS:2631-2632），`desk.gleam` 头注亦写明 *"NO function here walks from `Desk` down to `Timeframe`"*。故推翻「把 `merge_timeframe` 收进 `desk.gleam`」这一备选，保持 `desk.gleam` 只有 `Desk` type 与 `get_broker`/`put_broker` 原样不动（R120.1 §4「不写进 `desk.gleam`」这条 AI 解释恰好与 R50 一致，继续有效）。
+- **定案落点**：新建 **`src/desk_runtime.gleam`**（模块 `desk_runtime`，位于 `src/` 组合根运行时区，与 `src/view/` 平级，不在 `src/glibe/` 纯领域目录内，故 worker 或未来模块 import 它不污染领域依赖方向）承接 `TimeframeSlotUpdate`、`MergeError`、`merge_timeframe`（三者签名与函数体与 22-18 一字不差）以及 `desk_loop`（由私有提为 `pub`，签名 `(Desk, Subject(TimeframeSlotUpdate)) -> Nil`，循环体不变）。
+
+### 2. 本条修正/保留的既有条款边界（出处透明）
+- **修正**：R120.2 §1「纯合并函数与消息类型放组合根模块 `src/glibe.gleam`」的模块选择（当时 AI 自裁）改为放 `src/desk_runtime.gleam`；`src/glibe.gleam` 只保留 `pub fn main()`。R120.1 §2.4「`main` 只负责 `let` 初始 `Desk`、起 worker/窗口、构造 `emit` 闭包、跑 `receive` 循环」中的循环体改由 `desk_runtime.desk_loop` 承担，`main` 调用它并在同一进程执行该循环。
+- **不修正**：R120.1 的 owner 原话与核心（根 `Desk` 在 `main` 局部循环持有、worker 不持 `Desk` 副本、邮箱串行合并、view `emit` 不等根合并、纯领域模块不 import `glibe` 根模块）全部继续有效。`desk.gleam` 零改动（R50 不碰）。
+
+### 3. 22-19 实测与 R56 补证（2027-01-02）
+- 纯归属重构，无行为变更，既有 `desk_commit_test` 5 测试断言不改只改 import 模块名。六门禁全过：`gleam test` **`229 passed, no failures`**、WAE **11**（基线 8 IB + 3 `account_entry_applied`，零新增）、R107 **22**、DELETED-SYMBOLS 无残留、provider 边界 **32** 源文件（新增 `src/desk_runtime.gleam`）0 违规、G2 **34** / allowlist **35**（计数不变）。
+- R56 变异补证：对 `desk_runtime.merge_timeframe` 注入 M1（写回改为 `Ok(desk)`）⇒ **`226 passed, 3 failures`**（精确抓红）；恢复 `diff` 字节一致后，因 `cp` 恢复 mtime 未变导致首轮 `gleam test` 未重编（跑了旧变异 beam），隔秒 `touch src/desk_runtime.gleam` 确认 `Compiling glibe` 出现后复测 **`229 passed, no failures`**（再次验证 GDLTDD 关于恢复后确认重编日志的纪律）。

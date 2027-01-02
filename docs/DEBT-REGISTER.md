@@ -42,7 +42,7 @@
 
 | 函数 | 位置 | 欠的是什么 |
 |---|---|---|
-| `get_instrument` | `instrument.gleam` | 视图层读 Instrument（`get_broker` 自 22-18 起在 `src/glibe.gleam` 的 `merge_timeframe` 中有真实 `src/` 调用；本行 `get_instrument` 仍待外部视图调用方） |
+| `get_instrument` | `instrument.gleam` | 视图层读 Instrument（`get_broker` 自 22-18 起在 `merge_timeframe`（22-19 起位于 `src/desk_runtime.gleam`）中有真实 `src/` 调用；本行 `get_instrument` 仍待外部视图调用方） |
 | `get_binance_account` · `put_binance_account` | `broker.gleam:106/118` | 账户的读写（应用层） |
 | `string_to_symbol` · `string_to_broker_id` · `string_to_account_id` · `from_string` | `api/symbol.gleam` 等 | 外部字符串进模型的入口 |
 | `account_id_to_string` · `broker_id_to_string` | 同上 | 反向 |

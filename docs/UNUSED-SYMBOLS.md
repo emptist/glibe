@@ -75,8 +75,8 @@
 | `KdjHelper` | `src/glibe/kdj.gleam:42` | 模块内中间状态 helper | 仅 kdj 模块内部与测试使用（R103 helper record）；跨模块 src 引用 0 属正常内聚 |
 | `KdjWindow` | `src/glibe/kdj.gleam:49` | 模块内重扫参数 helper | 仅 kdj 模块内部使用（R107 收 dict/start/end 的 record）；正常内聚 |
 | `SigmaState` | `src/glibe/bollinger.gleam:56` | 模块内布林带中间状态 | 仅 bollinger 模块内部使用；正常内聚 |
-| `TimeframeSlotUpdate` | `src/glibe.gleam:29` | 组合根 `main` 合并消息 record | R120.2：worker/L6 完成后发给 `main` 的具名消息（4 字段无 tuple）；当前在 `src/glibe.gleam` 内部使用并被测试引用，跨模块 src 类型名引用实测为 0，等 L6 worker 模块跨模块 import 后移出 |
-| `MergeError` | `src/glibe.gleam:41` | 组合根合并错误闭集 type | R120.2：`merge_timeframe` 返回类型（构造子 `MergeErrorBrokerMissing`）；同上当前跨模块 src 类型名引用实测为 0 |
+| `TimeframeSlotUpdate` | `src/desk_runtime.gleam:35` | 组合根 `main` 合并消息 record | R120.2/R120.3（22-19 迁至 `desk_runtime`）：worker/L6 完成后发给 `main` 的具名消息（4 字段无 tuple）；当前在 `src/desk_runtime.gleam` 内部使用并被测试引用，跨模块 src 类型名引用实测为 0，等 L6 worker 模块跨模块 import 后移出 |
+| `MergeError` | `src/desk_runtime.gleam:47` | 组合根合并错误闭集 type | R120.2/R120.3（22-19 迁至 `desk_runtime`）：`merge_timeframe` 返回类型（构造子 `MergeErrorBrokerMissing`）；同上当前跨模块 src 类型名引用实测为 0 |
 | `MovingAverage` | `src/glibe/config.gleam:31` | 配置值 type | config.gleam 内部与字段使用；外部调用方多以字段访问，跨模块 src 类型名引用 0 |
 | `IndicatorSettings` | `src/glibe/config.gleam:42` | 配置常量 record | config.gleam 默认常量组装返回类型；settings_for 内部消费 |
 | `IntervalSettings` | `src/glibe/config.gleam:89` | interval 设置聚合 | record config.gleam settings_for 返回类型，databar_processing 内局部拆用（非 Timeframe 字段） |

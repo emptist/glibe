@@ -4,7 +4,16 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-02（当前最新 — 22-18 闭环：根 `Desk` 在 `main` 合并、SourceBar 入口归 Timeframe 层、旧 `desk_ingest` 退役）
+## 2027-01-02（当前最新 — 22-19 闭环：R120.3 `Desk` 生成/更新落点复核，契约与合并循环迁至 `src/desk_runtime.gleam`）
+
+- **owner 提问（2027-01-02）**：*"在glibe main 中，Desk将是合适的生成和更新所在吗？如果不合适及时发现和修改，不要因为曾经是我的建议就当作是对的。"*
+- **实判（R120.3）**：`main` 进程局部持有根 `Desk` 并串行合并**合适、保留**（`main` 直接调 `desk_runtime.desk_loop` 尾递归，不 spawn 新进程，`desk` 仍在 `main` 栈上、收的是 `main` 邮箱）；但把消息类型 `TimeframeSlotUpdate` 与合并函数 `merge_timeframe`/`desk_loop` 放在 `glibe` 入口模块内**不合适**（worker 发消息须 `import` 它，而 `main` spawn worker 又要 import worker ⇒ 循环依赖方向），也不能挪去 `desk.gleam`（撞 R50 禁 Desk 层下钻 Timeframe）。
+- **代码改动（纯归属重构，签名与逻辑零变化）**：新增 `src/desk_runtime.gleam`（`TimeframeSlotUpdate:35`、`MergeError:47`、`merge_timeframe:57`、`desk_loop:78`）；`src/glibe.gleam` 薄化为 `main:26`（构造初始 `Desk` + `new_subject()` + 调 `desk_runtime.desk_loop`）。测试仅改 `desk_commit_test.gleam` 的 import 与调用模块名指向 `desk_runtime`，断言未改。
+- **当前实测**：`229 passed, no failures`；六门禁全过；WAE **11**；R107 **22**；DELETED-SYMBOLS 无残留；provider 边界 **32** 文件 0 违规；G2 **34** / allowlist **35**（`UNUSED-SYMBOLS` §2 仍 **25** 项，仅更新两条路径行号）。
+- **R56 变异补证**：对搬迁后的 `desk_runtime.merge_timeframe` 注入 M1（合并返回 `Ok(desk)`）⇒ **`226 passed, 3 failures`**（精确红）；恢复 `diff` 字节一致后按当前时间 `touch` 源文件并确认 `Compiling glibe` 真重编 ⇒ 复测 **`229 passed, no failures`**（坑：直接 `cp` 恢复 mtime 未变会让 Gleam 增量编译跳过重编，第一次复测跑了旧变异 beam `226/3`，已纠正）。
+- **下一步**：L6 Timeframe worker 泵与 `main` 启动接线（启动时用 `desk.put_broker` 注册初始 `Broker`、spawn worker 传 `updates` Subject、为窗口构造捕获 Plushie `Instance` 的 `emit` 闭包），接上后 `sourcebar_gate`/`sourcebar_ingested` 退出 G2。
+
+## 2027-01-02（历史 — 22-18 闭环：根 `Desk` 在 `main` 合并、SourceBar 入口归 Timeframe 层、旧 `desk_ingest` 退役）
 
 - **owner 依据**：R119（19:38 Timeframe 层入口 + 归档内 emit）→ R120（19:49 牵一发而动全身沿 type value 更新回 `Desk`，关注点 ①何时变整体 Desk ②SourceBar 为何放到 Desk 层，授权 AI 实判）→ R120.1（19:52 逐字：「desk 可以放在整个项目的main函数里面」）。
 - **落地代码**：`src/glibe.gleam` 现持有 `TimeframeSlotUpdate`（4 具名 key/bar 字段）、`MergeError`（`MergeErrorBrokerMissing(BrokerId)`）、纯合并 `merge_timeframe(desk, update) -> Result(Desk, MergeError)`（2 参数，只调 `broker.instrument_at` + `instrument.put_timeframe` + `broker.put_instrument` + `desk.put_broker`，**无 SourceBar gate、无 `missing_broker`、零 `databar_dict` 查询**）、私有 `desk_loop`（`process.receive_forever` 串行合并）与 `main`（在函数内构造初始 `Desk` 和 `Subject` 并循环）。`merge_timeframe` 由 `desk_loop` 在 `src/` 真实调用。

@@ -20,8 +20,10 @@ Current reality (2027-01-02): the pure domain code lives in `src/glibe/` (`api/`
 `indicator` `sma` `bollinger` `kdj` `leaf` `branch` `move` `config` `id`
 `sourcebar_export` `action`) and never imports Plushie or `bar_stream_chart`. `src/view/`
 holds the one-way UI output boundary (R116.6/R117): `chart_projection`, `branch_projection`,
-and `chart_app`. `src/glibe.gleam` holds `main` and the ONE root `Desk` merge loop (R120.1/R120.2:
-the former `desk_ingest` module was retired on 2027-01-02; SourceBar processing stays in the
+and `chart_app`. `src/glibe.gleam` holds `main` (which builds the initial `Desk` and calls `desk_runtime.desk_loop`
+on `main`'s own BEAM process), and `src/desk_runtime.gleam` holds the `TimeframeSlotUpdate` message
+contract, `MergeError`, `desk_loop` and pure `merge_timeframe` (R120.1/R120.2/R120.3: the former
+`desk_ingest` module was retired on 2027-01-02; SourceBar processing stays in the
 `Timeframe` layer and completed `Timeframe` slots are merged back into `main`'s `Desk` via
 `merge_timeframe`). The VU layer was deleted on
 2026-11-27; the empty leftover `src/plushie_view/` / `src/plushie_update/` and the unreferenced
