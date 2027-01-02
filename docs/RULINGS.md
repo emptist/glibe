@@ -10071,3 +10071,24 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 3. **与 R119 `emit` 的分工不变**：`emit` 闭包由 `main` 在接线时构造并捕获目标 Plushie `Instance`（闭包里从 `archived_timeframe.archived_databar` 取 bar 调 `plushie.dispatch_event`），作为参数传进 `sourcebar_ingested` → `working_databar_archived`。归档瞬间 view 立即更新，**不经过 `main` 的 `receive` 邮箱排队、不等根 `desk` 合并完成**；`main` 循环随后（或并发的消息到达时）再把新 `Timeframe` 槽位合并进局部 `desk`。
 4. **可测试性约束（GDLTDD）**：`main` 本身是会阻塞/常驻的组合根入口，**单测绝不直接调 `main()` 去测无限循环**；把 `main` 循环里「收到一条完成的 `Timeframe` 槽位更新 ⇒ 在最新 `Desk` 上 spine 写回出新 `Desk`」的纯合并步骤拆成普通纯函数（组合接线性质，只调各层 `put_*`，不含 gate/SourceBar 业务、不写进 `desk.gleam` 越层模块函数），单测 RED→GREEN 直接测这个纯合并函数 + Timeframe 入口契约；`main` 只负责 `let` 初始 `Desk`、起 worker/窗口、构造 `emit` 闭包、跑 `receive` 循环调用该纯函数。
 5. **依赖方向单向**：`src/glibe.gleam`（`main`）import 领域模块与各出口；纯领域模块（`timeframe`/`instrument`/`broker`/`desk`）**绝不 import `glibe` 根模块或反向找 `main`**。
+
+---
+
+## R120.2 — **22-18 Step 0 定案：根合并函数与消息类型落 `src/glibe.gleam`、退役被取代的 `desk_ingest` 模块**（AI 依 R114 自裁，2027-01-02；非 owner 逐字）
+
+在 R120（含 R120.1）框架下，把 `22-18-PLAN.md` 留给 Step 0 定的具体选择一次定死并写明理由：
+1. **纯合并函数放组合根模块 `src/glibe.gleam`（模块名 `glibe`）**：
+   - 签名 `merge_timeframe(desk: Desk, update: TimeframeSlotUpdate) -> Result(Desk, MergeError)` —— **恰 2 参数、返回非 tuple** ⇒ 不进 R107 候选，无需往 `SPLIT-TYPE-ALLOWED.txt` 加条目。
+   - 消息类型 `TimeframeSlotUpdate(broker_id: BrokerId, symbol: Symbol, interval: Interval, timeframe: Timeframe)`：record 具名字段装完整 `Timeframe` type（R103 禁的是无名数字/tuple 槽位，具名消息 record 合规；`interval` 是槽位 key，因 `Timeframe` 与 `DataBar` 都无 `interval` 字段，R23）。
+   - 错误闭集 `MergeError`（R13/R21）构造子 `MergeErrorBrokerMissing(BrokerId)`：根合并遇到未在 `Desk.brokers` 里注册的 `broker_id` 时返回 `Error`（不默认造 `Broker`、不静默丢弃假装成功）；`Broker` 的出生在 `main` 启动接线时完成（`desk.put_broker`），不再像 `missing_broker` 那样塞在每根 bar 的请求里。`Instrument` 槽位内 `put_timeframe` 写回只换本 `interval` 槽，兄弟 interval、兄弟 `Instrument` 与 `Broker.accounts` 全部保留。
+2. **`main` 持有并循环合并根 `Desk`**（落实 R120.1）：私有 `desk_loop(desk, updates)` 用 `process.receive_forever(from: updates)` 阻塞取消息 → 调 `merge_timeframe(desk, update)`（`Ok` 用新 `desk` 递归，`Error` 保持原 `desk` 递归）。`main` 构造初始 `Desk(brokers: dict.new())` 与 `Subject` 后进入循环。单测只测 `merge_timeframe` 纯函数与 Timeframe 入口契约，**不调 `main()`**。`merge_timeframe` 由 `desk_loop` 在 `src/` 真实调用 ⇒ 不进 G2 无读者候选。
+3. **退役 `desk_ingest` 模块（属设计取代，非 R116.3 的「闲置清理误删」）**：
+   - 理由：R120 已判定把 SourceBar 塞进 `IngestRequest` 走 `Desk -> Desk` 路由本身定位错误（越层 gate/准入、`missing_broker` 混装、`expected_idx` 查 `databar_dict`）。22-17 只是给它透传 `emit` 作过渡；若只改内部实现却保留 `ingest_sourcebar(desk, IngestRequest(... sourcebar ...))` 签名，SourceBar 依然直接放在 Desk 层入口签名里，违背 R120 第 2 点。Timeframe 层入口 `sourcebar_gate(..)` → `sourcebar_ingested(tf, qualified, emit)`（R95/R119）+ 组合根纯合并 `merge_timeframe(..)` 已完整覆盖其正当能力，保留旧模块只会留下两个口径。
+   - 因此按 GDLTDD **在纯 `test/` RED commit 删除被取代的旧测试**（`test/desk_ingest_test.gleam` 与 `archive_emit_test.gleam` 中 `desk_ingest_route_also_emits_at_archive_point_once_test`；原测试中仍有价值的「不覆盖既有 broker accounts」「连续 idx 推进」由新契约测试直接对新接口断言覆盖，不改名冒充旧测试——守 F2），在纯 `src/` GREEN commit 删除 `src/glibe/desk_ingest.gleam`。
+   - 防复活登记：把 `ingest_sourcebar` 加进 `docs/DELETED-SYMBOLS.txt`（脚本实测只扫 `src`/`test`），同步清理 `src/glibe/desk.gleam` 与 `src/glibe/ib/sourcebar.gleam` 注释里的旧函数名残留（R83 正面陈述）。
+4. **实测预算口径（GREEN 后预期）**：
+   - 测试数：基线 235 − `desk_ingest_test` 10 个 − `archive_emit_test` 旧路由 1 个 + 新契约测试 5 个 = **229**（以实测为准）。
+   - R107 允许清单：删 `src/glibe/desk_ingest.gleam:ingest_sourcebar` 一行 ⇒ **23 → 22**（`merge_timeframe` 2 参数不入列，`sourcebar_ingested` 仍 3 参数透传闭包保留）。
+   - G2 / allowlist：`ingest_sourcebar` 出列 ⇒ G2 **32 → 31**、`DEAD-CODE-ALLOWED.txt` 非注释 **33 → 32**；`main` 无 `src/` 调用者继续在 G2 与 allowlist（与基线一致）；`merge_timeframe` 有 `desk_loop` 读者不入 G2。
+   - `sourcebar_gate` 位置不动：RULINGS:6840/6864 已明确 owner 裁定「`sourcebar_gate` 留在 `timeframe.gleam` 不动（R50 照旧）」，已核到出处。
+   - Step B 临时 WAE 预算：**12**（基线 11 + `merge_timeframe` 骨架 `Ok(desk)` 未使用 `update` 参数 1 条），GREEN 回 **11**。不碰工作区既有的未提交 `.gitignore`（`.crush/`）改动。
