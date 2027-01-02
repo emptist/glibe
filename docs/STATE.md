@@ -4,6 +4,8 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
+> **下一批入口（2027-01-02 交接）**：新会话直接读 **`.planning/NEXT-SESSION-L6.md`**——含 L6 worker 泵/启动接线的 6 条源码+FFI review 修正（worker `inbox` 须在 worker 进程内 `new_subject` 握手、`process.spawn` 实为 link、`main` 禁 `plushie.wait` 等）、22-21 GDLTDD 步骤、门禁与变异矩阵、可直接复制的新会话 prompt。
+
 ## 2027-01-02（当前最新 — 22-20 闭环：R121 BEAM `spawn` 不禁止 + R120.4 撤并 `desk_runtime` 回 `desk.gleam`）
 
 - **owner 两条指示（2027-01-02）**：①*"BEAM语境里面的spawn我不禁止，我禁止的是Nodejs语境里的spawn函数，会造成资源耗竭。"* ②*"你评估一下，desk_runtime module 有必要从 desk module 分离出来吗？"*
