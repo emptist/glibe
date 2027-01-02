@@ -35,4 +35,4 @@ allow src/glibe/databar.gleam :: next_idx 本身已经多余
 # 明说"字段已删"的行：说的是删除这件事本身，是真的。
 allow src/glibe/api/sourcebar.gleam :: field is gone
 allow test/glibe/sourcebar_handover_test.gleam :: does NOT come from
-ingest_sourcebar —— 22-18 / R120：AI 方案乙 Desk 层 SourceBar 入口退役，单根入口归 Timeframe 层 sourcebar_ingested，根 Desk 合并归 src/desk_runtime.gleam merge_timeframe
+ingest_sourcebar —— 22-18 / R120：AI 方案乙 Desk 层 SourceBar 入口退役，单根入口归 Timeframe 层 sourcebar_ingested，根 Desk 合并归 src/glibe/desk.gleam merge_timeframe

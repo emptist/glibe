@@ -1,5 +1,7 @@
 # 22-19 SUMMARY — R120.3 根 `Desk` 生成/更新落点复核与 `src/desk_runtime.gleam` 拆分（DONE 2027-01-02）
 
+> **后续修订注记（22-20 / R120.4）**：本批短暂拆出的 `src/desk_runtime.gleam` 已于同日 22-20 经 owner 提问复核后合并回 `src/glibe/desk.gleam`（`TimeframeSlotUpdate`/`MergeError`/`merge_timeframe`），私有 `desk_loop` 放回 `src/glibe.gleam` 紧邻 `main`。本文保留作历史过程记录，当前模块结构以 R120.4 为准。
+
 ## 结论（详见 `docs/RULINGS.md` R120.3）
 - **保留（合适）**：唯一根 `Desk` 在 `main` 进程作局部循环状态持有并串行合并（R120.1 owner 核心直觉正确）。`main` 直接调用 `desk_runtime.desk_loop`（普通函数调用尾递归、不 spawn 新进程），`desk` 在 `main` 栈上、收 `main` 邮箱。
 - **修正（不合适的三处）**：

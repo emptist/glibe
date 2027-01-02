@@ -4,7 +4,17 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-02（当前最新 — 22-19 闭环：R120.3 `Desk` 生成/更新落点复核，契约与合并循环迁至 `src/desk_runtime.gleam`）
+## 2027-01-02（当前最新 — 22-20 闭环：R121 BEAM `spawn` 不禁止 + R120.4 撤并 `desk_runtime` 回 `desk.gleam`）
+
+- **owner 两条指示（2027-01-02）**：①*"BEAM语境里面的spawn我不禁止，我禁止的是Nodejs语境里的spawn函数，会造成资源耗竭。"* ②*"你评估一下，desk_runtime module 有必要从 desk module 分离出来吗？"*
+- **R121（owner law）**：BEAM `process.spawn` 不禁止，是 L6 并发 worker 正规机制；禁的是 Node.js `spawn`。22-19 文档里把「不 spawn 新进程」加粗当卖点的措辞已清理为中性事实（`desk_loop` 在 `main` 同进程内执行 ⇒ 共享 `main` 邮箱）。
+- **R120.4（AI 评估自裁，非 owner 逐字改 R50）**：`desk_runtime` 单独成模块**没必要** ⇒ 已删除 `src/desk_runtime.gleam`：
+  - `TimeframeSlotUpdate`（`src/glibe/desk.gleam:84`）、`MergeError`（`:96`）、`merge_timeframe`（`:107`）并入 **`src/glibe/desk.gleam`**（它们就是 `Desk` 值的纯更新，R81 同归属；内部只组合各层公开 `put_*`，不直接改下层 Dict，区别于 R50 批的 `put_timeframe_under`）。
+  - `desk_loop` 作**私有函数**放回 `src/glibe.gleam`（`main` 在 `:38`）紧邻 `main`（`receive_forever` 循环是 actor 侧，按 R33 不进 `desk.gleam`）。同进程尾递归执行，根 `Desk` 仍在 `main` 进程栈上。
+  - worker 届时 `import glibe/desk` 拿消息契约，不 import `glibe` 入口模块，无反向依赖问题。
+- **当前实测**：`229 passed, no failures`；六门禁全过；WAE **11**；R107 **22**；DELETED-SYMBOLS 无残留；provider 边界 **31** 源文件 0 违规；G2 **34** / allowlist **35**。`UNUSED-SYMBOLS` §2 因 `TimeframeSlotUpdate` 获 `glibe.gleam` 类型引用移出而由 25 变 **24**（`DEBT-REGISTER` 索引同步）。M1 变异在最终 `desk.gleam` 上（确认 `Compiling glibe` 真重编）跑出 **`226 passed, 3 failures`**，恢复字节一致并 touch 重编后回 **`229 passed`**。工作区原有 `.gitignore` 未提交改动仍未触碰。
+
+## 2027-01-02（历史 — 22-19 闭环：R120.3 `Desk` 生成/更新落点复核，契约与合并循环迁至 `src/desk_runtime.gleam`；模块落点已被同日 22-20 R120.4 取代）
 
 - **owner 提问（2027-01-02）**：*"在glibe main 中，Desk将是合适的生成和更新所在吗？如果不合适及时发现和修改，不要因为曾经是我的建议就当作是对的。"*
 - **实判（R120.3）**：`main` 进程局部持有根 `Desk` 并串行合并**合适、保留**（`main` 直接调 `desk_runtime.desk_loop` 尾递归，不 spawn 新进程，`desk` 仍在 `main` 栈上、收的是 `main` 邮箱）；但把消息类型 `TimeframeSlotUpdate` 与合并函数 `merge_timeframe`/`desk_loop` 放在 `glibe` 入口模块内**不合适**（worker 发消息须 `import` 它，而 `main` spawn worker 又要 import worker ⇒ 循环依赖方向），也不能挪去 `desk.gleam`（撞 R50 禁 Desk 层下钻 Timeframe）。

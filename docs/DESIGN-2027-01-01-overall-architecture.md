@@ -31,7 +31,7 @@ L4 交易边界（按 broker API） price_filter（手动先拦）+ 各 broker �
 L3 纯领域 holder 树与管道   Desk → Broker → Instrument → Timeframe（外管 + 内管直管）
         │  Timeframe 内算 indicator → leaf → branch → action
         ▼
-L2 标准 SourceBar 门与 Timeframe 入口  sourcebar_gate → sourcebar_ingested（Timeframe 层）；根 Desk 合并 = src/desk_runtime.gleam merge_timeframe（main 循环内串行调用）
+L2 标准 SourceBar 门与 Timeframe 入口  sourcebar_gate → sourcebar_ingested（Timeframe 层）；根 Desk 合并 = src/glibe/desk.gleam merge_timeframe（main 循环内串行调用）
         ▲  只收标准 SourceBar（9 变体）；provider 原生类型到 L1 为止
         │
 L1 数据源各自边界           Binance（REST klines / WS kline） · IB（5s realTimeBars / 历史 / 21 变体合成）
@@ -65,7 +65,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
    - **输入信息**：自动路径消费分析产出的 `Action`；手动路径用 branch 的进出 bar（owner R11 与 R116.2）。具体下单请求/撤单/回报/账户持仓字段**一律来自 Binance 官方 API 研究（22-13）**，参考 seib 与 ibOptions 的真实交易实现；**禁止预抽象通用 `Order`/`Fill`/`AccountEntry`**（「这不是 OOP」）。
    - 现有 `trading/trading_management.gleam` 的 `AccountEntry` / `account_entry_applied` 按 R115.1 暂停填体（3 条 WAE 挂账），22-13 裁定去留；IB 账户/交易细节同样等各自 provider 接线期，不提前展开。
 5. **L5 Plushie UI 输出边界（R116.6，本次正式纳入整体架构）**：见 §2 专节。
-6. **L6 组合根与 BEAM 进程拓扑**：见 §3 专节。`src/glibe.gleam` 是 owner 指定的 app `main` 落点（owner 2026-11-27）与唯一根 `Desk` 的持有处（owner R120.1，2027-01-01 19:52）；22-18 落地 `main` 持有根 `Desk` 串行合并，22-19（R120.3）把消息契约与合并循环迁至 `src/desk_runtime.gleam`、`main` 保持薄入口直接调用（仍同进程尾递归持有根 `Desk`）；外部 provider 泵 / Timeframe worker spawn 与 Plushie 多实例挂载待后续 L6 进程泵接线。
+6. **L6 组合根与 BEAM 进程拓扑**：见 §3 专节。`src/glibe.gleam` 是 owner 指定的 app `main` 落点（owner 2026-11-27）与唯一根 `Desk` 的持有处（owner R120.1，2027-01-01 19:52）；22-18 落地 `main` 持有根 `Desk` 串行合并；22-20（R120.4，取代 22-19 短暂拆出的 `desk_runtime`）定案：`TimeframeSlotUpdate`/`MergeError`/`merge_timeframe` 归 `src/glibe/desk.gleam`，私有 `desk_loop` 邮箱循环归 `src/glibe.gleam` 紧邻 `main`（同进程尾递归共享 `main` 邮箱）；BEAM `process.spawn` 不禁止（R121，owner 明确禁的是 Node.js `spawn`）。外部 provider 泵 / Timeframe worker spawn 与 Plushie 多实例挂载待后续 L6 进程泵接线。
 
 ---
 
@@ -119,22 +119,21 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 2. **三个外部泵与两个出口**：
    - 三个数据源泵：Binance REST 回补 + WS 实时（L1）、IB TWS 5s 实时 + 历史回补（L1）、ETF 文件回放（L1/出口，`sourcebar_export.read`）。
    - 两个消费出口：分析归档驱动 Plushie View（L5，只读投影 + `bar_stream_chart` 增量）与交易边界（L4，价格把关 + broker API 下单适配）。
-3. **组合根 `src/glibe.gleam` `main` 与 `src/desk_runtime.gleam`（唯一根 `Desk` 的持有循环在 `main` 进程，契约与合并规则住 `desk_runtime`，R120.1 / R120.2 / R120.3）**：
-   - **持有根 `Desk`**：`main`（`src/glibe.gleam:26`）内构造 `Desk(brokers: dict.new())` 并直接调用 `desk_runtime.desk_loop(desk, updates)`——`desk_loop` 尾递归**不 spawn 新进程**，因此 `desk` 作为局部循环状态仍只活在 `main` 所在 BEAM 进程的栈上，是 R50「系统里只有一个 `Desk`」与 R42「`Desk` 上面不再有东西」的唯一根值所在。
-   - **串行合并提交**：`desk_runtime.desk_loop`（`src/desk_runtime.gleam:78`）用 `process.receive_forever(from: updates)` 接收 `TimeframeSlotUpdate`（`broker_id`/`symbol`/`interval`/`timeframe` 4 具名字段，`src/desk_runtime.gleam:35`），调纯合并函数 `merge_timeframe(desk, update) -> Result(Desk, MergeError)`（`src/desk_runtime.gleam:57`，只调 `broker.instrument_at` + `instrument.put_timeframe` → `broker.put_instrument` → `desk.put_broker` spine 写回，零 SourceBar/gate/`databar_dict` 逻辑）在最新 `desk` 上写回并递归替换局部 `desk`；未注册 `broker_id` 返回 `MergeErrorBrokerMissing`（`desk_loop` 遇 `Error` 保持当前 `desk`）。单测测 `merge_timeframe` 纯函数与 Timeframe 入口契约，不调无限循环的 `main()`。
-   - **为何不放在 `desk.gleam` 或 `glibe.gleam` 模块体内（R120.3）**：R50 禁止 `Desk` 模块函数从 `Desk` 下钻到 `Timeframe`（故不进 `desk.gleam`）；而 worker 若要发 `TimeframeSlotUpdate` 又得 import 它所在模块，`main` spawn worker 时若两者同住 `glibe` 入口模块就会造成入口与 worker 互 import（故不进 `glibe.gleam` 模块体，只把「局部状态调用」留在 `main`）。
+3. **组合根 `src/glibe.gleam` `main` 与 `src/glibe/desk.gleam`（根 `Desk` 纯更新归 `desk.gleam`，邮箱循环与持有在 `main` 进程，R120.1 / R120.4）**：
+   - **持有根 `Desk`**：`main`（`src/glibe.gleam:38`）内构造 `Desk(brokers: dict.new())` 并调用同模块私有 `desk_loop(desk, updates)`——`desk_loop` 尾递归跑在 `main` 所在 BEAM 进程内，`desk` 作为局部循环状态只活在 `main` 进程栈上，是 R50「系统里只有一个 `Desk`」与 R42「`Desk` 上面不再有东西」的唯一根值所在。
+   - **串行合并提交**：`desk_loop`（`src/glibe.gleam:26`）用 `process.receive_forever(from: updates)` 接收 `TimeframeSlotUpdate`（`broker_id`/`symbol`/`interval`/`timeframe` 4 具名字段，`src/glibe/desk.gleam:84`），调 `desk.gleam` 中的纯合并函数 `merge_timeframe(desk, update) -> Result(Desk, MergeError)`（`src/glibe/desk.gleam:107`，只调 `broker.instrument_at` + `instrument.put_timeframe` → `broker.put_instrument` → `desk.put_broker` spine 写回，零 SourceBar/gate/`databar_dict` 逻辑）在最新 `desk` 上写回并递归替换局部 `desk`；未注册 `broker_id` 返回 `MergeErrorBrokerMissing`（`desk_loop` 遇 `Error` 保持当前 `desk`）。单测测 `merge_timeframe` 纯函数与 Timeframe 入口契约，不调无限循环的 `main()`。
+   - **归属划分（R120.4，owner 2027-01-02 提问评估后定案）**：`merge_timeframe` 返回 `Result(Desk, ...)`、与 `put_broker` 一样属于 `Desk` 的纯更新（R81 同一归属），故与契约、错误类型同归 `desk.gleam`；内部只组合各层公开 `put_*`、不直接改下层 Dict，故不属 R50 批的「Desk 替 Instrument 干活」（`put_timeframe_under`）。而 `desk_loop` 是 `receive_forever` actor 循环，按 R33 不放进 `desk.gleam`，留 `main` 文件。worker `import glibe/desk` 拿契约，不 import `glibe` 入口模块。
    - **接线职责（后续 L6 接线批次）**：读用户配置（`config.gleam`）、在启动接线时用 `desk.put_broker` 注册各 provider `Broker`、启动 Plushie `Instance` 与数据泵/Timeframe worker 进程、为每个目标窗口构造捕获 `Instance` 的 `emit` 闭包传给 Timeframe 入口（归档内触发 view，不经 `main` 邮箱排队）。`main` 里不写指标/策略算术，纯领域模块不反向 import `glibe` 根模块。
 
 ---
 
-## 4. 全仓 32 个源文件在整体架构中的归属总表（22-19 实测）
+## 4. 全仓 31 个源文件在整体架构中的归属总表（22-20 实测）
 
-> 共 27 个 `src/glibe/` 下（含根层领域模块） `.gleam` 文件 + 1 个根入口 `src/glibe.gleam` + 1 个 22-19 新增组合根运行时 `src/desk_runtime.gleam` + 3 个 `src/view/*.gleam` = **32** 个源文件（与 `check-provider-boundary.sh` 实测扫描 32 个源文件一致；`desk_ingest.gleam` 已于 22-18 退役删除）。按 R116.7，已有细节非必要不改，先归位看清全局。
+> 共 27 个 `src/glibe/` 下（含根层领域模块） `.gleam` 文件 + 1 个根入口 `src/glibe.gleam` + 3 个 `src/view/*.gleam` = **31** 个源文件（与 `check-provider-boundary.sh` 实测扫描 31 个源文件一致；`desk_ingest.gleam` 于 22-18 退役删除，22-19 短暂新增的 `desk_runtime.gleam` 已于 22-20 合并回 `desk.gleam`）。按 R116.7，已有细节非必要不改，先归位看清全局。
 
 | 层 | 现有模块文件 | 整体架构定位与当前状态 |
 |---|---|---|
-| L6 组合根入口 | `src/glibe.gleam` | 薄 app `main`：构造初始根 `Desk` 与 `Subject` 并调用 `desk_runtime.desk_loop`（局部循环状态在 `main` 进程） |
-| L6 组合根合并运行时 | `src/desk_runtime.gleam` | `TimeframeSlotUpdate`/`MergeError`/`merge_timeframe`/`desk_loop`（22-19 R120.3 自 `glibe.gleam` 模块体迁入） |
+| L6 组合根入口 | `src/glibe.gleam` | app `main` 与私有 `desk_loop` 邮箱循环（`main` 进程局部持有根 `Desk`；R120.4） |
 | L1 标准原料契约（跨源标准） | `api/sourcebar.gleam`、`api/interval.gleam`、`api/symbol.gleam` | 标准 `SourceBar` 9 变体、`Interval` 9 变体闭集（R13/R21）、`SourceBarRejection`、`Symbol` 与转换构造；纯契约 |
 | L1 Binance 边界 | `binance/kline.gleam`、`binance/history.gleam`、`binance/realtime.gleam` | REST `BinanceKline`→`SourceBar`（`to_sourcebar`）、WS `BinanceRealtimeKline`→`SourceBar`（`realtime_kline_to_sourcebar`）、历史 `fetch_klines`/`decode_klines`/`server_time`、WS `BinanceStream` 参数；`history`/`realtime` 暂为外部接线入口（`UNUSED-SYMBOLS.md` §三登记） |
 | L1 IB 边界 | `ib/sourcebar.gleam`、`ib/account.gleam` | 21 变体 `IbSourceBar`、源侧 5s→大周期 `accumulate`、`to_sourcebar`、IB 历史/实时骨架（8 条基线 WAE 所在，**整体架构期不填细节**，留待 IB 接线子批）；`ib/account` 按 provider 自身形状保留 |
@@ -171,7 +170,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 
 **整体架构复核说明**：
 - 六层边界图与 L5 UI 内部三层（纯转换 / 纯投影 / Plushie MVU 壳）的职责划分按本文执行审阅。
-- **多进程拓扑根 `Desk` 归属已由 owner 裁定并经 22-19 复核细化（R120.1/R120.2/R120.3，2027-01-01 19:52 起）**：唯一根 `Desk` 作为局部循环状态放在 `src/glibe.gleam` `main` 进程栈上（`main` 调 `desk_runtime.desk_loop` 同进程尾递归）；worker 只持/算各自 `Timeframe` 槽位（不持 `Desk` 副本），完成后发 `TimeframeSlotUpdate`（类型住 `src/desk_runtime.gleam`）送回 `main` 串行 `merge_timeframe` 合并；view 由归档步内 `emit` 即时触发。下方 §6 甲/乙对比保留作历史取舍记录，实际执行以 R120.1/R120.3 为准。
+- **多进程拓扑根 `Desk` 归属已由 owner 裁定并经 22-20 复核细化（R120.1/R120.4，2027-01-01 19:52 起）**：唯一根 `Desk` 作为局部循环状态放在 `src/glibe.gleam` `main` 进程栈上（私有 `desk_loop` 同进程尾递归）；worker（BEAM 进程，`process.spawn` 允许，R121）只持/算各自 `Timeframe` 槽位（不持 `Desk` 副本），完成后发 `TimeframeSlotUpdate`（类型住 `src/glibe/desk.gleam`）送回 `main` 串行 `desk.merge_timeframe` 合并；view 由归档步内 `emit` 即时触发。下方 §6 甲/乙对比保留作历史取舍记录，实际执行以 R120.1/R120.4 为准。
 
 ---
 

@@ -24,11 +24,16 @@
 //// (R42 / R49 / R50): `Desk` IS the Value, not a product of a
 //// layer above it.
 ////
-//// That is why NO function here walks from `Desk` down to `Timeframe`.
 //// `timeframe_under` and `put_timeframe_under` are DELETED (R50): the
-//// first had no caller, the second made the root do a leaf's work.
-//// Each level calls its OWN read / write pair (R38); a caller holding
-//// the keys reaches the owning `Instrument` level by level.
+//// first had no caller, the second made the root do a leaf's work by
+//// bypassing the lower levels' own write pairs.
+//// R120.4 (22-20, `22-20-PLAN.md`): `merge_timeframe(..)` lives here because
+//// it IS a pure `Desk` update (`Desk -> Desk`), and inside it every level
+//// writes its OWN Dict only through that level's own `put_*` function
+//// (`instrument.put_timeframe` -> `broker.put_instrument` -> `desk.put_broker`)
+//// — it never reaches into a lower Dict directly. `desk_loop` (the
+//// `receive_forever` mailbox loop) is process-side and stays next to `main`
+//// in `src/glibe.gleam` (R33: no actor in this module).
 ////
 //// R37 / R23: identity is the holder's key, so `Broker` never stores its
 //// `BrokerId`. R36: no `Market` gap. R20: a dashboard is a VIEW of this
@@ -45,8 +50,12 @@
 //// There is no `DeskId` and no second Desk.
 
 import gleam/dict.{type Dict}
+import glibe/api/interval.{type Interval}
+import glibe/api/symbol.{type Symbol}
 import glibe/broker.{type Broker}
 import glibe/id.{type BrokerId}
+import glibe/instrument
+import glibe/timeframe.{type Timeframe}
 
 /// The root of the chain. The whole system is nested inside this one Value.
 /// A dashboard renders a VIEW of it; the `Desk` is the model, not the screen
@@ -65,4 +74,49 @@ pub fn get_broker(desk: Desk, id: BrokerId) -> Result(Broker, Nil) {
 pub fn put_broker(desk: Desk, id: BrokerId, broker: Broker) -> Desk {
   let Desk(brokers) = desk
   Desk(dict.insert(brokers, id, broker))
+}
+
+/// Message carrying one completed `Timeframe` slot computation back to
+/// `main`'s loop. Named fields, no tuple (R103); `interval` is the key in
+/// `Instrument.timeframes` (R23 — `Timeframe` itself has no `interval` field).
+/// Workers send this contract to `main` by importing `glibe/desk` (never the
+/// root entry module `glibe`).
+pub type TimeframeSlotUpdate {
+  TimeframeSlotUpdate(
+    broker_id: BrokerId,
+    symbol: Symbol,
+    interval: Interval,
+    timeframe: Timeframe,
+  )
+}
+
+/// Typed failure of `merge_timeframe(..)` (R13 closed type, R21 constructor).
+/// Broker birth belongs to `main` startup wiring, never to a bar-ingest
+/// request; merging for an unregistered `broker_id` is reported explicitly.
+pub type MergeError {
+  MergeErrorBrokerMissing(BrokerId)
+}
+
+/// Merge one completed `Timeframe` slot update into the latest root `desk`
+/// via `instrument.put_timeframe(..)` -> `broker.put_instrument(..)` ->
+/// `desk.put_broker(..)` (pure spine write-back of this `Desk` value, R120/R120.4).
+/// Sibling intervals, sibling instruments and existing broker accounts are
+/// preserved. Callers pass the root loop's CURRENT `desk` for each message
+/// (never an old `Desk` snapshot computed by a worker), so concurrent updates
+/// never clobber.
+pub fn merge_timeframe(
+  desk: Desk,
+  update: TimeframeSlotUpdate,
+) -> Result(Desk, MergeError) {
+  case get_broker(desk, update.broker_id) {
+    Error(Nil) -> Error(MergeErrorBrokerMissing(update.broker_id))
+    Ok(found_broker) -> {
+      let updated_instrument =
+        broker.instrument_at(found_broker, update.symbol)
+        |> instrument.put_timeframe(update.interval, update.timeframe)
+      let updated_broker =
+        broker.put_instrument(found_broker, update.symbol, updated_instrument)
+      Ok(put_broker(desk, update.broker_id, updated_broker))
+    }
+  }
 }

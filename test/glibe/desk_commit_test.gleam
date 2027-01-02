@@ -18,10 +18,6 @@
 ////     that was emitted at the archive instant; gate-rejected bars never
 ////     reach either view emit or `Desk`.
 
-import desk_runtime.{
-  type MergeError, type TimeframeSlotUpdate, MergeErrorBrokerMissing,
-  TimeframeSlotUpdate,
-}
 import fixture
 import gleam/dict
 import gleam/erlang/process
@@ -31,7 +27,10 @@ import glibe/api/interval.{type Interval, IntervalOneMinute, IntervalThreeMinute
 import glibe/api/sourcebar.{type SourceBar, SourceBarOneMinute}
 import glibe/api/symbol.{type Symbol}
 import glibe/broker
-import glibe/desk.{type Desk, Desk}
+import glibe/desk.{
+  type Desk, type MergeError, type TimeframeSlotUpdate, Desk,
+  MergeErrorBrokerMissing, TimeframeSlotUpdate,
+}
 import glibe/id.{type BrokerId}
 import glibe/instrument
 import glibe/timeframe.{type Timeframe, Timeframe}
@@ -71,7 +70,7 @@ fn read_slot(
 
 pub fn merge_timeframe_type_shape_and_error_closed_set_test() {
   let _merge: fn(Desk, TimeframeSlotUpdate) -> Result(Desk, MergeError) =
-    desk_runtime.merge_timeframe
+    desk.merge_timeframe
   let err: MergeError =
     MergeErrorBrokerMissing(id.string_to_broker_id("broker-x"))
   let label = case err {
@@ -112,7 +111,7 @@ pub fn merge_timeframe_writes_target_slot_and_keeps_sibling_interval_test() {
     )
 
   let assert Ok(merged) =
-    desk_runtime.merge_timeframe(
+    desk.merge_timeframe(
       desk1,
       TimeframeSlotUpdate(
         broker_id: broker_id,
@@ -151,7 +150,7 @@ pub fn merge_timeframe_serial_merge_keeps_parallel_workers_slots_test() {
   // Workers A and B each computed from their own pre-merge snapshot. `main`
   // merges them one by one, ALWAYS feeding the latest returned `desk`.
   let assert Ok(desk_after_a) =
-    desk_runtime.merge_timeframe(
+    desk.merge_timeframe(
       desk0,
       TimeframeSlotUpdate(
         broker_id: broker_id,
@@ -161,7 +160,7 @@ pub fn merge_timeframe_serial_merge_keeps_parallel_workers_slots_test() {
       ),
     )
   let assert Ok(desk_after_b) =
-    desk_runtime.merge_timeframe(
+    desk.merge_timeframe(
       desk_after_a,
       TimeframeSlotUpdate(
         broker_id: broker_id,
@@ -182,7 +181,7 @@ pub fn merge_timeframe_unregistered_broker_errors_without_changing_desk_test() {
   let sym = symbol.string_to_symbol("BTCUSD")
   let empty_desk = Desk(brokers: dict.new())
 
-  assert desk_runtime.merge_timeframe(
+  assert desk.merge_timeframe(
       empty_desk,
       TimeframeSlotUpdate(
         broker_id: broker_id,
@@ -230,7 +229,7 @@ pub fn timeframe_entry_and_desk_merge_share_exact_archive_snapshot_test() {
   assert emitted_bar.idx == 0
 
   let assert Ok(merged_desk) =
-    desk_runtime.merge_timeframe(
+    desk.merge_timeframe(
       desk0,
       TimeframeSlotUpdate(
         broker_id: broker_id,

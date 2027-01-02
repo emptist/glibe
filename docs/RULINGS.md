@@ -10097,6 +10097,8 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 
 ## R120.3 — **`Desk` 在 `main` 生成与更新的复核：局部持有/串行合并留在 `main` 进程，消息契约与合并规则迁出 `glibe` 入口模块到 `src/desk_runtime.gleam`**（2027-01-02；owner 提问授权实判，结论为 AI 依 R114/R50 自裁，非 owner 逐字）
 
+> **状态注记（同日 22-20）**：本条「保留 `main` 进程局部持有根 `Desk`、消息契约迁出 `glibe` 入口模块」的方向有效，但「新建 `desk_runtime.gleam`」这一落点已被 **R120.4** 取代（`desk_runtime` 已合并回 `desk.gleam`，`desk_loop` 回 `glibe.gleam`）；文中把「不 spawn 新进程」加粗作卖点的表述亦按 **R121** 澄清。
+
 **owner 提问原话（2027-01-02）**：
 > 还有99.96积分，所以你可以按照你的思路和计划继续，计划和思路已经存入文档了吧？
 > 在glibe main 中，Desk将是合适的生成和更新所在吗？如果不合适及时发现和修改，不要因为曾经是我的建议就当作是对的。
@@ -10118,3 +10120,35 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 ### 3. 22-19 实测与 R56 补证（2027-01-02）
 - 纯归属重构，无行为变更，既有 `desk_commit_test` 5 测试断言不改只改 import 模块名。六门禁全过：`gleam test` **`229 passed, no failures`**、WAE **11**（基线 8 IB + 3 `account_entry_applied`，零新增）、R107 **22**、DELETED-SYMBOLS 无残留、provider 边界 **32** 源文件（新增 `src/desk_runtime.gleam`）0 违规、G2 **34** / allowlist **35**（计数不变）。
 - R56 变异补证：对 `desk_runtime.merge_timeframe` 注入 M1（写回改为 `Ok(desk)`）⇒ **`226 passed, 3 failures`**（精确抓红）；恢复 `diff` 字节一致后，因 `cp` 恢复 mtime 未变导致首轮 `gleam test` 未重编（跑了旧变异 beam），隔秒 `touch src/desk_runtime.gleam` 确认 `Compiling glibe` 出现后复测 **`229 passed, no failures`**（再次验证 GDLTDD 关于恢复后确认重编日志的纪律）。
+
+---
+
+## R121 — **BEAM 语境里的 `spawn` 不禁止；禁止的是 Node.js 语境里的 `spawn`（会造成资源耗竭）**（owner 2027-01-02 law）
+
+**owner 逐字原话（2027-01-02）**：
+> BEAM语境里面的spawn我不禁止，我禁止的是Nodejs语境里的spawn函数，会造成资源耗竭。
+
+### 裁定与边界
+1. **BEAM `gleam/erlang/process.spawn` 明确允许、正常使用**：BEAM 进程是轻量调度单元，正是本项目按 broker × instrument × interval 并发推进 `Timeframe` worker 的正规机制（与既有 Runtime policy「并行单元 = BEAM 进程」一致）。不得在文档或设计中以「避免 spawn 新进程」作为目标或优点。
+2. **owner 禁的是 Node.js 语境的 `spawn`**：Node.js `child_process.spawn` 拉起重量级外部子进程，会造成资源耗竭——与本项目纯 BEAM、单 target `erlang`、拒绝 JS 路线一致，不产生混用空间。
+3. **措辞纪律（AI 依本条自纠）**：22-19 文档/注释里把 `desk_loop`「不 spawn 新进程」加粗强调，容易被读成「忌用 BEAM 进程」。正确表述只是中性事实：`desk_loop` 在调用它的进程（`main` 所在 BEAM 进程）内执行，因此合并读的是该进程的邮箱；worker 侧该用 `process.spawn` 起独立并发进程就大方起。
+
+---
+
+## R120.4 — **`desk_runtime` 没有单独从 `desk` 分离的必要：纯更新三件套合回 `src/glibe/desk.gleam`，邮箱循环 `desk_loop` 留 `src/glibe.gleam`**（AI 依 owner 提问评估自裁，2027-01-02；非 owner 逐字改 R50）
+
+**触发**：owner 提问 *"你评估一下，desk_runtime module 有必要从 desk module 分离出来吗？"*（在 22-19 刚把三者放进 `src/desk_runtime.gleam` 之后）。
+
+### 1. 评估结论：没必要单独拆 `desk_runtime`，应当撤并
+- 22-19 把三者从 `glibe` 入口模块挪出**方向正确**（避免了 worker 为 `TimeframeSlotUpdate` `import glibe`、与 `main` import worker 形成入口反向依赖环），但**为此单建一个 `desk_runtime.gleam` 模块不是最优**：
+  1. **归属应是 `Desk`（R80/R81）**：`TimeframeSlotUpdate` 是写回 `Desk` 一个槽位的消息契约、`MergeError` 是写回失败的错误闭集、`merge_timeframe(desk, update) -> Result(Desk, MergeError)` 主类型与返回值都是 `Desk` 的纯更新（与 `put_broker` 同类）。`desk_runtime` 的 `runtime` 是机制词而非领域归属词（R42 曾批 AI 自造机制模块）。
+  2. **不撞 R50 的实质**：R50（`docs/RULINGS.md:2624/2631`）批 `put_timeframe_under` 是 *"you ask a desk to do the things that should be done by the instrument?"*——即 Desk 绕过下层、替下层做下层的事/直接改下层内部结构。`merge_timeframe` 不绕过任何一层：内部依次调用下层模块自己的公开函数 `broker.instrument_at` → `instrument.put_timeframe` → `broker.put_instrument` → `put_broker`（本模块），不直接读写下层 Dict 字段、不含 SourceBar/gate/`databar_dict` 逻辑。22-19 拿 `desk.gleam` 头注旧句 *"NO function here walks from `Desk` down to `Timeframe`"* 字面一刀切排除 `merge_timeframe`，混淆了「绕过下层直接改内层 Dict」与「组合各层公开 `put_*` 得到新 `Desk`」；该句头注已同步精确化（`22-20-PLAN.md`）。
+  3. **依赖方向依然干净**：worker `import glibe/desk` 拿 `TimeframeSlotUpdate` 即可，`glibe/desk` 是正常领域模块而非入口模块，不存在反向 import `glibe` 的问题——22-19 要防的环不靠 `desk_runtime` 也能防住。
+- **而 `desk_loop` 不进 `desk.gleam`，留在 `src/glibe.gleam`**：`desk_loop` 是 `process.receive_forever` 常驻邮箱接收循环（进程/actor 侧行为），`desk.gleam` 按 R33 明文 *"No actor, scheduler, clock, poll or monitor belongs here"* ⇒ 放回 `src/glibe.gleam` 作私有 `fn desk_loop` 紧邻 `main`。`main` 直接调用它（尾递归同进程执行），根 `Desk` 依旧在 `main` 进程栈上、收 `main` 邮箱（R120.1 不变）。
+- **顺带落地细节**：`src/glibe/desk.gleam` 内部调用本模块 `get_broker`/`put_broker` 写裸函数名（Gleam 非 OOP，参数 `desk` 会遮蔽模块名 `desk`，写 `desk.get_broker` 会被解析成字段访问报错）。`src/desk_runtime.gleam` 删除并清理对应单个编译产物 `desk_runtime.beam`（不动目录）。
+
+### 2. 实测（2027-01-02，22-20）
+- 纯归属回迁（函数体逻辑等价，测试断言零改动只改 import）；源文件数回到 **31**。
+- 六门禁全过：`229 passed, no failures`、WAE **11**；四个 `bash scripts/check-*.sh` 全 0：G2 **34** / allowlist **35**、R107 **22**、DELETED-SYMBOLS 无残留、provider 边界 **31** 文件。
+- `TimeframeSlotUpdate` 因被 `src/glibe.gleam` `desk_loop` 签名引用而有跨模块 `src/` 类型名引用 ⇒ 移出 `UNUSED-SYMBOLS.md` §2（**25 → 24**，`DEBT-REGISTER.md` 索引同步）；`MergeError` 类型名跨模块引用仍 0，留 §2（改路径行号）。
+- M1 变异在最终 `src/glibe/desk.gleam` 上（`touch` 当前时间并确认 `Compiling glibe` 真重编）跑出 **`226 passed, 3 failures`**；恢复 `diff` 字节一致后隔秒 `touch` 重编复测 **`229 passed, no failures`**。

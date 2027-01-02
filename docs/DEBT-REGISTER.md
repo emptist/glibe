@@ -7,7 +7,7 @@
 > 新增候选 ⇒ 退出码 1 ⇒ 必须来这里登记理由）。
 > **人读的那份**（本文件）：三类理由。
 >
-> **处置原则更新（owner R116.3，2027-01-01 第 3 条 law）**：top-down 整理中发现未用到的函数、类型等**一律暂不删除**；跨函数、类型、模块三个维度的可读总索引见 **`docs/UNUSED-SYMBOLS.md`**（35 个无 `src/` 读者的 `pub fn` + 5 个已接回读者备查 `pub fn` + 25 个跨模块无类型名引用的 `pub type` + 7 个待外部接线的边界/入口模块），供以后裁定保留或清理。
+> **处置原则更新（owner R116.3，2027-01-01 第 3 条 law）**：top-down 整理中发现未用到的函数、类型等**一律暂不删除**；跨函数、类型、模块三个维度的可读总索引见 **`docs/UNUSED-SYMBOLS.md`**（35 个无 `src/` 读者的 `pub fn` + 5 个已接回读者备查 `pub fn` + 24 个跨模块无类型名引用的 `pub type` + 7 个待外部接线的边界/入口模块），供以后裁定保留或清理。
 
 ---
 
@@ -42,7 +42,7 @@
 
 | 函数 | 位置 | 欠的是什么 |
 |---|---|---|
-| `get_instrument` | `instrument.gleam` | 视图层读 Instrument（`get_broker` 自 22-18 起在 `merge_timeframe`（22-19 起位于 `src/desk_runtime.gleam`）中有真实 `src/` 调用；本行 `get_instrument` 仍待外部视图调用方） |
+| `get_instrument` | `instrument.gleam` | 视图层读 Instrument（`get_broker` 自 22-18 起在 `merge_timeframe`（22-20 起位于同模块 `src/glibe/desk.gleam`）中有真实 `src/` 调用；本行 `get_instrument` 仍待外部视图调用方） |
 | `get_binance_account` · `put_binance_account` | `broker.gleam:106/118` | 账户的读写（应用层） |
 | `string_to_symbol` · `string_to_broker_id` · `string_to_account_id` · `from_string` | `api/symbol.gleam` 等 | 外部字符串进模型的入口 |
 | `account_id_to_string` · `broker_id_to_string` | 同上 | 反向 |

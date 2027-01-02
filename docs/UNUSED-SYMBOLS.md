@@ -65,7 +65,7 @@
 | `enter_exit_move` | `src/glibe/branch.gleam:205` | `src/view/branch_projection.gleam:43`（`branch_summary` 字段 `enter_exit_move`） |
 | `databar_pushed` | `src/view/chart_app.gleam:135`（含连续 `idx == len` 守护） | `src/view/chart_app.gleam:216`（`chart_app.update` 的 `Stream` 分支调 `databar_pushed(model, data_bar)`） |
 
-## 二、在其它 `src/` 模块中无跨模块类型名引用的 `pub type`（25 项）
+## 二、在其它 `src/` 模块中无跨模块类型名引用的 `pub type`（24 项）
 
 口径：类型名在该定义文件之外的 `src/**/*.gleam` 非注释行出现次数为 0（`grep -w` 实测）。
 **注意**：这类 type 大多被同文件其它 type 字段、函数签名或 `pub` 构造函数使用，**不是死类型**；列入本索引是为了整体架构盘点时统一审视「归属是否正确、`pub` 可见性是否必要、是否正等待外部接线读者」。
@@ -75,8 +75,7 @@
 | `KdjHelper` | `src/glibe/kdj.gleam:42` | 模块内中间状态 helper | 仅 kdj 模块内部与测试使用（R103 helper record）；跨模块 src 引用 0 属正常内聚 |
 | `KdjWindow` | `src/glibe/kdj.gleam:49` | 模块内重扫参数 helper | 仅 kdj 模块内部使用（R107 收 dict/start/end 的 record）；正常内聚 |
 | `SigmaState` | `src/glibe/bollinger.gleam:56` | 模块内布林带中间状态 | 仅 bollinger 模块内部使用；正常内聚 |
-| `TimeframeSlotUpdate` | `src/desk_runtime.gleam:35` | 组合根 `main` 合并消息 record | R120.2/R120.3（22-19 迁至 `desk_runtime`）：worker/L6 完成后发给 `main` 的具名消息（4 字段无 tuple）；当前在 `src/desk_runtime.gleam` 内部使用并被测试引用，跨模块 src 类型名引用实测为 0，等 L6 worker 模块跨模块 import 后移出 |
-| `MergeError` | `src/desk_runtime.gleam:47` | 组合根合并错误闭集 type | R120.2/R120.3（22-19 迁至 `desk_runtime`）：`merge_timeframe` 返回类型（构造子 `MergeErrorBrokerMissing`）；同上当前跨模块 src 类型名引用实测为 0 |
+| `MergeError` | `src/glibe/desk.gleam:96` | 根 `Desk` 合并错误闭集 type | R120.2/R120.4：`merge_timeframe` 返回类型（构造子 `MergeErrorBrokerMissing`）；类型名 `MergeError` 当前在其它 `src/` 模块无类型名引用实测为 0（22-20 `TimeframeSlotUpdate` 因被 `src/glibe.gleam` `desk_loop` 签名引用已移出本节） |
 | `MovingAverage` | `src/glibe/config.gleam:31` | 配置值 type | config.gleam 内部与字段使用；外部调用方多以字段访问，跨模块 src 类型名引用 0 |
 | `IndicatorSettings` | `src/glibe/config.gleam:42` | 配置常量 record | config.gleam 默认常量组装返回类型；settings_for 内部消费 |
 | `IntervalSettings` | `src/glibe/config.gleam:89` | interval 设置聚合 | record config.gleam settings_for 返回类型，databar_processing 内局部拆用（非 Timeframe 字段） |
