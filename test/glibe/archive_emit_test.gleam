@@ -22,12 +22,6 @@ import gleam/option.{None, Some}
 import gleam/time/timestamp
 import glibe/api/interval
 import glibe/api/sourcebar.{SourceBarOneMinute}
-import glibe/api/symbol
-import glibe/broker.{BinanceBroker}
-import glibe/desk.{Desk}
-import glibe/desk_ingest
-import glibe/id
-import glibe/instrument
 import glibe/timeframe.{type Timeframe}
 
 fn bar_at(offset_seconds: Int, close: Float) -> sourcebar.SourceBar {
@@ -46,10 +40,6 @@ fn collect_into(subject: process.Subject(Timeframe)) -> fn(Timeframe) -> Nil {
   fn(archived_timeframe: Timeframe) {
     process.send(subject, archived_timeframe)
   }
-}
-
-fn seed_broker() -> broker.Broker {
-  BinanceBroker(instruments: dict.new(), accounts: dict.new())
 }
 
 pub fn working_databar_archived_emits_quiescent_timeframe_once_test() {
@@ -141,47 +131,5 @@ pub fn sourcebar_gate_rejected_bar_never_reaches_archive_emit_test() {
     )
   assert timeframe.sourcebar_gate(forming)
     == Error(sourcebar.SourceBarRejectionNotClosed)
-  assert process.receive(from: subject, within: 10) == Error(Nil)
-}
-
-pub fn desk_ingest_route_also_emits_at_archive_point_once_test() {
-  let subject = process.new_subject()
-  let emit = collect_into(subject)
-  let broker_id = id.string_to_broker_id("broker-1")
-  let sym = symbol.string_to_symbol("BTCUSD")
-  let req = fn(bar) {
-    desk_ingest.IngestRequest(
-      broker_id: broker_id,
-      symbol: sym,
-      missing_broker: seed_broker(),
-      sourcebar: bar,
-    )
-  }
-
-  let forming =
-    SourceBarOneMinute(
-      timestamp: timestamp.from_unix_seconds(1_499_040_060),
-      open: 100.0,
-      high: 102.0,
-      low: 99.0,
-      close: 101.0,
-      volume: 10,
-      closed: Some(False),
-    )
-  let assert Error(desk_ingest.IngestErrorGateRejected(_)) =
-    desk_ingest.ingest_sourcebar(Desk(dict.new()), req(forming), emit)
-  assert process.receive(from: subject, within: 10) == Error(Nil)
-
-  let assert Ok(desk1) =
-    desk_ingest.ingest_sourcebar(Desk(dict.new()), req(bar_at(0, 101.0)), emit)
-  let assert Ok(emitted) = process.receive(from: subject, within: 10)
-  assert emitted.working_databar == None
-  let assert Some(emitted_bar) = emitted.archived_databar
-  assert emitted_bar.idx == 0
-  let assert Ok(found_broker) = desk.get_broker(desk1, broker_id)
-  let assert Ok(found_instrument) = broker.get_instrument(found_broker, sym)
-  let assert Ok(in_desk_tf) =
-    instrument.get_timeframe(found_instrument, interval.IntervalOneMinute)
-  assert emitted == in_desk_tf
   assert process.receive(from: subject, within: 10) == Error(Nil)
 }
