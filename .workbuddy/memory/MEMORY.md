@@ -167,3 +167,4 @@ Gleam 1.19.2 / OTP 29 / gleam_stdlib 1.0.5。import `mod.{type T, Ctor}`；无 `
 - **欠账（应用层缺失，§8.7）**：`leaf_depth` · `branch.lower_case_type_name` · `branch.enter_exit_move` · `branch.start_end_move` · `DataBar.signal`。
 - **R92 实现从未落地** ⇒ 树里**没有**过程状态 dict；重做按 R103。
 - **⚠ owner 自己的改动不要提交**：`gleam.toml`（加了 `gsh`）· `manifest.toml` · `docs/AI-GLEAM-BEAM-WORKFLOW.md` · `.vscode/`。
+- **R120.2（22-18 已闭环，2027-01-02）**：根 `Desk` 在 `src/glibe.gleam` `main` 局部 `desk_loop` 持有合并；纯合并 `merge_timeframe(desk, TimeframeSlotUpdate) -> Result(Desk, MergeError)`（2 参数）只做 spine `put_*`；旧 `desk_ingest` 模块已退役删除，`ingest_sourcebar` 在 `DELETED-SYMBOLS.txt` 禁复活。基线 229 tests / WAE 11 / R107 22 / G2 34 / allowlist 35（3 个入口函数待 L6 worker 泵接线后退出 G2）。详见 `22-18-SUMMARY.md`。

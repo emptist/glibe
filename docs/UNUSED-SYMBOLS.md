@@ -11,14 +11,16 @@
 > - 真正删除或移入 `deprecated/` 任何条目，须等整体架构搭好、进入 GDLTDD 细节/清理阶段并有明确裁定，同步登记 `docs/DELETED-SYMBOLS.txt` 并跑 `check-dead-symbols.sh`；**整理期 AI 不自行清理本档所列项**。
 > - 行号为建档时实测（由 grep 现场生成）；后续若行号漂移以符号名为准重查。
 
-## 一、在 `src/` 内无非注释跨函数读者的 `pub fn`（33 项；22-16 GREEN 后）
+## 一、在 `src/` 内无非注释跨函数读者的 `pub fn`（35 项；22-18 GREEN 后）
 
-口径：`scripts/check-dead-code.sh`（以 `bash` 执行）当前列出 **32** 个 G2 候选；另有 `account_entry_applied` 因 `todo as` 字符串含同名文本而未被脚本 `-w` 计为候选，但它同样无真实调用方且在 `DEAD-CODE-ALLOWED.txt` 中登记，一并列入本索引，合计 **33** 项（22-15 曾将 `DEAD-CODE-ALLOWED.txt` 非注释从 35 调为 33；22-16 GREEN 中 `databar_pushed` 获 `chart_app.update` 真实调用而移出 G2/allowlist 入 §1.1，`databar_feed_event` 作为外部数据泵入口补入 G2/allowlist，故 G2 候选仍 **32**、allowlist 非注释仍 **33**、本表总数仍 **33**——为一出一进，不是未接线变化）。
+口径：`scripts/check-dead-code.sh`（以 `bash` 执行）当前列出 **34** 个 G2 候选；另有 `account_entry_applied` 因 `todo as` 字符串含同名文本而未被脚本 `-w` 计为候选，但它同样无真实调用方且在 `DEAD-CODE-ALLOWED.txt` 中登记，一并列入本索引，合计 **35** 项（恰等于 allowlist 非注释 **35** = 34 G2 + `account_entry_applied`）。22-18 GREEN（`19b2b5f`）退役 `desk_ingest` 模块：`ingest_sourcebar` 删除出列；原 `desk_ingest` 是 `sourcebar_gate`、`sourcebar_ingested`、`instrument.timeframe_at` 在 `src/` 的唯一调用方，其退出后这三者成为待 L6 worker 泵接线的入口/helper，按 R116.3 如实补入，**未伪造自调**；`merge_timeframe` 由 `src/glibe.gleam` 内 `desk_loop` 真实调用不入 G2。
 
 | 符号 | 位置 | 分类 | 保留 / 未来读者说明 |
 |---|---|---|---|
-| `main` | `src/glibe.gleam:4` | 入口（组合根） | 程序入口；未来 BEAM 进程启动与 Plushie 应用挂载点（不在库内自调） |
-| `ingest_sourcebar` | `src/glibe/desk_ingest.gleam:65` | 入口（可选跨层槽位写回薄路由） | 22-08 落地的跨三层薄路由入口；22-17（R119）加第 3 参 `emit` 透传并明确降为可选槽位写回工具（实时主路径直接定位 `Timeframe` 层 `sourcebar_ingested`，view 触发在归档步内 emit），待外部 provider/回放接线 |
+| `main` | `src/glibe.gleam:83` | 入口（组合根） | 程序入口；根 `Desk` 在本函数内作局部循环状态持有（R120.1）；由 `gleam run` 启动，库内不自调 |
+| `sourcebar_gate` | `src/glibe/timeframe.gleam:282` | 入口（SourceBar 门） | R95/R115.2 无状态门函数，留 `timeframe.gleam`（R50）。22-18 退役 `desk_ingest` 后暂无 `src/` 调用方，实时主路径由 L6 Timeframe worker 先过门再调 `sourcebar_ingested`；按入口类登记 allowlist，不伪造自调 |
+| `sourcebar_ingested` | `src/glibe/timeframe.gleam:391` | 入口（Timeframe 层单根外管） | R119/R120 指定的单根 bar `Timeframe` 层主入口；22-18 退役 `desk_ingest` 后待 L6 Timeframe worker 泵接线调用（view 触发已内聚于 `working_databar_archived` 的 `emit`），登记 allowlist |
+| `timeframe_at` | `src/glibe/instrument.gleam:94` | Holder 槽位读写对（R64 出生读） | `Instrument.timeframes` 的 R64 读时补空槽 helper（对标 `broker.instrument_at`，后者被 `merge_timeframe` 调用）；22-18 前唯一 `src/` 调用方是 `desk_ingest`，退役后按 R116.3 保留至 Timeframe worker 槽位初始化接线 |
 | `export` | `src/glibe/sourcebar_export.gleam:97` | 入口（出口） | ETF 导出边界入口（R89），外部调用 |
 | `read` | `src/glibe/sourcebar_export.gleam:128` | 入口（出口回放） | ETF 回放读入边界入口（回放数据源），外部调用 |
 | `fetch_historical_bars` | `src/glibe/ib/sourcebar.gleam:908` | 入口 / IB 骨架 | IB 历史数据接口（IB SKELETON，对应基线 WAE；22-11c 或整体架构后接线） |
@@ -73,8 +75,8 @@
 | `KdjHelper` | `src/glibe/kdj.gleam:42` | 模块内中间状态 helper | 仅 kdj 模块内部与测试使用（R103 helper record）；跨模块 src 引用 0 属正常内聚 |
 | `KdjWindow` | `src/glibe/kdj.gleam:49` | 模块内重扫参数 helper | 仅 kdj 模块内部使用（R107 收 dict/start/end 的 record）；正常内聚 |
 | `SigmaState` | `src/glibe/bollinger.gleam:56` | 模块内布林带中间状态 | 仅 bollinger 模块内部使用；正常内聚 |
-| `IngestRequest` | `src/glibe/desk_ingest.gleam:36` | 模块入口请求 record | desk_ingest.ingest_sourcebar 参数；外部 src 接线调用方出现后即被跨模块引用 |
-| `IngestError` | `src/glibe/desk_ingest.gleam:50` | 模块入口错误类型 | desk_ingest.ingest_sourcebar 错误返回；外部 src 接线后产生跨模块引用 |
+| `TimeframeSlotUpdate` | `src/glibe.gleam:29` | 组合根 `main` 合并消息 record | R120.2：worker/L6 完成后发给 `main` 的具名消息（4 字段无 tuple）；当前在 `src/glibe.gleam` 内部使用并被测试引用，跨模块 src 类型名引用实测为 0，等 L6 worker 模块跨模块 import 后移出 |
+| `MergeError` | `src/glibe.gleam:41` | 组合根合并错误闭集 type | R120.2：`merge_timeframe` 返回类型（构造子 `MergeErrorBrokerMissing`）；同上当前跨模块 src 类型名引用实测为 0 |
 | `MovingAverage` | `src/glibe/config.gleam:31` | 配置值 type | config.gleam 内部与字段使用；外部调用方多以字段访问，跨模块 src 类型名引用 0 |
 | `IndicatorSettings` | `src/glibe/config.gleam:42` | 配置常量 record | config.gleam 默认常量组装返回类型；settings_for 内部消费 |
 | `IntervalSettings` | `src/glibe/config.gleam:89` | interval 设置聚合 | record config.gleam settings_for 返回类型，databar_processing 内局部拆用（非 Timeframe 字段） |
@@ -96,15 +98,14 @@
 | `BranchSummary` | `src/view/branch_projection.gleam:26` | UI-B 分支投影展示 record | 22-15 新建；当前在 `branch_projection` 自身签名/构造与测试中使用，等 UI 汇总/详情视图消费后产生跨模块引用 |
 | `Model` | `src/view/chart_app.gleam:97` | UI-C Plushie MVU model | 22-15 新建；仅在 `chart_app` 内聚使用（同文件 `initial_model`/`update`/`view`/`databar_pushed`），MVU 模型不跨模块散传属正常内聚 |
 
-## 三、在 `src/` 内未被其它模块 `import` 的边界模块（8 个，暂不删、待组合根/进程接线）
+## 三、在 `src/` 内未被其它模块 `import` 的边界模块（7 个，暂不删、待组合根/进程接线）
 
-口径：模块路径在其它 `src/**/*.gleam` 的 `import <module>` 行出现次数为 0（实测 2027-01-01，22-15 后复测由 6 个增为 8 个，新增 `view/branch_projection` 与 `view/chart_app`）。这 8 个全部是**边界入口、UI 入口或暂停骨架模块**，在整体架构图中有明确位置，等 `main`/进程泵或应用接线后自然获得调用方，**不视为内部死模块**（`src/view/chart_projection.gleam` 已被 `src/view/chart_app.gleam` import，故不在本表）：
+口径：模块路径在其它 `src/**/*.gleam` 的 `import <module>` 行出现次数为 0（22-18 实测 7 个：`desk_ingest` 已退役移出）。这 7 个全部是**边界入口、UI 入口或暂停骨架模块**，在整体架构图中有明确位置，等 `main`/进程泵或应用接线后自然获得调用方，**不视为内部死模块**（根入口模块 `src/glibe.gleam` 按程序入口惯例不列此表；`src/view/chart_projection.gleam` 已被 `src/view/chart_app.gleam` import，亦不在本表）：
 
 | 模块 | 在整体架构中的位置 | 未来调用方 / 接线点 |
 |---|---|---|
 | `src/glibe/binance/history.gleam` | L1 Binance REST 历史源边界 | provider HTTP 拉取进程 / 启动回补逻辑 |
 | `src/glibe/binance/realtime.gleam` | L1 Binance WS 实时流边界 | provider WS 订阅进程（流名与参数） |
-| `src/glibe/desk_ingest.gleam` | 可选跨三层 holder 槽位写回薄路由（R119 降为辅助路径；实时主路径走 `Timeframe` 层） | 需要跨三层 `Desk` 槽位写回的调用方（实时 view 更新不依赖它，触发在归档步内 emit） |
 | `src/glibe/ib/sourcebar.gleam` | L1 IB 源侧 5s 原生 bar / 合成与转换边界 | IB TWS 事件泵（`to_sourcebar` / `accumulate`）及 IB 订阅入口 |
 | `src/glibe/sourcebar_export.gleam` | L1/出口 ETF 落盘与回放边界（R89） | ETF 录制写出入口与回放数据源泵 |
 | `src/glibe/trading/trading_management.gleam` | L4 交易入口骨架（R115.1 暂停填体） | 由 22-13 Binance API 研究裁定保留/替换/退役；在此之前不接线、不填 body |

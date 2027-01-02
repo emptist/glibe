@@ -1,7 +1,7 @@
 # glibe
 
 Gleam on the BEAM (`target = "erlang"`). Pure domain model on branch
-`some-list-to-dict` (**235 tests green, 2027-01-01**; six gates green; WAE **11** =
+`some-list-to-dict` (**229 tests green, 2027-01-02**; six gates green; WAE **11** =
 IB skeleton baseline 8 + R115.1 suspended `account_entry_applied` 3).
 `src/glibe.gleam` is still a placeholder composition-root entry (`Hello, world!`) — no
 L6 process loop is wired there yet (R116.7 overall architecture before details). The
@@ -15,12 +15,15 @@ and disposition of the current implementation). Older handover docs are historic
 
 ## Source tree layout
 
-Current reality (2027-01-01): the pure domain code lives in `src/glibe/` (`api/` `binance/`
+Current reality (2027-01-02): the pure domain code lives in `src/glibe/` (`api/` `binance/`
 `ib/` `trading/` plus the root domain modules `desk` `broker` `instrument` `timeframe` `databar`
-`indicator` `sma` `bollinger` `kdj` `leaf` `branch` `move` `config` `id` `desk_ingest`
+`indicator` `sma` `bollinger` `kdj` `leaf` `branch` `move` `config` `id`
 `sourcebar_export` `action`) and never imports Plushie or `bar_stream_chart`. `src/view/`
 holds the one-way UI output boundary (R116.6/R117): `chart_projection`, `branch_projection`,
-and `chart_app`. `src/glibe.gleam` holds the future L6 `main`. The VU layer was deleted on
+and `chart_app`. `src/glibe.gleam` holds `main` and the ONE root `Desk` merge loop (R120.1/R120.2:
+the former `desk_ingest` module was retired on 2027-01-02; SourceBar processing stays in the
+`Timeframe` layer and completed `Timeframe` slots are merged back into `main`'s `Desk` via
+`merge_timeframe`). The VU layer was deleted on
 2026-11-27; the empty leftover `src/plushie_view/` / `src/plushie_update/` and the unreferenced
 `src/glibe/account.gleam` were moved to `deprecated/2026-12-29-placeholder-cleanup/` on
 2026-12-29 (overall architecture design: `docs/DESIGN-2027-01-01-overall-architecture.md`).
@@ -216,12 +219,12 @@ walk.
 Do not guess from a name: `bars_listed` does not count, `last_bar` reads the
 head, and `exited_branch` does not search.
 
-The model is **not** stored backwards twice. A qualified `SourceBar` enters
-through `desk_ingest.feed`, is archived as one `DataBar` into `databar_dict`
-keyed by its own `idx` (owner 2026-11-28; `Dict(Int, DataBar)`, O(log n)), and
-the earlier bar is read by `dict.get(dict, working_databar.idx - 1)`
-(O(log n) by idx, no window walk) — see `DEVELOPER_GUIDE.md` §6 and
-`src/glibe/desk_ingest.gleam` `////`.
+The model is **not** stored backwards twice. A qualified `SourceBar` is
+ingested at the `Timeframe` level (`timeframe.sourcebar_ingested`), archived by
+`working_databar_archived` as one `DataBar` into `databar_dict` keyed by its own
+`idx` and held on `archived_databar` (owner R93/R110: read the field, zero
+lookup), with `working_databar` cleared back to `None` — see
+`src/glibe/timeframe.gleam` and `test/glibe/archive_emit_test.gleam`.
 
 An exported file does **not** have to be in time order. Owner, 2026-11-15:
 *"倒序资料肯定不影响消费呀 …… 旧数据放前面？那不是prepend是什么"* —
@@ -241,10 +244,11 @@ place somebody asked for the entire history instead of that one bar.
 them do run per bar / per poll. The first test for any chart implementation
 is therefore whether it can update **one** bar. Owner (08:13): *"AI声称可以
 单bar更新，确实最初版本是做到的，如果你发现目前不是，那是他后来搞错了，
-不是不可以改正"*. In the model this is settled by the O(1) stream recurrence: `desk_ingest.ingest`
-archives exactly one `DataBar` per qualified `SourceBar`, and the domain tests
-in `test/desk_ingest_test.gleam` pin that one-bar shape — see
-`DEVELOPER_GUIDE.md` §6.5.
+不是不可以改正"*. In the model this is settled by the O(1) stream recurrence:
+`timeframe.sourcebar_ingested` runs one qualified `SourceBar` through the outer
+pipe to archive at most one `DataBar` per `Timeframe`, and tests in
+`test/domain_steps_test.gleam` and `test/glibe/archive_emit_test.gleam` pin that
+one-bar archive shape — see `DEVELOPER_GUIDE.md` §6.5.
 
 The guide also has the full list inventory, the exceptions and boundary
 cases, the export-format discussion (§6.6), and a table saying how to fill

@@ -31,7 +31,7 @@ L4 交易边界（按 broker API） price_filter（手动先拦）+ 各 broker �
 L3 纯领域 holder 树与管道   Desk → Broker → Instrument → Timeframe（外管 + 内管直管）
         │  Timeframe 内算 indicator → leaf → branch → action
         ▼
-L2 标准 SourceBar 门与薄路由 sourcebar_gate → desk_ingest.ingest_sourcebar → sourcebar_to_databar
+L2 标准 SourceBar 门与 Timeframe 入口  sourcebar_gate → sourcebar_ingested（Timeframe 层）；根 Desk 合并 = src/glibe.gleam merge_timeframe
         ▲  只收标准 SourceBar（9 变体）；provider 原生类型到 L1 为止
         │
 L1 数据源各自边界           Binance（REST klines / WS kline） · IB（5s realTimeBars / 历史 / 21 变体合成）
@@ -45,11 +45,12 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 1. **L1 provider 边界**：
    - 原生 bar 类型反映源真实形状（R108）：`BinanceKline`（REST 9 变体）、`BinanceRealtimeKline`（WS）、`IbSourceBar`（21 变体，`ib/sourcebar.gleam:173`）。
    - **完结判定先看 provider API**（R115.2，22-14 已落地规则）：Binance WS 用官方 `k.x`（`is_closed`）；Binance REST 按 `close_time` + `serverTime` 过滤；IB 5s 契约每根交付即走完，大周期由源侧 `ib/sourcebar.accumulate` 按桶边界拼装；ETF 回放继承录制时已 gate 的根。**系统时钟比较仅最后办法**。
-   - **22-14 硬契约**：IB `keepUpToDate=True` 的 `historicalDataUpdate` partial 快照**严禁直接喂 `ingest_sourcebar`**（已写在 `src/glibe/ib/sourcebar.gleam` `////`）。
+   - **22-14 硬契约**：IB `keepUpToDate=True` 的 `historicalDataUpdate` partial 快照**严禁直接喂 `sourcebar_ingested(..)`**（已写在 `src/glibe/ib/sourcebar.gleam` `////`）。
    - provider 类型在各自模块内转成标准 `SourceBar`：`binance/kline.to_sourcebar`（`:264`）、`binance/kline.realtime_kline_to_sourcebar`（`:562`）、`ib/sourcebar.to_sourcebar`（`ib/sourcebar.gleam:398`）。
-2. **L2 门与薄路由**：
+2. **L2 门与 Timeframe 层入口（22-18 归位，R120/R120.2）**：
    - `timeframe.sourcebar_gate`（`timeframe.gleam`）：无状态纯门，拒 `closed == Some(False)`（`SourceBarRejectionNotClosed`）与 OHLCV 不合格（`SourceBarRejectionUnqualified`），放行 `Some(True)` 与 `None`。
-   - **R119 定位（owner 2027-01-01 19:38）**：单根 bar 处理主路径直接定位在 **`Timeframe` 层**——先 `timeframe.sourcebar_gate(sourcebar)` 再 `timeframe.sourcebar_ingested(tf, qualified, emit)`（`timeframe.gleam:391`），不每次惊动顶层 `Desk`（owner：*"比如Desk，需要惊动Desk吗？…一个timeframe的变化，相对于instument来说，是他的一组 timeframe_dict 之一变动了"*；本仓该 dict 字段名即 `Instrument.timeframes`）。`desk_ingest.ingest_sourcebar(desk, request, emit) -> Result(Desk, IngestError)`（`desk_ingest.gleam:65`）是 22-05 AI 方案乙薄路由（非 owner 逐字命名），按 R116.3 保留但降为**可选的跨三层 holder 槽位写回工具**（透传 `emit` 进归档步，不充当 view 触发点），不并入 `desk`（R50）。
+   - **R119 定位（owner 2027-01-01 19:38）**：单根 bar 处理主路径直接定位在 **`Timeframe` 层**——先 `timeframe.sourcebar_gate(sourcebar)` 再 `timeframe.sourcebar_ingested(tf, qualified, emit)`（`timeframe.gleam:391`），不每次惊动顶层 `Desk`（owner：*"比如Desk，需要惊动Desk吗？…一个timeframe的变化，相对于instument来说，是他的一组 timeframe_dict 之一变动了"*；本仓该 dict 字段名即 `Instrument.timeframes`）。
+   - **22-18 退役旧 `desk_ingest` 薄路由（R120/R120.2）**：22-05 AI 方案乙的 `desk_ingest.ingest_sourcebar(desk, IngestRequest(..., sourcebar, missing_broker), emit)` 把 SourceBar 与 holder 接生硬塞进 `Desk -> Desk` 入口、并用 `expected_idx` 查 `databar_dict` 猜准入，已在 22-18 作为被取代设计删除（`ingest_sourcebar` 登记 `DELETED-SYMBOLS.txt` 防复活）。替代关系：SourceBar 业务在 `Timeframe` 层（`sourcebar_gate` + `sourcebar_ingested`），算完的 `Timeframe` 槽位经 `TimeframeSlotUpdate` 消息送回 `main`，由组合根纯函数 `merge_timeframe(desk, update) -> Result(Desk, MergeError)` 只做 `put_timeframe → put_instrument → put_broker` spine 写回（无 gate、无 `missing_broker`、零 `databar_dict` 查询）。
 3. **L3 纯领域 holder 树与管道**：
    - holder 树：`Desk.brokers: Dict(BrokerId, Broker)` → `Broker`（`BinanceBroker`/`IBBroker`，带各 provider 自己的 `accounts`，R85/R86）→ `Instrument.timeframes: Dict(Interval, Timeframe)` → `Timeframe`。
    - 身份在 holder 的 Dict key，不在子 record 字段（R37/R23）；`Timeframe` 无 `interval` 字段。
@@ -64,7 +65,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
    - **输入信息**：自动路径消费分析产出的 `Action`；手动路径用 branch 的进出 bar（owner R11 与 R116.2）。具体下单请求/撤单/回报/账户持仓字段**一律来自 Binance 官方 API 研究（22-13）**，参考 seib 与 ibOptions 的真实交易实现；**禁止预抽象通用 `Order`/`Fill`/`AccountEntry`**（「这不是 OOP」）。
    - 现有 `trading/trading_management.gleam` 的 `AccountEntry` / `account_entry_applied` 按 R115.1 暂停填体（3 条 WAE 挂账），22-13 裁定去留；IB 账户/交易细节同样等各自 provider 接线期，不提前展开。
 5. **L5 Plushie UI 输出边界（R116.6，本次正式纳入整体架构）**：见 §2 专节。
-6. **L6 组合根与 BEAM 进程拓扑**：见 §3 专节。`src/glibe.gleam` 是 owner 指定的 app `main` 落点（owner 2026-11-27）与唯一根 `Desk` 的持有处（owner R120.1，2027-01-01 19:52），目前 `main()` 只是 `"Hello, world!"` 占位，待 22-18 在组合根接线。
+6. **L6 组合根与 BEAM 进程拓扑**：见 §3 专节。`src/glibe.gleam` 是 owner 指定的 app `main` 落点（owner 2026-11-27）与唯一根 `Desk` 的持有处（owner R120.1，2027-01-01 19:52）；22-18 已落地 `main` 持有根 `Desk` 的 `desk_loop` 合并循环与纯 `merge_timeframe`，外部 provider 泵 / Timeframe worker spawn 与 Plushie 多实例挂载待后续 L6 进程泵接线。
 
 ---
 
@@ -97,7 +98,7 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 > **命名空间定案注记（22-15）**：上表「归属建议」中的候选路径已按 R50/R80/R81 收敛定案为顶层 UI 命名空间 **`src/view/`** 下的三个文件：`chart_projection.gleam`（UI-A）、`branch_projection.gleam`（UI-B）、`chart_app.gleam`（UI-C Plushie MVU 壳）；不放 `src/glibe/` 内层目录，保证纯领域绝不反向 import UI。后续领域只读汇总投影（如 `Desk`/`Timeframe` 摘要）新增时亦归 `src/view/` 下按 R102 专名命名的新模块，不塞进 `chart_app.Model`。
 
 **数据流闭环（R118/R119 对齐；22-17 已将 emit 内聚进归档步）**：
-1. 新闭合 `SourceBar` 到达 → **定位在 `Timeframe` 层**处理（R119）：调用方先过 `timeframe.sourcebar_gate(sourcebar)`，合格后经 `timeframe.sourcebar_ingested(timeframe, qualified, emit)` 跑外管 `sourcebar_to_databar |> databar_processing |> working_databar_archived(emit)`。内管 `databar_processing` 纯计算不接回调（R95）；单根处理不经过 `Desk -> Desk` 顶层路由（`desk_ingest.ingest_sourcebar` 仅为可选槽位写回工具）。各 `Timeframe` 按各自节奏更新、可在各自并发单元中独立推进（R59）。
+1. 新闭合 `SourceBar` 到达 → **定位在 `Timeframe` 层**处理（R119）：调用方先过 `timeframe.sourcebar_gate(sourcebar)`，合格后经 `timeframe.sourcebar_ingested(timeframe, qualified, emit)` 跑外管 `sourcebar_to_databar |> databar_processing |> working_databar_archived(emit)`。内管 `databar_processing` 纯计算不接回调（R95）；单根处理不经过 `Desk -> Desk` 顶层路由（旧 `desk_ingest` 已在 22-18 退役）。各 `Timeframe` 按各自节奏更新、可在各自并发单元中独立推进（R59），完成后把 `Timeframe` 槽位经 `TimeframeSlotUpdate` 发回 `main` 由 `merge_timeframe` 合并进根 `Desk`（R120.1/R120.2）。
 2. **model → view 的 control 触发节点在 `working_databar_archived` 内部 emit（R118 + R119，owner law）**：`working_databar_archived(tf, emit)` 的 `Some` 分支先构造好新 `archived_timeframe`——此刻 `archived_databar == Some(刚归档完整 bar)`、`working_databar == None`、`databar_dict` 已含本根、`Timeframe` 静止且下一根尚未送达——**立即调用 `emit(archived_timeframe)`** 一次再返回；`None` 分支（含被 `bar_admitted` 清空的 bar）**绝不 emit**（无归档 = 不触发，由构造保证，零 `idx` diff、零查 `databar_dict`）。R118 §3 旧设想的「等外管返回 + 三层写回 `Desk` 后由 L6 外部触发」已作废。
 3. **接线处闭包 → L5 喂入接缝（闭包在接线处捕获通道，模型层不命名 View）**：接线处给目标窗口构造 `emit` 闭包（R58 §1 `publish: fn(Timeframe) -> Nil` 同型），闭包从入参 `emitted_timeframe.archived_databar` 直取 `Some(bar)`（R110 字段直读），调 `plushie.dispatch_event(instance, databar_feed_event(bar))` 发往绑定的目标窗口 `plushie.Instance(Model)`（每个独立标的/周期视图各自一次 `plushie.start`，R117 多实例而非多个 Elixir `Application`）。`databar_feed_event`（22-16 已实现）构造私有 tag（`"chart_feed"`）的 `Stream(StreamEvent(tag, value: dynamic.bit_array(term_to_binary(bar))))`（R89 同款 ETF 零 JSON codec）→ 进入该 `Instance` 的 `Runtime` actor 邮箱与正常 `update` 循环：私有 tag 校验 → `decode.bit_array` → `platform.try_call` 内 `binary_to_term` → `databar_pushed` 的**连续 `idx` 守护**（仅 `bar.idx == bar_stream_chart.len(model.chart)` 时调 `databar_to_chart_bar` + `bar_stream_chart.push`，重复根与跳空/乱序根原样忽略）→ 新 `Chart`（不遍历 `databar_dict` 全窗重算）。
 4. `view` 纯函数从 `Chart`（`shapes`/`candle_shapes`）+ UI-B 的只读投影组装 Plushie `List(Node)`；窗口 zoom/pan 只改 `Viewport` 并复用已生成图形。
@@ -118,25 +119,25 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 2. **三个外部泵与两个出口**：
    - 三个数据源泵：Binance REST 回补 + WS 实时（L1）、IB TWS 5s 实时 + 历史回补（L1）、ETF 文件回放（L1/出口，`sourcebar_export.read`）。
    - 两个消费出口：分析归档驱动 Plushie View（L5，只读投影 + `bar_stream_chart` 增量）与交易边界（L4，价格把关 + broker API 下单适配）。
-3. **组合根 `src/glibe.gleam` `main`（唯一根 `Desk` 的家，R120.1）**：
-   - **持有根 `Desk`**：在 `main` 内构造初始 `Desk` 并作为局部循环状态（尾递归循环参数 `loop(desk)` 或 `let` 绑定）持有，是 R50「系统里只有一个 `Desk`」与 R42「`Desk` 上面不再有东西」的唯一根值所在。
-   - **串行合并提交**：在 `main` 进程里跑 `receive` 循环接收 worker 发来的已完成 `Timeframe` 槽位更新，调用纯合并函数（只调 `instrument.put_timeframe` → `broker.put_instrument` → `desk.put_broker` 的 spine 接线，单测测这个纯函数而不调无限循环的 `main()`）在最新 `desk` 上写回并替换局部 `desk`；天然无 lost update。
-   - **接线职责**：读用户配置（`config.gleam`）、启动 Plushie `Instance` 与数据泵/Timeframe worker 进程、为每个目标窗口构造捕获 `Instance` 的 `emit` 闭包传给 Timeframe 入口（归档内触发 view，不经 `main` 邮箱排队）。`main` 里不写指标/策略算术，纯领域模块不反向 import `glibe` 根模块。
+3. **组合根 `src/glibe.gleam` `main`（唯一根 `Desk` 的家，R120.1 / R120.2，22-18 已落地合并骨架）**：
+   - **持有根 `Desk`**：`main`（`src/glibe.gleam:83`）内构造 `Desk(brokers: dict.new())` 并作为局部状态传给私有 `desk_loop(desk, updates)`（尾递归循环参数），是 R50「系统里只有一个 `Desk`」与 R42「`Desk` 上面不再有东西」的唯一根值所在。
+   - **串行合并提交**：`desk_loop` 用 `process.receive_forever(from: updates)` 接收 `TimeframeSlotUpdate`（`broker_id`/`symbol`/`interval`/`timeframe` 4 具名字段），调纯合并函数 `merge_timeframe(desk, update) -> Result(Desk, MergeError)`（`src/glibe.gleam:51`，只调 `broker.instrument_at` + `instrument.put_timeframe` → `broker.put_instrument` → `desk.put_broker` spine 写回，零 SourceBar/gate/`databar_dict` 逻辑）在最新 `desk` 上写回并递归替换局部 `desk`；未注册 `broker_id` 返回 `MergeErrorBrokerMissing`（`main` 循环遇 `Error` 保持当前 `desk`）。单测测 `merge_timeframe` 纯函数与 Timeframe 入口契约，不调无限循环的 `main()`。
+   - **接线职责（后续 L6 接线批次）**：读用户配置（`config.gleam`）、在启动接线时用 `desk.put_broker` 注册各 provider `Broker`、启动 Plushie `Instance` 与数据泵/Timeframe worker 进程、为每个目标窗口构造捕获 `Instance` 的 `emit` 闭包传给 Timeframe 入口（归档内触发 view，不经 `main` 邮箱排队）。`main` 里不写指标/策略算术，纯领域模块不反向 import `glibe` 根模块。
 
 ---
 
-## 4. 全仓 32 个源文件在整体架构中的归属总表（已有文件先保留）
+## 4. 全仓 31 个源文件在整体架构中的归属总表（22-18 实测）
 
-> 共 28 个 `src/glibe/**/*.gleam` + 1 个根 `src/glibe.gleam` + 22-15 新增的 3 个 `src/view/*.gleam` = **32** 个源文件（与 `check-provider-boundary.sh` 实测扫描 32 个源文件一致）。按 R116.7，已有细节非必要不改，先归位看清全局。
+> 共 27 个 `src/glibe/` 下（含根层领域模块） `.gleam` 文件 + 1 个根 `src/glibe.gleam` + 22-15 新增的 3 个 `src/view/*.gleam` = **31** 个源文件（与 `check-provider-boundary.sh` 实测扫描 31 个源文件一致；`desk_ingest.gleam` 已于 22-18 退役删除）。按 R116.7，已有细节非必要不改，先归位看清全局。
 
 | 层 | 现有模块文件 | 整体架构定位与当前状态 |
 |---|---|---|
-| L6 组合根 | `src/glibe.gleam` | app `main` 落点（现为占位 `echo`，骨架期不动，整体架构批后接线） |
+| L6 组合根 | `src/glibe.gleam` | app `main` 与唯一根 `Desk` 合并循环落点（`TimeframeSlotUpdate`/`MergeError`/`merge_timeframe`/`desk_loop`/`main` 已于 22-18 落地） |
 | L1 标准原料契约（跨源标准） | `api/sourcebar.gleam`、`api/interval.gleam`、`api/symbol.gleam` | 标准 `SourceBar` 9 变体、`Interval` 9 变体闭集（R13/R21）、`SourceBarRejection`、`Symbol` 与转换构造；纯契约 |
 | L1 Binance 边界 | `binance/kline.gleam`、`binance/history.gleam`、`binance/realtime.gleam` | REST `BinanceKline`→`SourceBar`（`to_sourcebar`）、WS `BinanceRealtimeKline`→`SourceBar`（`realtime_kline_to_sourcebar`）、历史 `fetch_klines`/`decode_klines`/`server_time`、WS `BinanceStream` 参数；`history`/`realtime` 暂为外部接线入口（`UNUSED-SYMBOLS.md` §三登记） |
 | L1 IB 边界 | `ib/sourcebar.gleam`、`ib/account.gleam` | 21 变体 `IbSourceBar`、源侧 5s→大周期 `accumulate`、`to_sourcebar`、IB 历史/实时骨架（8 条基线 WAE 所在，**整体架构期不填细节**，留待 IB 接线子批）；`ib/account` 按 provider 自身形状保留 |
 | L1/L5 出口与回放 | `sourcebar_export.gleam` | ETF 逐 bar 落盘与回放读入（R89，`simplifile` IO 在出口边界，不进内管） |
-| L2 门与薄路由 | `timeframe.gleam`（`sourcebar_gate`）+ `desk_ingest.gleam` | 无状态门与跨三层薄路由（R95/R50，22-08/22-14 已闭环） |
+| L2 SourceBar 门与 Timeframe 入口 | `timeframe.gleam`（`sourcebar_gate` / `sourcebar_ingested`） | 无状态门 + `Timeframe` 层单根外管入口（R95/R119/R120；旧 `desk_ingest` 跨层薄路由已于 22-18 退役） |
 | L3 配置与身份 | `config.gleam`、`id.gleam` | 用户可设配置与四 slice + 两方案乙 `case` 默认函数；`BrokerId`/`AccountId` 等身份包装与 `x_to_y` 转换（`to_string`/`string_to_*` 部分在 `UNUSED-SYMBOLS.md` 登记待外部接线） |
 | L3 Holder 树 | `desk.gleam`、`broker.gleam`、`instrument.gleam`、`timeframe.gleam`（type 与 holder/pipe 函数） | `Desk` 根值 → `Broker`（两 provider 变体）→ `Instrument`（`Dict(Interval, Timeframe)`）→ `Timeframe`（内外管、指标/叶/枝/`Action` 计算步） |
 | L3 领域值与指标 | `databar.gleam`、`sma.gleam`、`bollinger.gleam`、`kdj.gleam`、`indicator.gleam`、`leaf.gleam`、`branch.gleam`、`move.gleam`、`action.gleam` | `DataBar`（含 `rsv`、`action`）、O(1) 指标递推、`single_bar_test` 准入测试、阴阳叶/枝、`Move`、四态 `Action`；未接读者的度量函数已按 R116.3 登记不删 |
@@ -168,13 +169,13 @@ L0 外部真实世界             Binance Spot REST/WS ｜ IB TWS socket ｜ ETF
 
 **整体架构复核说明**：
 - 六层边界图与 L5 UI 内部三层（纯转换 / 纯投影 / Plushie MVU 壳）的职责划分按本文执行审阅。
-- 多进程拓扑下的状态归属涉及 owner 两条既有表述的边界（R33/S1 单一 `Desk` 顶层值 vs BEAM 运行时多进程并行政策），按 R114.3 属 owner law 边界裁定，已按 R113 纪律登记在专属待裁决文档（平列选项、不在此引用其文件名）；裁决结论将写回 `docs/RULINGS.md`。
+- **多进程拓扑根 `Desk` 归属已由 owner 裁定（R120.1/R120.2，2027-01-01 19:52 起）**：唯一根 `Desk` 作为局部循环状态放在 `src/glibe.gleam` `main` 中；worker 只持/算各自 `Timeframe` 槽位（不持 `Desk` 副本），完成后经消息送回 `main` 串行 `merge_timeframe` 合并；view 由归档步内 `emit` 即时触发。下方 §6 甲/乙对比保留作历史取舍记录，实际执行以 R120.1/R120.2 的「`main` 持根 `Desk` + worker 持槽位 `Timeframe` + `merge_timeframe` 槽位写回」为准。
 
 ---
 
-## 6. 进程状态归属架构对比（整体架构级事实对比）
+## 6. 进程状态归属架构对比（历史取舍记录；当前定案见 R120.1/R120.2 与 §3 第 3 条）
 
-- **选项甲（单一顶层 `Desk` 归并值 + 只读投影）**：provider/拼装进程产出标准 `SourceBar` 后，在一个持有 `Desk` 的协调进程中串行执行 `ingest_sourcebar`（`Desk -> Result(Desk, IngestError)` 纯函数），Plushie UI 与其他消费者读取最新 `Desk` 投影。
+- **选项甲（单一顶层 `Desk` 归并值 + 只读投影）**：provider/拼装进程产出标准 `SourceBar` 后，由持有 `Desk` 的协调进程串行处理并更新根 `Desk`（早期设计曾用已退役的 `Desk -> Result(Desk, ...)` 薄路由，22-18 后 SourceBar 业务归 `Timeframe` 层、根 `Desk` 只收合并后的槽位 `Timeframe`），Plushie UI 与其他消费者读取最新 `Desk` 投影。
   - 与既有 law 的关系：直接满足 R33/S1「`Desk` 是唯一顶层 Value、无影子 Desk、无第二 model」与 R23（interval 只在 `Instrument.timeframes` 的 Dict key 上）；跨周期消费读同一棵一致 `Desk`。
   - 并发与成本特征：计算集中在 `ingest_sourcebar` 串行执行（单管道 O(1) 流式；实测管道本身微秒级/bar，出处 `docs/BEAM-RUNTIME-AND-RESOURCE-POLICY.md` §3）；多核并行体现在各 provider 的 IO、解码与源侧 5s→大周期拼装进程上；Plushie UI 与渲染在独立 BEAM/原生进程并行。
 - **选项乙（每个分析单元进程持局部计算状态，汇总成 `Desk` 快照）**：每个 instrument×interval 计算进程持有局部 `Timeframe` 状态独立跑内管，向上汇总更新 `Desk` 快照供 UI/策略读取。

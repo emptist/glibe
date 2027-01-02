@@ -10089,6 +10089,6 @@ R38 #3 的 owner 逐字也说的是**文档与实现脱节、要对比**（*"文
 4. **实测预算口径（GREEN 后预期）**：
    - 测试数：基线 235 − `desk_ingest_test` 10 个 − `archive_emit_test` 旧路由 1 个 + 新契约测试 5 个 = **229**（以实测为准）。
    - R107 允许清单：删 `src/glibe/desk_ingest.gleam:ingest_sourcebar` 一行 ⇒ **23 → 22**（`merge_timeframe` 2 参数不入列，`sourcebar_ingested` 仍 3 参数透传闭包保留）。
-   - G2 / allowlist：`ingest_sourcebar` 出列 ⇒ G2 **32 → 31**、`DEAD-CODE-ALLOWED.txt` 非注释 **33 → 32**；`main` 无 `src/` 调用者继续在 G2 与 allowlist（与基线一致）；`merge_timeframe` 有 `desk_loop` 读者不入 G2。
+   - G2 / allowlist：~~预估 G2 31 / allowlist 32~~ **实测更正（2027-01-02 GREEN `19b2b5f`）**：删 `ingest_sourcebar` 虽使其出列，但 `desk_ingest` 原同时是 `sourcebar_gate`、`sourcebar_ingested`、`instrument.timeframe_at` 在 `src/` 的唯一调用方，退役它使这三者新进入 G2 ⇒ 实测 G2 **32 → 34**、`DEAD-CODE-ALLOWED.txt` 非注释 **33 → 35**（恰等于 G2 34 + `account_entry_applied`）。三者按 R116.3 如实登记入口/holder helper 理由待 L6 worker 泵接线，未写假调用；`main` 无 `src/` 调用者继续在 G2 与 allowlist（与基线一致）；`merge_timeframe` 有 `desk_loop` 读者不入 G2。
    - `sourcebar_gate` 位置不动：RULINGS:6840/6864 已明确 owner 裁定「`sourcebar_gate` 留在 `timeframe.gleam` 不动（R50 照旧）」，已核到出处。
    - Step B 临时 WAE 预算：**12**（基线 11 + `merge_timeframe` 骨架 `Ok(desk)` 未使用 `update` 参数 1 条），GREEN 回 **11**。不碰工作区既有的未提交 `.gitignore`（`.crush/`）改动。

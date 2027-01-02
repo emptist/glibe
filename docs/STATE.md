@@ -4,7 +4,17 @@ Measured facts. Each line carries the day it was taken, so a later reader can
 tell a measurement from an intention. **The newest section is the state.** Older
 sections are kept as history, not as the current answer.
 
-## 2027-01-01（当前最新 — R120：整体 Desk type value 更新时机与 SourceBar 入口归属；22-18 仅立项未动代码）
+## 2027-01-02（当前最新 — 22-18 闭环：根 `Desk` 在 `main` 合并、SourceBar 入口归 Timeframe 层、旧 `desk_ingest` 退役）
+
+- **owner 依据**：R119（19:38 Timeframe 层入口 + 归档内 emit）→ R120（19:49 牵一发而动全身沿 type value 更新回 `Desk`，关注点 ①何时变整体 Desk ②SourceBar 为何放到 Desk 层，授权 AI 实判）→ R120.1（19:52 逐字：「desk 可以放在整个项目的main函数里面」）。
+- **落地代码**：`src/glibe.gleam` 现持有 `TimeframeSlotUpdate`（4 具名 key/bar 字段）、`MergeError`（`MergeErrorBrokerMissing(BrokerId)`）、纯合并 `merge_timeframe(desk, update) -> Result(Desk, MergeError)`（2 参数，只调 `broker.instrument_at` + `instrument.put_timeframe` + `broker.put_instrument` + `desk.put_broker`，**无 SourceBar gate、无 `missing_broker`、零 `databar_dict` 查询**）、私有 `desk_loop`（`process.receive_forever` 串行合并）与 `main`（在函数内构造初始 `Desk` 和 `Subject` 并循环）。`merge_timeframe` 由 `desk_loop` 在 `src/` 真实调用。
+- **退役**：`src/glibe/desk_ingest.gleam` 与 `test/desk_ingest_test.gleam` 按 GDLTDD 删除（设计取代非 R116.3 误删）；`ingest_sourcebar` 登记 `docs/DELETED-SYMBOLS.txt` 防复活；`desk.gleam` 与 `ib/sourcebar.gleam` 注释旧引用已清理。
+- **提交链**：定稿 `5e0f20e`（R120.2）→ Step B `0aa040d`（235 passed，临时 WAE 12 = 11 + 1 条骨架 `update` 未用参数）→ 纯 test RED `dfc918c`（**`225 passed, 4 failures`**，4 个全为真断言红）→ 测试残留 import 清理 `c409498` → 纯 src GREEN `19b2b5f` → Step E 文档同步。
+- **当前实测**：裸 `gleam test` = **`229 passed, no failures`**；六门禁全过；WAE = **11**；R107 允许清单 **22**（22 候选已登记）；DELETED-SYMBOLS **无残留**；provider 边界扫 **31** 个源文件 0 违规；G2 候选 **34** / allowlist 非注释 **35**（`ingest_sourcebar` 出列，但 `desk_ingest` 原是 `sourcebar_gate`、`sourcebar_ingested`、`instrument.timeframe_at` 唯一 `src/` 调用方，三者如实登记待 L6 worker 泵接线，未伪造自调；`UNUSED-SYMBOLS` §1 **35** 项 = allowlist 35、§1.1 备查 **5** 项、§2 **25** 项、§3 **7** 个模块；`DEBT-REGISTER` §1 **5** 入口不变，§5 换登记 3 个新无 `src/` 调用者函数）。
+- **变异实测**（3 个隔离临时 worktree 并行跑，已清理）：M1 删合并写回 ⇒ `226 passed, 3 failures`（3 个合并测试红）；M2 用新空 `Instrument` 覆盖写回（抹掉兄弟槽位）⇒ `228 passed, 1 failures`（兄弟 interval 守护精确红）；M3 缺失 broker 返回 `Ok(desk)` 静默吞掉 ⇒ `228 passed, 1 failures`（typed error 测试精确红）。
+- **待下次整体接线项（非本批代码缺陷）**：L6 worker 泵尚未在 `src/` 拉起（故 `sourcebar_gate`/`sourcebar_ingested`/`timeframe_at` 暂登记 G2 allowlist）；`src/glibe.gleam` `main` 当前是根 `Desk` 合并循环骨架，尚未 spawn provider 泵 / Plushie `Instance`（留 L6 进程泵与 22-11/22-13 各自接线批次，不深入细节，守 R116.7）。工作区原有未提交 `.gitignore`（`.crush/`）改动保持未暂存未触碰。
+
+## 2027-01-01（历史 — R120：整体 Desk type value 更新时机与 SourceBar 入口归属；22-18 仅立项未动代码）
 
 - **owner 19:49 指示 + 授权 AI 实判**（R120，逐字原话见 `docs/RULINGS.md`）：整体 `Desk` 最终仍走 Gleam 经典不可变 type value 更新链重建；两个关注点：①什么时候变整体 `Desk` ②函数放在哪一层（`sourcebar` 为什么直接放到 Desk 里）。owner 明确说可据实际判断 AI 选择对错，并因积分不多要求先记文档与任务、下次完成。
 - **事实核查**：`Desk` record 本身只有 `brokers`（`src/glibe/desk.gleam:54-56`），无 `SourceBar` 字段；`SourceBar` 存在 `Timeframe.growing_target_sourcebar`/`sourcebar_list`（`timeframe.gleam:177-179`）属既有设计。把 `SourceBar` 放到 Desk 入口的是 AI 方案乙 `desk_ingest.ingest_sourcebar(desk, IngestRequest(..., sourcebar, missing_broker), emit)`（`desk_ingest.gleam:34-41,68-110`）。

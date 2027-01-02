@@ -7,7 +7,7 @@
 > 新增候选 ⇒ 退出码 1 ⇒ 必须来这里登记理由）。
 > **人读的那份**（本文件）：三类理由。
 >
-> **处置原则更新（owner R116.3，2027-01-01 第 3 条 law）**：top-down 整理中发现未用到的函数、类型等**一律暂不删除**；跨函数、类型、模块三个维度的可读总索引见 **`docs/UNUSED-SYMBOLS.md`**（33 个无 `src/` 读者的 `pub fn` + 5 个已接回读者备查 `pub fn` + 25 个跨模块无类型名引用的 `pub type` + 8 个待外部接线的边界/入口模块），供以后裁定保留或清理。
+> **处置原则更新（owner R116.3，2027-01-01 第 3 条 law）**：top-down 整理中发现未用到的函数、类型等**一律暂不删除**；跨函数、类型、模块三个维度的可读总索引见 **`docs/UNUSED-SYMBOLS.md`**（35 个无 `src/` 读者的 `pub fn` + 5 个已接回读者备查 `pub fn` + 25 个跨模块无类型名引用的 `pub type` + 7 个待外部接线的边界/入口模块），供以后裁定保留或清理。
 
 ---
 
@@ -15,7 +15,7 @@
 
 | 函数 | 位置 | 为什么留着 |
 |---|---|---|
-| `main` | `src/glibe.gleam:4` | 程序的入口 |
+| `main` | `src/glibe.gleam:83` | 程序的入口（根 `Desk` 在本函数内作局部循环状态持有，R120.1） |
 | `read` | `sourcebar_export.gleam:128` | 导出文件的读入口 |
 | `export` | `sourcebar_export.gleam:97` | 导出文件的写入口 |
 | `branch_summary` | `src/view/branch_projection.gleam:38` | 22-15 新增 UI-B 分支只读投影入口：把 4 个 `branch` 度量投影成 `BranchSummary`；供未来 UI 详情面板/汇总层调用（按入口类登记 allowlist） |
@@ -42,7 +42,7 @@
 
 | 函数 | 位置 | 欠的是什么 |
 |---|---|---|
-| `get_instrument` | `instrument.gleam` | 视图层读 Instrument（`get_broker` 已在 `desk_ingest.gleam:68` 有真实调用，22-09 从 `DEAD-CODE-ALLOWED.txt` 删去其陈旧条目；`to_string` 陈旧条目同批删去） |
+| `get_instrument` | `instrument.gleam` | 视图层读 Instrument（`get_broker` 自 22-18 起在 `src/glibe.gleam` 的 `merge_timeframe` 中有真实 `src/` 调用；本行 `get_instrument` 仍待外部视图调用方） |
 | `get_binance_account` · `put_binance_account` | `broker.gleam:106/118` | 账户的读写（应用层） |
 | `string_to_symbol` · `string_to_broker_id` · `string_to_account_id` · `from_string` | `api/symbol.gleam` 等 | 外部字符串进模型的入口 |
 | `account_id_to_string` · `broker_id_to_string` | 同上 | 反向 |
@@ -81,6 +81,8 @@
 |---|---|---|---|
 | `check` | `src/glibe/trading/price_filter.gleam` | **纯函数已填体（22-10 GREEN `0e936d5`）**：手动价格把关返回两态结果；暂留 G2 允许清单因为尚无 `src/` 非测试调用方，接入点随 22-13 交易研究结果与手动入口接线再定 | 22-13 后接线 |
 | `account_entry_applied` | `src/glibe/trading/trading_management.gleam` | **骨架暂停（R115.1）**：`AccountEntry` 属预先抽象的通用交易入口，owner R115.1 禁非 OOP 式预抽象 ⇒ **暂停填 body**，去留（替换/移 `deprecated/`）由 Binance API 研究裁定 | 22-13 裁定后 |
-| `ingest_sourcebar` | `src/glibe/desk_ingest.gleam`（`:65`） | **入口（可选跨层槽位写回薄路由）**：跨三层 Dict 的薄路由写回工具，调用方是测试与潜在外部 holder 写回调用方；22-17（R119，`729d456`）加第 3 参 `emit` 透传并明确实时单根 bar 主路径直接定位 `Timeframe` 层 `sourcebar_ingested`（view 触发在归档步内 emit，不等 `Desk` 写回），故保留入口登记至有真实外部跨层写回调用方 | 有真实跨层 `Desk` 写回需求的外部调用方接线（非 UI 触发前置条件） |
+| `sourcebar_gate` | `src/glibe/timeframe.gleam:282` | **入口（SourceBar 门）**：R95/R115.2 无状态门；22-18 退役 `desk_ingest` 后其唯一 `src/` 调用方随之消失，留待 L6 Timeframe worker 泵先过门再调 `sourcebar_ingested`（按 R116.3 登记，不伪造自调） | L6 worker 泵接线时 |
+| `sourcebar_ingested` | `src/glibe/timeframe.gleam:391` | **入口（Timeframe 层单根外管）**：R119/R120 的单根 SourceBar `Timeframe` 层入口（透传 `emit` 进归档步）；22-18 退役 `desk_ingest` 后待 L6 worker 调用 | L6 worker 泵接线时 |
+| `timeframe_at` | `src/glibe/instrument.gleam:94` | **Holder R64 槽位出生读 helper**：`Instrument.timeframes` 读时补空槽；22-18 前唯一 `src/` 调用方为 `desk_ingest`，退役后按 R116.3 保留至 worker 槽位初始化接线 | L6 worker 泵接线时 |
 
 - **已结清**：`action.gleam` 的 `to_string`（22-06 已填体，`cd1e52e`，`191 passed`；旧 `trading/signal.gleam` 已在 22-06 删除）。
