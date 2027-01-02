@@ -6,6 +6,7 @@ bin/
 *.ez
 erl_crash.dump
 rebar3.crashdump
+.crush/
 
 # Mix / Phoenix (apps/*)
 _build/
