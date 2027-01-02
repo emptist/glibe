@@ -20,7 +20,6 @@ import gleam/dict
 import gleam/erlang/process
 import gleam/option.{None, Some}
 import gleam/time/timestamp
-import glibe/api/interval
 import glibe/api/sourcebar.{SourceBarOneMinute}
 import glibe/timeframe.{type Timeframe}
 
